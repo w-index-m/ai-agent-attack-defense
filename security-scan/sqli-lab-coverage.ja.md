@@ -42,10 +42,15 @@ python3 run_regression.py
 | `bfla` | `/admin_secrets` | `/admin_secrets_safe` | 非admin権限のセッションでadmin専用機能を呼べる |
 | `session_fixation` | `/fixation_login`(+`/fixation_whoami`) | `/fixation_login_safe`(+`/fixation_whoami_safe`) | ログイン前に提示したセッションIDを、サーバーがログイン後も使い続ける |
 
-## SQLiの8分類(手口ベース)との対応
+## SQLiの9分類(手口ベース)との対応
 
-`deck/sqli-types-and-techniques.pptx`のスライド(①〜⑧)と、本リポジトリでの実践状況の対応。IPAの目次(上の1.1)とは
-別の切り口(手口の技術的な分類)。
+`deck/sqli-types-and-techniques.pptx`のスライド(①〜⑨)と、本リポジトリでの実践状況の対応。IPAの目次(上の1.1)とは
+別の切り口(手口の技術的な分類)。2026-12-06、sqlmap公式Wiki「Techniques」(github.com/sqlmapproject/sqlmap/wiki/Techniques、
+2026-12-03更新)と照合し、**⑨Inlineクエリ型**を追加して8→9分類に拡張した。同ページは、sqlmapが検知・悪用できる
+SQLiを「6種類」(Boolean-based blind/Time-based blind/Error-based/UNION query-based/Stacked queries/Inline queries)
+としており、本資料の④⑤②③⑦⑨に対応する。①認証バイパス・⑥セカンドオーダー・⑧Out-of-bandは、sqlmapの6分類には
+出てこない(結果の使われ方・発火のタイミング・受け取り方という、別の軸の分類のため)。**分類の数は、区切り方
+(軸)次第で増減する**ので、今後の照合でさらに増える可能性がある。
 
 | 手口 | 状態 | 根拠 |
 |---|---|---|
@@ -57,6 +62,7 @@ python3 run_regression.py
 | ⑥セカンドオーダー | ✅ 実機確認済み | sqli-lab `second_order_sqli` |
 | ⑦スタック済みクエリ | ❌ 未対応 | SQLiteの呼び出しは1回に1文のみで、デモアプリの作りでは再現しにくい。別のDB(PostgreSQL等)と環境が要る |
 | ⑧Out-of-band(OOB) | ❌ 未対応 | デモアプリに外部送信の機能が無く、再現する仕組みを持たない |
+| ⑨Inlineクエリ型(2026-12-06追加) | ❌ 未対応 | sqlmap公式Wikiで確認した、UNIONの代替手口(元のSELECT文の内側に、サブクエリとして注入文を埋め込む)。sqli-lab・Juice Shopどちらでも、まだ試していない |
 
 ## モックLLM経由の追加実演: UNIONでの全テーブル定義取得、Strixでの実演(2026-11-27)
 
