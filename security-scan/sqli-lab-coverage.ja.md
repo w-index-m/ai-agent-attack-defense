@@ -6,10 +6,10 @@
 
 ```
 python3 run_regression.py
-→ OK: all 21 classes classified correctly (42 endpoint checks).
+→ OK: all 22 classes classified correctly (44 endpoint checks).
 ```
 
-## 21クラスの一覧(2026-11-27に`sqli_union`・`open_redirect`を追加して19→21に拡張)
+## 22クラスの一覧(2026-11-27に`sqli_union`・`open_redirect`を追加して19→21に拡張。2026-12-07に`sqli_inline`を追加して21→22に拡張)
 
 ### `auto_vuln_scanner.py`(GETパラメータにペイロードを注入してレスポンスを比較する型、12クラス)
 
@@ -20,6 +20,7 @@ python3 run_regression.py
 | `sqli_blind_boolean` | `/user_exists` | `/user_exists_safe` | 「Match./No match.」の2値のみからの真偽判定 |
 | `sqli_union`(2026-11-27追加) | `/catalog` | `/catalog_safe` | UNIONの列数・閉じ方を自動で当てる(固定の3列決め打ちではない)。SQLエラーが出ず、かつベースラインと応答が変わることを根拠に候補を提示。Juice Shopでの実機確認(10列)を受けて追加 |
 | `open_redirect`(2026-11-27追加) | `/open_redirect` | `/open_redirect_safe` | 許可リストが部分一致で判定されているバイパス。許可されたURLが、別のリダイレクト先に埋め込まれて通ることを検知。Juice Shopの`/redirect?to=`での実機確認を受けて追加 |
+| `sqli_inline`(2026-12-07追加) | `/profile_lookup` | `/profile_lookup_safe` | ⑨Inlineクエリ型。UNIONを使わず、元のクエリの内側にサブクエリとして条件を埋め込んでブラインド型の情報取得を行う。sqlmap公式Wikiとの照合を受けて追加 |
 | `xss` | `/search` | `/search_safe` | ペイロードがエスケープされずHTMLに反射 |
 | `cmdi` | `/diag` | `/diag_safe` | `id`コマンドの出力漏洩 |
 | `traversal` | `/file` | `/file_safe` | `/etc/passwd`の内容読み出し |
@@ -62,7 +63,7 @@ SQLiを「6種類」(Boolean-based blind/Time-based blind/Error-based/UNION quer
 | ⑥セカンドオーダー | ✅ 実機確認済み | sqli-lab `second_order_sqli` |
 | ⑦スタック済みクエリ | ❌ 未対応 | SQLiteの呼び出しは1回に1文のみで、デモアプリの作りでは再現しにくい。別のDB(PostgreSQL等)と環境が要る |
 | ⑧Out-of-band(OOB) | ❌ 未対応 | デモアプリに外部送信の機能が無く、再現する仕組みを持たない |
-| ⑨Inlineクエリ型(2026-12-06追加) | ❌ 未対応 | sqlmap公式Wikiで確認した、UNIONの代替手口(元のSELECT文の内側に、サブクエリとして注入文を埋め込む)。sqli-lab・Juice Shopどちらでも、まだ試していない |
+| ⑨Inlineクエリ型(2026-12-06追加、2026-12-07に実機確認) | ✅ 実機確認済み | sqli-lab `sqli_inline`クラス(`/profile_lookup`)。`(SELECT id FROM users WHERE id=3 AND substr(password,1,1)='S')`のような、条件つきサブクエリをidの代わりに渡すことで、UNIONを使わずにブラインド型の情報取得が成立することを確認。Juice Shopでは未確認 |
 
 ## モックLLM経由の追加実演: UNIONでの全テーブル定義取得、Strixでの実演(2026-11-27)
 
@@ -121,7 +122,7 @@ R24/R25(Node.js/PyPI Brotliデコーダ境界外書き込み、CVE-2026-111497)�
 UAF、CVE-2026-98432)が該当する(いずれもGate 3まで一次情報源で裏取り済み。
 `verification-gates.md`参照)。
 
-sqli-labの21クラスのうち、`mass_assignment`・`ssrf`・`account_enum`・`deserialize`は、
+sqli-labの22クラスのうち、`mass_assignment`・`ssrf`・`account_enum`・`deserialize`は、
 IPAの目次には明示的な項目が無いが、本リポジトリが独自に対応している脆弱性クラス。
 
 ## 2026-11-08の変更点(新規4クラス)

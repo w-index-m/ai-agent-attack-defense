@@ -578,6 +578,42 @@ def detect_open_redirect(resp: requests.Response, baseline: requests.Response, p
 
 
 # --------------------------------------------------------------------------
+# Inline queries: the injected statement is embedded INSIDE the original
+# (sub)query, e.g. `SELECT (SELECT <injected>) FROM ...`, instead of being
+# appended via UNION or chained via a stacked `;`. Per sqlmap's own
+# terminology (github.com/sqlmapproject/sqlmap/wiki/Techniques, read
+# 2026-12-06): one of the techniques it names alongside boolean/time/error/
+# UNION/stacked. Confirmed by hand first (2026-12-07) against this lab's
+# own /profile_lookup (`SELECT (SELECT username FROM users WHERE id = {id})
+# AS found`): replacing the numeric `id` with a conditional subquery like
+# `(SELECT id FROM users WHERE id=3 AND substr(password,1,1)='S')` makes the
+# outer query return the admin's username when the condition is true, and
+# nothing when it's false -- a boolean-blind read without ever using UNION
+# or a `;`. The payloads below are specific to this lab's own seeded data
+# (admin's password, id=3) in the same way this project's other classes use
+# lab-specific fixed payloads; a real target needs its own known-true
+# condition substituted in, the same way Juice Shop needed its own.
+# --------------------------------------------------------------------------
+
+SQLI_INLINE_PAYLOADS = [
+    "(SELECT id FROM users WHERE id=3 AND substr(password,1,1)='S')",
+    "(SELECT id FROM users WHERE id=3 AND length(password)=14)",
+]
+
+
+def detect_sqli_inline(resp: requests.Response, baseline: requests.Response, payload: str) -> str | None:
+    baseline_found_nothing = "found: none" in baseline.text.lower()
+    this_found_something = "found: none" not in resp.text.lower()
+    if baseline_found_nothing and this_found_something:
+        return (
+            "inline-query candidate: baseline found nothing, but the nested-subquery "
+            "payload found a match -- the condition inside the subquery is true, read "
+            "without UNION or a stacked `;`"
+        )
+    return None
+
+
+# --------------------------------------------------------------------------
 # Registry: add a new vulnerability class here
 # --------------------------------------------------------------------------
 
@@ -732,6 +768,15 @@ VULN_CLASSES: dict[str, VulnClass] = {
         "転送する。",
         fix="許可リストは、部分一致・前方一致ではなく、完全一致(または厳密なホスト名比較)で"
         "判定する。可能なら相対パスのみを許可し、外部ドメインへのリダイレクトを無くす。",
+    ),
+    "sqli_inline": VulnClass(
+        SQLI_INLINE_PAYLOADS,
+        detect_sqli_inline,
+        title="SQL インジェクション(Inlineクエリ型)",
+        impact="UNIONや`;`(スタック済みクエリ)が使えない/フィルタされている場面でも、"
+        "元のクエリの中にサブクエリとして条件を埋め込むだけで、ブラインド型の情報取得が成立しうる。",
+        fix="パラメータ化クエリに直す(数値として扱う列は、文字列ではなく整数として受け取り、"
+        "変換に失敗した入力は拒否する)。",
     ),
 }
 

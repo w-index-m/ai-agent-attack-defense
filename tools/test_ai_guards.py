@@ -1130,5 +1130,53 @@ class TestOpenRedirectDetect(unittest.TestCase):
         self.assertIn("open_redirect", self.mod.VULN_CLASSES)
 
 
+
+class TestSqliInlineDetect(unittest.TestCase):
+    """security-scan/sqli-lab/auto_vuln_scanner.py の sqli_inline クラス
+    (Inlineクエリ型。sqlmap公式Wikiとの照合を受けて2026-12-07追加)。
+    scan()を介さず、detect_sqli_inline()を直接、合成の応答で呼ぶ。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = load("security-scan/sqli-lab/auto_vuln_scanner.py", "auto_vuln_scanner_test_3")
+
+    class _FakeResp:
+        def __init__(self, text):
+            self.text = text
+
+    def detect(self, resp_text, baseline_text="Found: None"):
+        return self.mod.detect_sqli_inline(self._FakeResp(resp_text), self._FakeResp(baseline_text), "irrelevant")
+
+    def test_accepts_when_baseline_empty_and_payload_finds_something(self):
+        r = self.detect("Found: admin")
+        self.assertIsNotNone(r)
+        self.assertIn("inline-query candidate", r)
+
+    def test_rejects_when_payload_also_finds_nothing(self):
+        r = self.detect("Found: None")
+        self.assertIsNone(r)
+
+    def test_rejects_when_baseline_already_found_something(self):
+        # ベースライン自体が既に何か見つけている(id=3等)と、ペイロードが同じものを
+        # 見つけても、それは「条件で初めて見つかった」ことの証拠にならない。
+        r = self.detect("Found: admin", baseline_text="Found: admin")
+        self.assertIsNone(r)
+
+    def test_case_insensitive_match(self):
+        r = self.detect("FOUND: ADMIN", baseline_text="found: none")
+        self.assertIsNotNone(r)
+
+    def test_payloads_are_nested_subqueries_not_union_or_stacked(self):
+        payloads = self.mod.SQLI_INLINE_PAYLOADS
+        self.assertTrue(len(payloads) >= 2)
+        for pl in payloads:
+            self.assertNotIn("UNION", pl.upper())
+            self.assertNotIn(";", pl)
+            self.assertTrue(pl.strip().startswith("(SELECT"))
+
+    def test_sqli_inline_registered_in_vuln_classes(self):
+        self.assertIn("sqli_inline", self.mod.VULN_CLASSES)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

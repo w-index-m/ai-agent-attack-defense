@@ -95,6 +95,7 @@ SCANNER_CASES = [
     ),
     ("clickjacking", "/dashboard", {}, "/dashboard_safe", {}, "dummy"),
     ("open_redirect", "/open_redirect", {"to": "https://example-safe-partner.test/docs"}, "/open_redirect_safe", {"to": "https://example-safe-partner.test/docs"}, "to"),
+    ("sqli_inline", "/profile_lookup", {"id": "999"}, "/profile_lookup_safe", {"id": "999"}, "id"),
 ]
 
 # (class_name, vulnerable-path overrides, safe-path overrides)

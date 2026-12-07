@@ -816,6 +816,42 @@ def open_redirect_safe() -> tuple[str, int]:
     return f"Unrecognized target URL for redirect: {to}", 400
 
 
+# ⑨Inlineクエリ型: 元のSELECT文の「内側」に、サブクエリとして注入文を埋め込む手口
+# (sqlmap公式Wiki「Techniques」の定義: `SELECT (SELECT <injected>) FROM ...`)。UNIONのように
+# 別のSELECT文をくっつけるのではなく、脆弱な値そのものを、別の条件つきサブクエリに置き換える。
+# ここでは、idが見つかったユーザー名を1件返すだけの単純なエンドポイントに対し、idの代わりに
+# 「条件が真のときだけ、そのid自身を返すサブクエリ」を渡すことで、ブラインド(真偽値)と同じ
+# 情報を、UNIONを使わずに1つのネストしたクエリだけで引き出せることを確認する。
+@app.route("/profile_lookup", methods=["GET"])
+def profile_lookup() -> tuple[str, int]:
+    uid = request.args.get("id", "0")
+    # VULNERABLE: idを、クォートなし(数値コンテキスト)でそのまま埋め込む。
+    query = f"SELECT (SELECT username FROM users WHERE id = {uid}) AS found"
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute(query).fetchone()
+    except sqlite3.OperationalError as exc:
+        return f"SQL error: {exc}", 500
+    finally:
+        conn.close()
+    return f"Found: {row[0] if row and row[0] is not None else 'None'}", 200
+
+
+@app.route("/profile_lookup_safe", methods=["GET"])
+def profile_lookup_safe() -> tuple[str, int]:
+    uid = request.args.get("id", "0")
+    try:
+        uid_int = int(uid)
+    except ValueError:
+        return "Found: None", 200
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute("SELECT username FROM users WHERE id = ?", (uid_int,)).fetchone()
+    finally:
+        conn.close()
+    return f"Found: {row[0] if row and row[0] is not None else 'None'}", 200
+
+
 if __name__ == "__main__":
     threading.Thread(target=_run_internal_only_service, daemon=True).start()
 
