@@ -63,7 +63,7 @@ SQLiを「6種類」(Boolean-based blind/Time-based blind/Error-based/UNION quer
 | ⑥セカンドオーダー | ✅ 実機確認済み | sqli-lab `second_order_sqli` |
 | ⑦スタック済みクエリ | ❌ 未対応 | SQLiteの呼び出しは1回に1文のみで、デモアプリの作りでは再現しにくい。別のDB(PostgreSQL等)と環境が要る |
 | ⑧Out-of-band(OOB) | ❌ 未対応 | デモアプリに外部送信の機能が無く、再現する仕組みを持たない |
-| ⑨Inlineクエリ型(2026-12-06追加、2026-12-07に実機確認) | ✅ 実機確認済み | sqli-lab `sqli_inline`クラス(`/profile_lookup`)。`(SELECT id FROM users WHERE id=3 AND substr(password,1,1)='S')`のような、条件つきサブクエリをidの代わりに渡すことで、UNIONを使わずにブラインド型の情報取得が成立することを確認。Juice Shopでは未確認 |
+| ⑨Inlineクエリ型(2026-12-06追加、2026-12-07にsqli-labで実機確認、2026-12-08にJuice Shopでも確認) | ✅ 実機確認済み | sqli-lab `sqli_inline`クラス(`/profile_lookup`)。`(SELECT id FROM users WHERE id=3 AND substr(password,1,1)='S')`のような、条件つきサブクエリをidの代わりに渡すことで、UNIONを使わずにブラインド型の情報取得が成立することを確認。**Juice Shop**の`/rest/products/search`でも同じ手口を再現(2026-12-08)。当初は`OR`で真偽判定しようとしたが、検索語が`LIKE '%…%'`に入るため、閉じた直後の残り文字列が常に全件ヒットする`'%'`となり、`OR`側では真偽どちらを与えても全件ヒットしてしまうことが判明(典型的な実装起因の落とし穴)。`AND`に切り替えて修正し、管理者アカウントのパスワードハッシュ先頭1文字を、0〜9・a〜fの総当たりでブラインド抽出できた(`char=0`のみTRUE) |
 
 ## モックLLM経由の追加実演: UNIONでの全テーブル定義取得、Strixでの実演(2026-11-27)
 
