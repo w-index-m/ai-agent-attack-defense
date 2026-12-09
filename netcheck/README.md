@@ -94,6 +94,37 @@ python3 domain_discover.py --domain example.com
   模した合成データで、ホスト名抽出・重複排除・ワイルドカード除去・前回との差分検知・未登録ドメインの拒否、の
   各ロジックを検証済み(2026-12-09)。実際のネットワークに接続できる環境での実機確認が別途必要
 
+## CVEとの突合候補(`cve_correlate.py`)
+
+`cve_correlate.py` は、`netcheck.py` が読み取ったSSHバナー/HTTPのServerヘッダ(例: `OpenSSH_7.4`、
+`Apache/2.4.58`)を手がかりに、**NVD(米国の公開CVEデータベース)へキーワード検索をかけ**、候補に
+なり得るCVEを一覧にする別スクリプト。`scripts/ghsa_lookup.py`と同じ方針(**要約せず、APIが返した
+フィールドをそのまま転記するだけ**)で作っている。
+
+```
+python3 netcheck.py の画面で「結果をJSONで保存」した netcheck-xxxx.json を使って:
+python3 cve_correlate.py --netcheck-json netcheck-xxxx.json --out cve_report.md
+```
+
+- `open[].banner`・`http[].server` から、既知の表記パターン(OpenSSH/Apache/nginx/IIS/PHP/ProFTPD/
+  vsftpd/MySQL/Postfix)に一致した「製品名+バージョン」だけを抽出する(一致しなければ何も出ない)
+- NVD CVE API 2.0 に `keywordSearch` で問い合わせ、CVE番号・CVSS・説明(英語原文)・公表日・参照リンクを
+  **そのまま転記**する(要約・該当可否の判断はしない)
+- `--max`で問い合わせるキーワード数の上限、`--delay`(既定6秒)でAPI呼び出しの間隔を調整できる
+  (NVDの公開APIはAPIキー無しだと5リクエスト/30秒が目安のレート制限がある)
+
+**これは「診断」ではなく「手がかりからの絞り込み」であることに注意**:
+- キーワードが一致しただけの**候補**であり、対象ソフトが実際にそのバージョンで影響を受けるかの確認ではない
+  (NVDの`keywordSearch`は文字列一致で、CPEの厳密なバージョン一致ではない)
+- banner/Serverヘッダの文字列は、運用側で書き換え・非表示にされていることがあり、正確とは限らない
+- 本当に影響するか・パッチ適用状況は、**ベンダの公式アドバイザリ**で確認すること
+
+**検証状況**: このサンドボックスはプロキシ制限により`services.nvd.nist.gov`へ到達できず、実際のNVD応答での
+動作確認はできていない。代わりに、NVD CVE API 2.0の公開されている応答形式(`vulnerabilities[].cve`に
+`descriptions`・`metrics`・`references`を持つ構造)を模した合成データで、バナー/Serverヘッダからの
+キーワード抽出・CVSS優先順位(v3.1→v3.0→v2)の選択・Markdown整形、の各ロジックを検証済み(2026-12-09)。
+実際にNVDへ到達できる環境での実機確認が別途必要。
+
 ## 確認できていないこと
 
 - 動作は、この開発環境の中の、テスト用の Web サーバーで確認しました。社内のネットワークの実際の機器には、まだ試していません(2026-11-06に、同じ環境の中で、複数のアドレス〔127.0.0.x〕に立てた Apache・nginx・sshd を、画面から 1 回で 3 台まとめて確認し、機器ごとの結果が分かれて出ることは確認した)
