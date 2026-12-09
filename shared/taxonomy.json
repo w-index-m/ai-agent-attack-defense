@@ -145,6 +145,10 @@
     "R33": {
       "kind": "detection",
       "name": "サーバ/本番ホストから、外部のwebhook・リクエスト受け皿・OAST系サービスへの通信（GTIG/Mandiantの記事(2026-10-30)が、ARTEXの運用で、webhook.siteの多数のURLが結果の送り先に使われたと報告。固有名は記事にwebhook.siteのみで、他は一般に知られる公開サービスの例）"
+    },
+    "R35": {
+      "kind": "detection",
+      "name": "単一送信元IPから短時間に多数の宛先ポートへ接続(ポートスキャン)。R7はツール起動のみを数える間接シグネチャで、netcheck.pyは自社の自己点検。ネットワーク上のスキャン挙動そのものを見るルールが無い、という本リポジトリで確認済みのギャップを埋める(特定キャンペーン非依存の汎用ヒューリスティック)"
     }
   },
   "governance_events": {
@@ -397,6 +401,12 @@
         "falco": false
       },
       "R34": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R35": {
         "sigma": true,
         "datadog": true,
         "elastic": false,

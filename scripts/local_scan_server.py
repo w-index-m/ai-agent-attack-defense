@@ -477,6 +477,7 @@ LOG_CHECK_SCRIPTS = {
     "auth_proxy_rotation_check": [],  # R30
     "github_workflow_leak_check": [],  # R27
     "memory_poisoning_check": [],   # R32
+    "port_scan_burst_check": [],    # R35
 }
 
 # /scan/log_checkの結果一覧で、一覧の太字見出し(properties.title)に使う短い表示名。
@@ -492,6 +493,7 @@ LOG_CHECK_LABELS = {
     "auth_proxy_rotation_check": "R30(認証イベントログ)",
     "github_workflow_leak_check": "R27(GitHubイベントログ)",
     "memory_poisoning_check": "R32(混在ログ: memory_write/session_start/egress)",
+    "port_scan_burst_check": "R35(ファイアウォール/接続イベントログ)",
 }
 
 
