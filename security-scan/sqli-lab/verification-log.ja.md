@@ -1,13 +1,15 @@
-# sqli-lab 検証まとめ(2026-10-25)
+# sqli-lab 検証まとめ(2026-10-25、追記2026-12-08)
 
 English: [`verification-log.en.md`](verification-log.en.md)
 
-`security-scan/sqli-lab/`(意図的に脆弱なFlaskデモアプリ)に対して行った、2つの作業の
+`security-scan/sqli-lab/`(意図的に脆弱なFlaskデモアプリ)に対して行った、3つの作業の
 まとめ。
 
 1. ユーザー自身のWSL環境向けの機能追加(`VULN_APP_HOST`、リポジトリにマージ済み)
 2. このセッションのサンドボックス環境での、全9脆弱性クラスの実機検証(リポジトリへの
    変更は無し、検証記録のみ)
+3. ユーザーの実機Windows(PowerShell)での、`sqli`クラスの再現検証(2026-12-08、
+   記録のみ)
 
 ## 1. 機能追加: `VULN_APP_HOST`環境変数(マージ済み、PR #65)
 
@@ -73,9 +75,87 @@ VULN_APP_HOST=172.25.212.244 python3 vulnerable_app.py  # そのIPで待受(sed�
    正規の遷移にも影響しうるため、**CSRFトークンのような明示的な対策が必要**、という
    実務上の教訓を実機で確認できた。
 
-## 補足
+## 補足(セクション2について)
 
 - 今回の検証はすべて、このセッションのクラウドサンドボックス環境内(ユーザーのWSL環境
   とは別)で、`127.0.0.1`上でのみ実施した。
 - リポジトリへのコード変更は(`VULN_APP_HOST`機能追加を除き)無し。検証自体は確認・記録
   目的に限定し、攻撃手順の一般化や自動化ツール化は行っていない。
+
+## 3. Windows実機(PowerShell)での再検証(2026-12-08)
+
+ユーザー自身のWindows PC(PowerShell、venv)で、サンドボックスと同じ`sqli`クラスの
+検証を独立して再現した。目的は「サンドボックス固有の結果ではなく、実際の利用環境でも
+同じ検出ができるか」の確認。
+
+### 遭遇した環境固有の問題と対処
+
+| 問題 | 症状 | 対処 |
+|---|---|---|
+| PowerShellには`source`が無い | `source .venv/bin/activate`→`CommandNotFoundException` | `.venv\Scripts\Activate.ps1`を使用(初回は`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`が必要な場合あり) |
+| `pip.exe`直接実行がアクセス拒否 | `pip install ...`→「プログラム'pip.exe'の実行に失敗しました: アクセスが拒否されました」 | `python -m pip install flask requests`に切り替えて解消(Windows Defender等が新規/再作成されたexeの直接実行をブロックしていたとみられる) |
+| **ポート5000/5001の競合**(Windows特有、既知の課題) | `Start-Process python3 ... vulnerable_app.py`→両アプリとも「アクセス許可で禁じられた方法でソケットにアクセスしようとしました」(WSAEACCES)。実際にはアプリが起動していないため、続く`auto_vuln_scanner.py`の実行は`status=404`/「No indicators found」という**誤った「安全」判定**になった | `netsh interface ipv4 show excludedportrange protocol=tcp`で確認したところ、Hyper-V/WSL2が動的に予約する除外ポート範囲とは別に5000番台がブロックされていた。`$env:VULN_APP_PORT="5100"`・`$env:VULN_INTERNAL_PORT="5101"`を設定してから起動することで回避 |
+
+ポート競合の行は**既知の課題の実機での再現**であり、新しい不具合ではない。
+`run_regression.py`(回帰テストボタン側)はこのセッション内で既に自動空きポート選択の
+対策を入れている。`vulnerable_app.py`を直接起動する手順ではその対策が効かないため、
+手動での環境変数指定が必要、という制約がここで実機でも確認された形になる。
+
+### 検証結果(ポート5100で起動後)
+
+脆弱版`/login`:
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/login --baseline username=zzz --baseline password=zzz --fuzz username --class sqli --i-own-this-target
+```
+→ **5件検出**(サンドボックスでの検証結果と完全に一致):
+- `' OR '1'='1' --` → 認証バイパス
+- `' OR 1=1 --` → 認証バイパス
+- `') OR ('1'='1' --` → SQLエラー漏洩
+- `' UNION SELECT NULL,NULL,NULL --` → 認証バイパス
+- `'` → SQLエラー漏洩
+
+修正版`/login_safe`(同じ`--url`を`/login_safe`に変更、他は同じ):
+→ **0件**(`No indicators found with this payload set.`)。パラメータ化クエリによる
+対策が実機でも機能していることを確認。
+
+続けて`xss`・`traversal`の2クラスも同じ実機で検証した。
+
+脆弱版`/search`(反射型XSS):
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/search --baseline q=test --fuzz q --class xss --i-own-this-target
+```
+→ **4件検出**(`<script>alert(1)</script>`・`<img onerror>`・`<svg onload>`系すべて、
+サンドボックス結果と一致)。対策版`/search_safe`は同条件で**0件**。
+
+脆弱版`/file`(パストラバーサル)は、最初`--baseline name=readme.txt`で試したところ
+`docs/`配下に実在しないファイル名だったため全リクエストが`404`になり、
+「No indicators found」は**誤った「安全」判定**だった。実在する`docs/public.txt`に
+差し替えてbaselineを`200`にした上で再検証したところ、`/file`・`/file_safe`いずれも
+「No indicators found」という結果になった。
+
+ここで`/file_safe`側の`403`(Access denied)は正しいブロックの確認になったが、
+`/file`(脆弱版)側の`404`は**誤判定**だった。原因は`TRAVERSAL_PAYLOADS`が
+`/etc/passwd`というLinux固有の絶対パスを決め打ちしているため: Windows実機には
+そもそも`/etc/passwd`という場所が存在せず、`DOCS_DIR`の外への脱出自体は成立していても、
+脱出先に読むべきファイルが無いので`open()`が失敗し`404`になる。つまり
+**「`traversal`クラスの自動判定はWindows実機では判定不能になる」**という、ツールと
+実行環境のミスマッチが実機で新たに確認された。
+
+脆弱性そのものが実機でも実在することは、`auto_vuln_scanner.py`を介さない手動確認で
+別途証明した:
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:5100/file?name=../vulnerable_app.py"
+```
+→ `200`で`vulnerable_app.py`自身のソースコードが返り、`DOCS_DIR`の外のファイルが
+読めてしまうことを確認(OS非依存の相対パスで実証)。同じリクエストを`/file_safe`に
+送ると`403`で正しく拒否された。
+
+### 補足
+
+- サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`
+  両クラスの検出結果(件数・該当ペイロード)が完全に一致した。これにより、この検出結果が
+  サンドボックス環境固有の偶然ではないことを独立に確認できた。
+- `traversal`クラスについては、`auto_vuln_scanner.py`の判定自体がWindows実機では
+  機能しない(ペイロードがLinux固有パス前提)ことが分かった。脆弱性自体は、
+  OS非依存の相対パスを使った手動確認で実機でも実在することを別途確認した。
+- リポジトリへのコード変更は無し。検証記録のみ。
