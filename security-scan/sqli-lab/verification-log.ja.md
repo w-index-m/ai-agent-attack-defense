@@ -118,9 +118,44 @@ python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/login --baseline userna
 → **0件**(`No indicators found with this payload set.`)。パラメータ化クエリによる
 対策が実機でも機能していることを確認。
 
+続けて`xss`・`traversal`の2クラスも同じ実機で検証した。
+
+脆弱版`/search`(反射型XSS):
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/search --baseline q=test --fuzz q --class xss --i-own-this-target
+```
+→ **4件検出**(`<script>alert(1)</script>`・`<img onerror>`・`<svg onload>`系すべて、
+サンドボックス結果と一致)。対策版`/search_safe`は同条件で**0件**。
+
+脆弱版`/file`(パストラバーサル)は、最初`--baseline name=readme.txt`で試したところ
+`docs/`配下に実在しないファイル名だったため全リクエストが`404`になり、
+「No indicators found」は**誤った「安全」判定**だった。実在する`docs/public.txt`に
+差し替えてbaselineを`200`にした上で再検証したところ、`/file`・`/file_safe`いずれも
+「No indicators found」という結果になった。
+
+ここで`/file_safe`側の`403`(Access denied)は正しいブロックの確認になったが、
+`/file`(脆弱版)側の`404`は**誤判定**だった。原因は`TRAVERSAL_PAYLOADS`が
+`/etc/passwd`というLinux固有の絶対パスを決め打ちしているため: Windows実機には
+そもそも`/etc/passwd`という場所が存在せず、`DOCS_DIR`の外への脱出自体は成立していても、
+脱出先に読むべきファイルが無いので`open()`が失敗し`404`になる。つまり
+**「`traversal`クラスの自動判定はWindows実機では判定不能になる」**という、ツールと
+実行環境のミスマッチが実機で新たに確認された。
+
+脆弱性そのものが実機でも実在することは、`auto_vuln_scanner.py`を介さない手動確認で
+別途証明した:
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:5100/file?name=../vulnerable_app.py"
+```
+→ `200`で`vulnerable_app.py`自身のソースコードが返り、`DOCS_DIR`の外のファイルが
+読めてしまうことを確認(OS非依存の相対パスで実証)。同じリクエストを`/file_safe`に
+送ると`403`で正しく拒否された。
+
 ### 補足
 
-- サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`クラスの
-  検出結果(件数・該当ペイロード)が完全に一致した。これにより、この検出結果が
+- サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`
+  両クラスの検出結果(件数・該当ペイロード)が完全に一致した。これにより、この検出結果が
   サンドボックス環境固有の偶然ではないことを独立に確認できた。
+- `traversal`クラスについては、`auto_vuln_scanner.py`の判定自体がWindows実機では
+  機能しない(ペイロードがLinux固有パス前提)ことが分かった。脆弱性自体は、
+  OS非依存の相対パスを使った手動確認で実機でも実在することを別途確認した。
 - リポジトリへのコード変更は無し。検証記録のみ。
