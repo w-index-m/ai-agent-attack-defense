@@ -21,6 +21,20 @@ into concrete prevention, detection, response and verification — step by step 
 - **Incident response**: §4. **Exercises**: §7.
 - **What to do in the first week**: §8.
 
+### Key points: what a company should watch first
+
+With AI, attackers can run reconnaissance and exploitation **faster and wider**, so assume newly disclosed vulnerabilities get targeted without picking victims. The techniques are the usual ones; speed and scale are what change (§4.5, based on the summary of GTIG's November 2026 report). The section or file in parentheses is the basis for each item.
+
+1. **Inventory what is reachable from outside and close what you don't need**: open ports, admin panels, VPN appliances, public APIs. Attacking agents start with nmap / ffuf reconnaissance (§1, R3, R7). Check with `netcheck` (§7, §8).
+2. **Patch fast**: edge devices such as VPNs and firewalls first, with an interim measure per device for when a fix can't go in yet (§4.5).
+3. **Isolate admin panels and require MFA**: keep them behind a VPN or IP restriction (§3 ③, 3A-C). MFA can still be bypassed if OTPs are stored in plaintext (§3 ②).
+4. **Keep secrets out of public locations**: exposed `.env` files, config files and backups also appear in the Japanese advisories (3A-D). Revoke and reissue any key that turns up (§8).
+5. **Make reconnaissance visible and keep logs**: port scans (R35), admin-path enumeration (R3), rapid offensive-tool launches (R7). Set a target time from detection to containment (§4.4).
+6. **Review your own AI use**: plaintext API keys in AI dev-tool config files ([`ai-tool-config-secret-check-notes.md`](ai-tool-config-secret-check-notes.md)), poisoning of an agent's persistent memory (R32, [`memory-poisoning-check-notes.md`](memory-poisoning-check-notes.md)), and the permissions you give agents (§6).
+7. **Don't take your own AI assessment at face value**: don't accept an AI's "no vulnerability" verdict on its own; a person makes the final call and records the basis (rules 6 and 11 in [`ai-assessment-rules.ja.md`](ai-assessment-rules.ja.md), Japanese only).
+
+The priority order is partly **an inference** (this order is not optimal for every company). Set it to fit your own exposure and business.
+
 ---
 
 ## 1. Know the opponent: what the four tools look like
