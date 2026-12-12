@@ -67,6 +67,7 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     ("github_workflow_leak_check", []),
     ("memory_poisoning_check", ["--allowlist-suffix", "api.openai.com"]),
     ("cloud_audit_check", []),  # 下書き(実ログで未確認)。合成ログでの動作の確認のみ
+    ("port_scan_burst_check", []),
 ]
 
 

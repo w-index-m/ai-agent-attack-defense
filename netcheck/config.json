@@ -1,6 +1,8 @@
 {
   "allowed_ranges": [],
+  "allowed_domains": [],
   "max_targets": 256,
   "port_timeout": 1.0,
-  "delay": 0.02
+  "delay": 0.02,
+  "history": true
 }
