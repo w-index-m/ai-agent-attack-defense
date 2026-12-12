@@ -5,7 +5,7 @@
 
 背景:
   - `security-scan/detections/sigma/r7_rapid_multitool_execution.yml`: 1つの親プロセスが、
-    5分以内に5種類超の既知セキュリティツールを実行するパターン。
+    5分以内に5種類以上の既知セキュリティツールを実行するパターン。
   - `security-scan/detections/elastic/r6_correlation_eql.json`: 同じ親プロセスの下で、
     `nmap`(偵察ツール)が実行されたあと、5分以内に別の攻撃ツールが実行されるパターン
     (R6の代表例として、Elastic EQLで実装されているもの)。
