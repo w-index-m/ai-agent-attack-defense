@@ -467,11 +467,11 @@ def scan_local_selfcheck():
 # 良いものが大半なので、ほぼ空リスト)。どれも標準で --log-path を受け取り、終了コード
 # 0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す(--outでSARIFを書き出す上の版とは別方式)。
 LOG_CHECK_SCRIPTS = {
-    "proxy_egress_check": [],       # R1・R4・R9・R10・R31
+    "proxy_egress_check": [],       # R1・R4・R9・R10・R31・R33
     "web_recon_burst_check": [],    # R3・R18・R19
     "dns_water_torture_check": [],  # R12
     "container_privilege_check": [],  # R2
-    "file_event_check": [],         # R5・R8(設置側)・R20・R28
+    "file_event_check": [],         # R5・R8(設置側)・R20・R28・R34
     "process_tool_check": [],       # R6・R7・R8(起動側)
     "jndi_rce_check": [],           # R29
     "auth_proxy_rotation_check": [],  # R30
