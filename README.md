@@ -30,6 +30,8 @@ Legend: **本リポ** = implemented in this repository · **外部案** = extern
 
 > Big picture: countermeasures form one set across **prevent (③) → detect (R1–R7) → respond → recover**. Step-by-step defense along the attack chain: [`security-scan/defense-playbook.en.md`](security-scan/defense-playbook.en.md). See [`security-scan/defense-layers-and-roadmap.md`](security-scan/defense-layers-and-roadmap.md) for the mapping and [`security-scan/glossary.ja.md`](security-scan/glossary.ja.md) for plain-language term definitions.
 
+> Every script in `scripts/` (37 of them), grouped by purpose with what it reads, whether it touches the network, exit codes and run examples: [`scripts/README.md`](scripts/README.md) (日本語: [`scripts/README.ja.md`](scripts/README.ja.md)).
+
 | Path | What it is | How to test |
 |---|---|---|
 | `vuln_triage.html` | Browser page: load Semgrep / Trivy / gitleaks / SARIF / netcheck / zgrab2 (JSON Lines) output, get priority, fixes and a plan. Runs locally, nothing is uploaded. Secrets are masked. | Open the file in a browser, drop a JSON report. |
@@ -102,6 +104,8 @@ Gambit Security レポート（2026-09-22）の、オンライン小売を狙っ
 凡例：**本リポ** ＝このリポジトリで実装済み ／ **外部案** ＝外部ロードマップの案。[`defense-layers-and-roadmap.md`](security-scan/defense-layers-and-roadmap.md) で評価したもので、未実装。
 
 > 全体像：対策は「**予防(③) → 検知(R1–R7) → 応答 → 復旧**」の4層で1セットです。攻撃連鎖の段ごとの防御は [`security-scan/defense-playbook.ja.md`](security-scan/defense-playbook.ja.md)、各対策の対応づけは [`security-scan/defense-layers-and-roadmap.md`](security-scan/defense-layers-and-roadmap.md)、用語のやさしい解説は [`security-scan/glossary.ja.md`](security-scan/glossary.ja.md) を参照。
+
+> `scripts/` の全スクリプト(37本)の説明は [`scripts/README.ja.md`](scripts/README.ja.md) にあります。用途別に、何を読むか・通信するか・終了コード・実行例をまとめています(English: [`scripts/README.md`](scripts/README.md))。
 
 ## ツール一覧
 
