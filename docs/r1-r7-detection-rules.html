@@ -164,7 +164,8 @@ footer li{overflow-wrap:anywhere}
 <tr><td>R4</td><td>サーバーからチャット API への外向き通信</td><td>プロキシログ</td><td>Hermes</td><td class="g3">Gate 3</td></tr>
 <tr class="me"><td>R6</td><td>上の複数が同じ主体・近い時間で発火</td><td>SIEM の相関</td><td>—</td><td class="g3">Gate 3</td></tr>
 </tbody></table></div>
-<p style="margin-top:12px;font-size:15px;color:var(--mute)">R の番号はこのリポジトリ独自の整理用の番号で、業界標準ではありません。正式な定義は shared/taxonomy.json の detection_tags です。</p>
+<p style="margin-top:12px;font-size:15px;color:var(--mute)">到達ゲートは、そのルールがどこまで確かめられたかを Gate 0〜3 で表したものです。 <a href="#gates">意味は「検証ゲート」の節にあります。</a></p>
+<p style="margin-top:6px;font-size:15px;color:var(--mute)">R の番号はこのリポジトリ独自の整理用の番号で、業界標準ではありません。正式な定義は shared/taxonomy.json の detection_tags です。</p>
 </div>
 </section>
 
@@ -447,7 +448,8 @@ footer li{overflow-wrap:anywhere}
 <section id="gates" class="z">
 <div class="w">
 <h2>検証ゲート: どこまで裏取りしたか</h2>
-<p>このリポジトリの検知ルールは、どこまで確かめたかを Gate 0〜3 の4段階で書き分けています。R1〜R7 は Gate 3、R35 は Gate 2 です。</p>
+<p>このリポジトリの検知ルールは、どこまで確かめたかを Gate 0〜3 の4段階で書き分けています。LLM を使ったバグハンティングの設計にある「主張を事実に格上げするまでの4つの関門」という考え方を借りて、それまでの検証のやり方を整理したものです。</p>
+<p>到達ゲートは、そのルールがどの関門まで届いているかです。数字が大きいほど、確かめ方が「ルールが反応する」から「真似している手口が本当にある」へと現実に近づきます。R1〜R7 は Gate 3、R35 は Gate 2 です。</p>
 <figure>
 <svg viewBox="0 0 420 150" role="img" aria-label="Gate 0 から Gate 3 へ階段状に上がる図。R35 は Gate 2、R1 から R7 は Gate 3 にいる">
 <g font-size="12" text-anchor="middle">
@@ -461,13 +463,14 @@ footer li{overflow-wrap:anywhere}
 </figure>
 <div class="scroll">
 <table class="stack">
-<thead><tr><th>Gate</th><th>問い</th><th>意味</th></tr></thead>
+<thead><tr><th>Gate</th><th>問い</th><th>やさしく言うと</th><th>このリポジトリでの例</th></tr></thead>
 <tbody>
-<tr><td>0</td><td>機械的に反応するか</td><td>Sigma の条件や検出ロジックが反応する</td></tr>
-<tr><td>1</td><td>脆弱版と修正版のペアで確かめたか</td><td>脆弱版で検出、修正版で誤検知0件</td></tr>
-<tr><td>2</td><td>実機・実データか合成データで再現したか</td><td>2026年11月8日に決めた運用上の定義</td></tr>
-<tr class="me"><td>3</td><td>一次情報源で裏取りしたか</td><td>手口や事件の実在を一次情報で確認。検知精度の保証ではない</td></tr>
+<tr><td>0</td><td>機械的に反応するか</td><td>当てはまるログに、ルールの条件や検出スクリプトが実際に反応するか。同じ入力なら毎回同じ結果になることが前提で、実行のたびに答えが変わる AI の判定はこの代わりになりません。</td><td>Sigma・Datadog・Elastic の条件や、スキャナの判定関数が反応するか</td></tr>
+<tr><td>1</td><td>脆弱版と修正版のペアで確かめたか</td><td>攻撃や脆弱性がある版では必ず見つけ、直した版では何も出さないことを、2つを並べて確かめたか。</td><td>run_regression.py で、脆弱版は必ず検出・修正版は誤検知0件を確認(Web の脆弱性スキャナ)</td></tr>
+<tr><td>2</td><td>実機・実データか合成データで再現したか</td><td>本物の環境か、作業環境で作った合成ログで、攻撃あり(陽性)と攻撃なし(陰性)の両方を正しく判定できたか。本物と合成を区別しないのは 2026年11月8日に決めた運用の定義で、本物のログ形式で確かめていないことは各ノートに書き続けます。</td><td>R1〜R7 と R35 は、確認スクリプトに合成ログを読ませて陽性・陰性を正しく判定することを確認</td></tr>
+<tr class="me"><td>3</td><td>一次情報源で裏取りしたか</td><td>ルールが真似している手口や事件が本当にあったことを、当事者自身の報告、ベンダーの公式アドバイザリ、ツール自身のリポジトリといった一次情報で確かめたか。検知の精度を保証するものではありません。</td><td>R1・R3〜R7 は Gambit Security の一次報告(2026-09-22)、R2 は Cairn 自身の GitHub リポジトリで確認</td></tr>
 </tbody></table></div>
+<div class="note">R35 が Gate 2 なのは、特定の攻撃キャンペーンに基づかない汎用のルールで、Gate 3 で確かめる「真似している事件」がそもそも無いためです。実機のファイアウォールや NetFlow のログでの確認もまだです。</div>
 </div>
 </section>
 
@@ -480,7 +483,7 @@ footer li{overflow-wrap:anywhere}
 <div class="note warn"><b>R6 は一部だけ実装</b><br>ログ源をまたいで R1・R2・R7 などを束ねる相関はまだ実装されていません。今あるのはプロセスログの中で「nmap のあと別の攻撃ツール」を見るものだけです。</div>
 <div class="note warn"><b>閾値は既定値</b><br>R3 の30件、R7 の5種類、R35 の50ポートは既定値です。環境のふだんの量に合わせて調整が要ります。</div>
 <div class="note warn"><b>R1 のドメインは一般化</b><br>LLM API の一覧は報告に載った IOC ではなく、このリポジトリで一般化した既知のエンドポイントです。</div>
-<div class="note warn"><b>このページの作り方</b><br>スライドの内容を、2026年12月13日時点のリポジトリ(main)のルールファイルと突き合わせて書きました。食い違う箇所はリポジトリ側に合わせています。</div>
+<div class="note warn"><b>この資料の作り方</b><br>スライドの内容を、2026年12月13日時点のリポジトリ(main)のルールファイルと突き合わせて書きました。食い違う箇所はリポジトリ側に合わせています。</div>
 </div>
 </div>
 </section>
