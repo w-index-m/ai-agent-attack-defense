@@ -58,3 +58,13 @@ The terminal output on slide 13 is translated from the tool's Japanese output, a
 English: `r1-r7-detection-rules_EN.pptx` is the English edition of the 42-slide R1–R7 (+R35) detection-rules deck.
 It keeps the original layout with the text translated, Calibri in place of Meiryo, and an English redraw of the
 priority-list image on slide 22. A few titles and card texts were shortened to fit. A copy is also in `docs/`.
+
+## 図解ページ(`docs/r1-r7-detection-rules.html` / `docs/r1-r7-detection-rules_EN.html`)
+
+R1〜R7+R35 の検知ルールを1枚のページにまとめた図解版(2026-12-13)。ルールごとに、何を見て・どの条件で・何を出すかを図で示し、
+Sigma などのルール本体へのリンクを付けている。日本語版は `docs/r1-r7-detection-rules.html`、英語版は `docs/r1-r7-detection-rules_EN.html`。
+1ファイルで完結する HTML(フォントだけ Google Fonts から読み込む)なので、ダウンロードしてブラウザで開けば見られる。
+
+English: `docs/r1-r7-detection-rules_EN.html` (and the Japanese `docs/r1-r7-detection-rules.html`) is a single-page,
+illustrated explainer of the R1–R7 (+R35) rules, with one diagram per rule and links to the rule files. It is a
+self-contained HTML file (only the fonts load from Google Fonts); download it and open it in a browser.
