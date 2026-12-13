@@ -68,3 +68,16 @@ Sigma などのルール本体へのリンクを付けている。日本語版�
 English: `docs/r1-r7-detection-rules_EN.html` (and the Japanese `docs/r1-r7-detection-rules.html`) is a single-page,
 illustrated explainer of the R1–R7 (+R35) rules, with one diagram per rule and links to the rule files. It is a
 self-contained HTML file (only the fonts load from Google Fonts); download it and open it in a browser.
+図解ページには「到達ゲート」と Gate 0〜3 がそれぞれ何を確かめるかの説明も入っている(`security-scan/verification-gates.md` に基づく)。
+
+## ビジュアルガイド(図解)(`docs/r1-r7-detection-rules-visual-guide*.pptx` / `.md`)
+
+図解ページの内容をスライドと Markdown にしたもの(2026-12-13)。
+
+- `docs/r1-r7-detection-rules-visual-guide.pptx` / `docs/r1-r7-detection-rules-visual-guide_EN.pptx`:20枚。考え方 → 到達ゲート(Gate 0〜3)→ ルールごとの図(R1〜R7・R35)→ 連鎖・予防・バックエンド・ATT&CK・限界・出典の順。
+- `docs/r1-r7-detection-rules-visual-guide.md` / `docs/r1-r7-detection-rules-visual-guide_EN.md`:図は Mermaid で書いているので、GitHub 上でそのまま図として表示される。
+
+English: `docs/r1-r7-detection-rules-visual-guide_EN.pptx` (20 slides) and `docs/r1-r7-detection-rules-visual-guide_EN.md`
+are the visual guide versions of the illustrated page: the idea, the reach gates (Gate 0–3), one diagram per rule
+(R1–R7, R35), then the chain, prevention, backends, ATT&CK, limits and sources. The Markdown draws its diagrams in
+Mermaid, so GitHub shows them as diagrams. Japanese editions have the same names without `_EN`.
