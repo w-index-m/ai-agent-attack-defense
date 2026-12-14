@@ -2,7 +2,7 @@
 
 [English](r1-r7-detection-rules-visual-guide_EN.md) ・ スライド版: [r1-r7-detection-rules-visual-guide.pptx](r1-r7-detection-rules-visual-guide.pptx) ・ 1ページ版: [r1-r7-detection-rules.html](r1-r7-detection-rules.html)
 
-解説動画: [ナレーション・BGMつき(141秒)](videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](videos/r1-r7-explainer.mp4)
+解説動画: [ナレーション・BGMつき(143秒)](videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](videos/r1-r7-explainer.mp4)(ナレーション音声: VOICEVOX:冥鳴ひまり)
 
 **R1〜R7 は「AI が何を考えたか」ではなく「道具がどう動いたか」を見る**
 
