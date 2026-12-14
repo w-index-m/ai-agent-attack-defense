@@ -2,6 +2,8 @@
 
 [English](r1-r7-detection-rules-visual-guide_EN.md) ・ スライド版: [r1-r7-detection-rules-visual-guide.pptx](r1-r7-detection-rules-visual-guide.pptx) ・ 1ページ版: [r1-r7-detection-rules.html](r1-r7-detection-rules.html)
 
+解説動画: [ナレーション・BGMつき(141秒)](videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](videos/r1-r7-explainer.mp4)
+
 **R1〜R7 は「AI が何を考えたか」ではなく「道具がどう動いたか」を見る**
 
 LLM は次の一手を考えるだけで、通信やファイル操作をするのは nmap や ffuf などの普通のツールです。だから偵察、侵入後の足場、外部通信の3段階で、ログに残る動きを7つの観測点で捉えます。R6 はそれらを束ねる相関で、ポートスキャンは後から R35 として足しました。

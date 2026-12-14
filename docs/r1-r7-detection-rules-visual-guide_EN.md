@@ -2,6 +2,8 @@
 
 [日本語](r1-r7-detection-rules-visual-guide.md) · Slides: [r1-r7-detection-rules-visual-guide_EN.pptx](r1-r7-detection-rules-visual-guide_EN.pptx) · Single page: [r1-r7-detection-rules_EN.html](r1-r7-detection-rules_EN.html)
 
+Explainer video (Japanese): [with narration and music, 141 s](videos/r1-r7-explainer-narrated.mp4) · [silent, 90 s](videos/r1-r7-explainer.mp4)
+
 **R1–R7 watch what the tools do, not what the AI thinks**
 
 The LLM only decides the next move. The network traffic and file changes come from ordinary tools such as nmap and ffuf. So seven observation points catch what shows up in logs across three stages: recon, foothold after entry, and outbound traffic. R6 ties them together, and R35 was added later for port scans.
