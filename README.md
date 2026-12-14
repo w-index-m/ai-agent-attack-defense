@@ -22,6 +22,8 @@ Use these **only on systems you own or are authorized to test**.
 
 ![R1-R7 detection rules at a glance: which attack stage each rule observes, and R6 correlating them into one incident](r1-r7-overview.png)
 
+Explainer video of R1–R7 (Japanese): [with narration and music, 141 s](docs/videos/r1-r7-explainer-narrated.mp4) · [silent, 90 s](docs/videos/r1-r7-explainer.mp4)
+
 ("R" is short for **Rule** — detection rule number; "G" (G1–G6, a separate list) is short for **Governance** event.)
 
 ![What "AI-agent attack" actually means: the LLM only judges (decides what to try next); an ordinary tool (nmap/ffuf/curl) does the actual execution; MCP-style wiring is just a thin bridge between the two — the tools themselves are unmodified](ai-agent-attack-concept.png)
@@ -96,6 +98,8 @@ Gambit Security レポート（2026-09-22）の、オンライン小売を狙っ
 ![防御全体像：攻撃連鎖7段と、防御の4層（予防・検知・応答・復旧）、各層のツール](defense-overview.png)
 
 ![検知ルール R1–R7 が一目でわかる図：どの攻撃段階で、どのルールが観測点になるか、R6がそれらを束ねる様子](r1-r7-overview.png)
+
+R1〜R7 の解説動画: [ナレーション・BGMつき(141秒)](docs/videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](docs/videos/r1-r7-explainer.mp4)
 
 (「R」は検知ルール（**Rule**）番号の頭文字。対になる「G」（G1–G6、別の一覧）はガバナンスイベント（**Governance**）の頭文字。)
 
