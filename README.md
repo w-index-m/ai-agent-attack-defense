@@ -22,7 +22,7 @@ Use these **only on systems you own or are authorized to test**.
 
 ![R1-R7 detection rules at a glance: which attack stage each rule observes, and R6 correlating them into one incident](r1-r7-overview.png)
 
-Explainer video of R1–R7 (Japanese): [with narration and music, 141 s](docs/videos/r1-r7-explainer-narrated.mp4) · [silent, 90 s](docs/videos/r1-r7-explainer.mp4)
+Explainer video of R1–R7 (Japanese): [with narration and music, 143 s](docs/videos/r1-r7-explainer-narrated.mp4) · [silent, 90 s](docs/videos/r1-r7-explainer.mp4) (narration voice: VOICEVOX:冥鳴ひまり)
 
 ("R" is short for **Rule** — detection rule number; "G" (G1–G6, a separate list) is short for **Governance** event.)
 
@@ -99,7 +99,7 @@ Gambit Security レポート（2026-09-22）の、オンライン小売を狙っ
 
 ![検知ルール R1–R7 が一目でわかる図：どの攻撃段階で、どのルールが観測点になるか、R6がそれらを束ねる様子](r1-r7-overview.png)
 
-R1〜R7 の解説動画: [ナレーション・BGMつき(141秒)](docs/videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](docs/videos/r1-r7-explainer.mp4)
+R1〜R7 の解説動画: [ナレーション・BGMつき(143秒)](docs/videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](docs/videos/r1-r7-explainer.mp4)(ナレーション音声: VOICEVOX:冥鳴ひまり)
 
 (「R」は検知ルール（**Rule**）番号の頭文字。対になる「G」（G1–G6、別の一覧）はガバナンスイベント（**Governance**）の頭文字。)
 
