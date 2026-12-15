@@ -343,6 +343,10 @@ def scan_f5_bigip_apm():
     return _run_version_check_script("f5_bigip_apm_check")
 
 
+def scan_nemesiis_iis():
+    return _run_version_check_script("nemesiis_iis_check")
+
+
 def scan_java_cacerts_emudhra():
     return _run_version_check_script("java_cacerts_emudhra_check")
 
@@ -1107,6 +1111,7 @@ ROUTES = {
     "/scan/php_version": lambda body: scan_php_version(),
     "/scan/bind_version": lambda body: scan_bind_version(),
     "/scan/f5_bigip_apm": lambda body: scan_f5_bigip_apm(),
+    "/scan/nemesiis_iis": lambda body: scan_nemesiis_iis(),
     "/scan/java_cacerts_emudhra": lambda body: scan_java_cacerts_emudhra(),
     "/scan/linux_kernel_cve202698432": lambda body: scan_linux_kernel_cve202698432(),
     "/scan/linux_kernel_infinitycore": lambda body: scan_linux_kernel_infinitycore(),

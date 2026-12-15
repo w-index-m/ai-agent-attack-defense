@@ -236,6 +236,49 @@ def check_f5_bigip_apm_case(out_dir: Path) -> list[dict]:
     return findings
 
 
+def check_nemesiis_iis_case(out_dir: Path) -> list[dict]:
+    """nemesiis_iis_check.pyのバナーモード(--server-header等)は常に1件のSARIF resultを
+    出すため、ruleIdそのもので判定する(f5_bigip_apm_checkと同じ理由で他の本数とは別枠)。"""
+    script = SCRIPTS / "nemesiis_iis_check.py"
+    findings = []
+    cases = [
+        ("positive", ["--server-header", "Microsoft-IIS/10.0", "--x-aspnet-version", "4.0.30319"],
+         "nemesiis-banner-exposed"),
+        ("negative", ["--server-header", "nginx/1.24.0"], "nemesiis-banner-not-iis"),
+    ]
+    for case, extra_args, expected_rule in cases:
+        out_path = out_dir / f"nemesiis_iis_check_{case}.sarif"
+        rc, output = run([str(script), *extra_args, "--out", str(out_path)])
+        if rc != 0:
+            findings.append({
+                "severity": "high",
+                "title": "regression: nemesiis_iis_check が %s 入力でエラー終了(終了コード%d)" % (case, rc),
+                "location": case,
+                "detail": output[-500:],
+            })
+            continue
+        try:
+            with open(out_path, encoding="utf-8") as f:
+                sarif = json.load(f)
+            rule_ids = {r.get("ruleId") for r in sarif["runs"][0]["results"]}
+        except (OSError, json.JSONDecodeError, KeyError, IndexError) as exc:
+            findings.append({
+                "severity": "high",
+                "title": "regression: nemesiis_iis_check の %s 入力でSARIF出力を読めなかった" % case,
+                "location": str(out_path),
+                "detail": str(exc),
+            })
+            continue
+        if expected_rule not in rule_ids:
+            findings.append({
+                "severity": "high",
+                "title": "regression: nemesiis_iis_check が %s 入力を誤判定" % case,
+                "location": case,
+                "detail": "expected ruleId=%s, got=%s" % (expected_rule, sorted(rule_ids)),
+            })
+    return findings
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="", help="findingsをJSONで書き出す場所(省略可)")
@@ -245,7 +288,7 @@ def main() -> int:
     tmp_out_dir = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "detection-regression-sarif"
     tmp_out_dir.mkdir(parents=True, exist_ok=True)
 
-    total_checks = len(EXIT_CODE_CASES) + len(SARIF_PRESENCE_CASES) + 1
+    total_checks = len(EXIT_CODE_CASES) + len(SARIF_PRESENCE_CASES) + 2
 
     for name, extra_args in EXIT_CODE_CASES:
         findings.extend(check_exit_code_case(name, extra_args))
@@ -254,6 +297,7 @@ def main() -> int:
     for name, flag, rule_id in SARIF_PRESENCE_CASES:
         findings.extend(check_sarif_presence_case(name, flag, rule_id, tmp_out_dir))
     findings.extend(check_f5_bigip_apm_case(tmp_out_dir))
+    findings.extend(check_nemesiis_iis_case(tmp_out_dir))
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
