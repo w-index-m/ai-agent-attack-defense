@@ -52,6 +52,20 @@ docker run -d -p 3000:3000 bkimminich/juice-shop
 DVWAは初回アクセス時にDBセットアップ(「Create / Reset Database」ボタン)、ログイン後
 「DVWA Security」を Low に設定してからSQLiページを試す。
 
+**代替(Dockerが使えない・Docker Hubのレート制限に当たった場合)**: Juice ShopはNode.js製
+なので、Dockerを介さずソースから直接起動することもできる。2026-12のクラウドセッションでの
+検証時、匿名pull(`docker run`)が`429 Too Many Requests`でレート制限されたため、この方法に
+切り替えて起動した。
+
+```bash
+git clone --depth 1 https://github.com/juice-shop/juice-shop.git
+cd juice-shop
+CYPRESS_INSTALL_BINARY=0 npm install   # 無印npm installだとCypressの
+                                        # バイナリダウンロードでネットワーク
+                                        # 制限に当たることがあるため省略
+npm start                              # http://localhost:3000 で待受
+```
+
 ## ③ Strix ― AIエージェントによる自動診断(ローカルLLM・課金なし)
 
 Windows 11 + WSL2 + Docker Desktop + ローカルOllama の組み合わせで、クラウドLLM課金なしに
