@@ -1099,6 +1099,87 @@ def scan_zgrab2(body):
     return results
 
 
+_AUTO_VULN_SCANNER_CLASSES = {
+    "account_enum", "clickjacking", "cmdi", "header_injection", "mail_header_injection",
+    "mass_assignment", "open_redirect", "sqli", "sqli_blind_boolean", "sqli_blind_time",
+    "sqli_inline", "sqli_union", "ssrf", "traversal", "xss",
+}
+_AUTO_VULN_SCANNER_SQLI_CLASSES = {
+    "sqli", "sqli_blind_boolean", "sqli_blind_time", "sqli_inline", "sqli_union",
+}
+
+
+def scan_auto_vuln_scanner(body):
+    """security-scan/sqli-lab/auto_vuln_scanner.py(LLM不使用、固定ペイロード+決定的な判定)を
+    GUIから、入力した任意のURLへ実行する。zgrab2/Strix/Cairnと同じ同意フラグ(i_own_these)が
+    無いと一切実行しない。対象のlocalhost/RFC1918限定チェックはスキャナ自身が行う(ここでは
+    重複実装しない)。出力は--streamのJSON Linesを、他のボタンと同じSARIF形式に変換して返す。"""
+    body = body or {}
+    if body.get("i_own_these") is not True:
+        return {"error": "拒否: i_own_these(自社が管理している、または書面で許可を得た対象であること)が"
+                          "trueである必要があります。"}
+    url = str(body.get("url", "") or "").strip()
+    if not url:
+        return {"error": "対象URL(例: http://localhost:3000/rest/products/search)を入力してください。"}
+    vuln_class = str(body.get("vuln_class", "") or "sqli_union").strip()
+    if vuln_class not in _AUTO_VULN_SCANNER_CLASSES:
+        return {"error": "未知のクラスです: %s(対応: %s)" % (vuln_class, ", ".join(sorted(_AUTO_VULN_SCANNER_CLASSES)))}
+    fuzz = str(body.get("fuzz", "") or "q").strip() or "q"
+    baseline = str(body.get("baseline", "") or "q=apple").strip() or "q=apple"
+
+    scanner = os.path.join(REPO_ROOT, "security-scan", "sqli-lab", "auto_vuln_scanner.py")
+    if not os.path.exists(scanner):
+        return {"error": "security-scan/sqli-lab/auto_vuln_scanner.pyが見つかりません。"}
+
+    cmd = [sys.executable, scanner, "--url", url, "--class", vuln_class, "--fuzz", fuzz,
+           "--baseline", baseline, "--stream"]
+    if body.get("i_own_this_target") is True:
+        cmd.append("--i-own-this-target")
+    try:
+        p = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, timeout=TIMEOUT_SEC)
+    except subprocess.TimeoutExpired:
+        return {"error": "タイムアウトしました(%d秒)" % TIMEOUT_SEC}
+
+    stderr_tail = p.stderr.decode("utf-8", "replace")[-2000:]
+    events = []
+    for l in p.stdout.decode("utf-8", "replace").splitlines():
+        l = l.strip()
+        if not l:
+            continue
+        try:
+            obj = json.loads(l)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("type") == "finding":
+            events.append(obj)
+
+    if p.returncode != 0 and not events:
+        return {"error": "auto_vuln_scanner.pyの実行に失敗しました(終了コード %d)。" % p.returncode,
+                "returncode": p.returncode, "stderr": stderr_tail}
+
+    sev = "error" if vuln_class in _AUTO_VULN_SCANNER_SQLI_CLASSES else "warning"
+    results = []
+    for ev in events:
+        title = "%s: param=%s payload=%s" % (ev.get("title", vuln_class), ev.get("param", ""), ev.get("payload", ""))
+        results.append({
+            "ruleId": "auto_vuln_scanner:" + vuln_class,
+            "level": sev,
+            "message": {"text": ev.get("reason", "")},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": ev.get("url", url)}}}],
+            "properties": {"severityLabel": ("critical" if sev == "error" else "medium"), "title": title},
+        })
+    return {
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {"name": "auto_vuln_scanner",
+                                "informationUri": "https://github.com/w-index-m/ai-agent-attack-defense"}},
+            "results": results,
+        }],
+        "_skip_reason": ("" if results else
+                          "auto_vuln_scanner.py(class=%s)は%sに対して何も検出しませんでした。" % (vuln_class, url)),
+    }
+
+
 ROUTES = {
     "/scan/semgrep": lambda body: scan_semgrep(),
     "/scan/trivy": lambda body: scan_trivy(),
@@ -1125,6 +1206,7 @@ ROUTES = {
     "/scan/multiproto": lambda body: scan_multiproto(body),
     "/scan/strix": lambda body: scan_strix(body),
     "/scan/cairn": lambda body: scan_cairn(body),
+    "/scan/auto_vuln_scanner": lambda body: scan_auto_vuln_scanner(body),
 }
 
 _LOCK = threading.Lock()  # 一度に1つのスキャンだけ(同じツールの結果ファイルを使い回すため)

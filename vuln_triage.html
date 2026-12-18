@@ -207,6 +207,33 @@ details.cfgwrap summary::-webkit-details-marker{display:revert}
             <button type="button" id="cairn-run" title="自律型ペネトレーションAIエージェント(モックLLM版)。事前にCAIRN_LOCAL_DIR環境変数の設定が必要">Cairnを実行</button>
           </div>
         </details>
+
+        <span class="note" style="width:100%;margin-top:10px">SQLi自動スキャン(LLM不使用、固定ペイロード。任意のURLへ実行できます)</span>
+        <div class="cfg" style="margin-top:6px">
+          <label>対象URL(例: http://localhost:3000/rest/products/search)<input class="f" id="avs-url" placeholder="http://localhost:3000/rest/products/search"></label>
+          <label>脆弱性クラス<select class="f" id="avs-class">
+            <option value="sqli_union">sqli_union(UNIONベース)</option>
+            <option value="sqli">sqli(エラーベース)</option>
+            <option value="sqli_blind_boolean">sqli_blind_boolean(ブラインド・真偽ベース)</option>
+            <option value="sqli_blind_time">sqli_blind_time(ブラインド・時間ベース)</option>
+            <option value="sqli_inline">sqli_inline(Inlineクエリ型)</option>
+            <option value="open_redirect">open_redirect</option>
+            <option value="xss">xss</option>
+            <option value="ssrf">ssrf</option>
+            <option value="traversal">traversal</option>
+            <option value="cmdi">cmdi</option>
+            <option value="account_enum">account_enum</option>
+            <option value="mass_assignment">mass_assignment</option>
+            <option value="clickjacking">clickjacking</option>
+            <option value="header_injection">header_injection</option>
+            <option value="mail_header_injection">mail_header_injection</option>
+          </select></label>
+          <label>fuzzするパラメータ名<input class="f" id="avs-fuzz" placeholder="q"></label>
+          <label>ベースライン(KEY=VALUE)<input class="f" id="avs-baseline" placeholder="q=apple"></label>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="avs-run" title="security-scan/sqli-lab/auto_vuln_scanner.py(LLM不使用、固定ペイロード+決定的な判定)を、入力したURLへ実際に実行する。対象はlocalhost/RFC1918のみ(スキャナ自身がチェック)">auto_vuln_scanner.pyを実行</button>
+        </div>
       </div>
       <div class="row" style="margin-top:10px">
         <label>ログファイルから確認するルール<select class="f" id="lc-script">
@@ -1055,6 +1082,17 @@ function llmContext(){
     var consent=$("target-consent").checked;
     if(!consent){setScanStatus("対象への攻撃実行への同意(チェックボックス)が必要です。","err");return}
     callScan("/scan/cairn",{targets:targets,i_own_these:true},"Cairn("+targets+")");
+  });
+  $("avs-run").addEventListener("click",function(){
+    var consent=$("target-consent").checked;
+    if(!consent){setScanStatus("対象への攻撃実行への同意(チェックボックス)が必要です。","err");return}
+    var url=($("avs-url").value||"").trim();
+    if(!url){setScanStatus("対象URLを入力してください。","err");return}
+    var vulnClass=$("avs-class").value||"sqli_union";
+    var fuzz=($("avs-fuzz").value||"").trim()||"q";
+    var baseline=($("avs-baseline").value||"").trim()||"q=apple";
+    callScan("/scan/auto_vuln_scanner",{url:url,vuln_class:vulnClass,fuzz:fuzz,baseline:baseline,i_own_these:true},
+      "auto_vuln_scanner.py("+vulnClass+"・"+url+")");
   });
   /* 「まとめて実行」: 対象への能動的なスキャン(zgrab2・Strix・Cairn)は含めず、読み取り専用の
      確認だけを順番に実行する。callScan は1件ごとに scanRunning を立てて降ろすので、
