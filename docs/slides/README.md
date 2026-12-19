@@ -3,6 +3,25 @@
 このリポジトリのスライド(.pptx)と、その生成スクリプトをここにまとめている(2026-12-19 に `deck/` と `docs/` から移動)。
 All slide decks (.pptx) of this repository and their generator scripts live here (moved from `deck/` and `docs/` on 2026-12-19).
 
+## 見た目の基準 / Visual standard (2026-12-20)
+
+すべてのスライドの見た目を、syslog-analyzer の使い方スライド(`w-index-m/syslog-analyzer` の
+`docs/slides/usage-guide.ja.pptx`・`build_usage_guide_deck.js`)にそろえた。内容(文字・数字・表・画像・ノート・枚数)は変えていない。
+
+- `deck_style.py`: 基準の色・書体・見出し帯・フッター・カード・番号丸・矢印(python-pptx 用の共通部品)。
+- `restyle_deck.py`: 既存のパワポを基準の見た目にそろえる。`python3 docs/slides/restyle_deck.py 資料.pptx` で上書き。
+  何度かけても同じ結果になる。色は役割(塗り・線・文字)ごとに基準のいちばん近い色に、書体はメイリオ(英語版は欧文 Calibri)、
+  題名は左上 28pt、上端に琥珀色の帯、下端に資料名とページ番号。題名まわりの飾り・見出し上の小さなラベル(フッターへ移す)・
+  右上の資料名・元のフッターは外す。10x5.625 in の資料は 13.333x7.5 in に拡大する。1枚目は表紙として濃い青緑の背景。
+- 生成スクリプトのある資料(`build_deck*.js`・`build_ai_era_attack_defense*.js`)は、そのスクリプトで作ったあとに
+  `restyle_deck.py` をかける。
+- 出力の確認(`restyle_deck.py` が毎回行う): 図形の大きさにマイナスが無いこと、zip は `[Content_Types].xml` が先頭・
+  フォルダの項目なし・deflate。
+- アイコンや図の画像(PNG)は元の色のまま。グラフ(2本)は色だけ置き換えている。
+
+English: all decks now follow the look of syslog-analyzer's usage-guide deck. `restyle_deck.py` re-applies that look to
+any existing deck (idempotent; content unchanged), using the shared parts in `deck_style.py`. For decks with a
+generator script, run the generator first, then `restyle_deck.py`.
 
 `build_deck.js` (Japanese) and `build_deck_en.js` (English) generate the 37-slide decks with pptxgenjs (`npm i pptxgenjs`).
 They load a theme helper from `/mnt/skills/public/pptx/scripts/apply_theme.js`, which exists only in the original authoring environment; to run elsewhere, remove the `applyTheme` import/calls or supply your own. The generated decks are included: `AI_agent_attack_tools_analysis.pptx` (JP) and `AI_agent_attack_tools_analysis_EN.pptx` (EN).

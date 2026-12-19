@@ -1,3 +1,5 @@
+// 見た目は基準(syslog-analyzer の使い方スライド)にそろえる: このスクリプトで作ったあと
+// `python3 docs/slides/restyle_deck.py <出力.pptx>` をかける(docs/slides/README.md の「見た目の基準」)。
 const pptxgen = require("pptxgenjs");
 const path = require("path");
 const { applyTheme } = require("/mnt/skills/public/pptx/scripts/apply_theme.js");
