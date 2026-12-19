@@ -33,7 +33,7 @@ Priority code (Python standard library only, plus one single-file HTML page):
 
 ## Out of scope
 
-- Documentation, slide decks, and analysis notes (`security-scan/*.md`, `deck/`).
+- Documentation, slide decks, and analysis notes (`security-scan/*.md`, `docs/slides/`).
 - Third-party tools analyzed in the notes (Strix, Cairn, Hermes, ARTEX,
   Semgrep, Trivy, gitleaks, ZAP) — report those to their own projects.
 - `security-scan/strix-local-poc/` and `security-scan/cairn-lab/` (research

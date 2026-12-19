@@ -1,6 +1,6 @@
 # R1〜R7 検知ルール ビジュアルガイド(図解)
 
-[English](r1-r7-detection-rules-visual-guide_EN.md) ・ スライド版: [r1-r7-detection-rules-visual-guide.pptx](r1-r7-detection-rules-visual-guide.pptx) ・ 1ページ版: [r1-r7-detection-rules.html](r1-r7-detection-rules.html)
+[English](r1-r7-detection-rules-visual-guide_EN.md) ・ スライド版: [r1-r7-detection-rules-visual-guide.pptx](slides/r1-r7-detection-rules-visual-guide.pptx) ・ 1ページ版: [r1-r7-detection-rules.html](r1-r7-detection-rules.html)
 
 解説動画: [ナレーション・BGMつき(143秒)](videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](videos/r1-r7-explainer.mp4)(ナレーション音声: VOICEVOX:冥鳴ひまり)
 
@@ -368,8 +368,8 @@ R の番号は独自の整理ですが、中身の動きは ATT&CK の T 番号�
 
 ## 出典
 
-- [docs/r1-r7-detection-rules.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/r1-r7-detection-rules.pptx) (42枚。この資料の元)
-- [docs/r1-r7-detection-rules_EN.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/r1-r7-detection-rules_EN.pptx) (英語版スライド、42枚)
+- [docs/slides/r1-r7-detection-rules.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/slides/r1-r7-detection-rules.pptx) (42枚。この資料の元)
+- [docs/slides/r1-r7-detection-rules_EN.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/slides/r1-r7-detection-rules_EN.pptx) (英語版スライド、42枚)
 - [security-scan/detections/sigma/](https://github.com/w-index-m/ai-agent-attack-defense/tree/main/security-scan/detections/sigma/) (R1〜R5・R7・R35 の条件)
 - [security-scan/detections/elastic/r6_correlation_eql.json](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/security-scan/detections/elastic/r6_correlation_eql.json)
 - [security-scan/detections/README.md](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/security-scan/detections/README.md) (ログ源・バックエンド・ゲートの表)
