@@ -45,7 +45,7 @@ python3 run_regression.py
 
 ## SQLiの9分類(手口ベース)との対応
 
-`deck/sqli-types-and-techniques.pptx`のスライド(①〜⑨)と、本リポジトリでの実践状況の対応。IPAの目次(上の1.1)とは
+`docs/slides/sqli-types-and-techniques.pptx`のスライド(①〜⑨)と、本リポジトリでの実践状況の対応。IPAの目次(上の1.1)とは
 別の切り口(手口の技術的な分類)。2026-12-06、sqlmap公式Wiki「Techniques」(github.com/sqlmapproject/sqlmap/wiki/Techniques、
 2026-12-03更新)と照合し、**⑨Inlineクエリ型**を追加して8→9分類に拡張した。同ページは、sqlmapが検知・悪用できる
 SQLiを「6種類」(Boolean-based blind/Time-based blind/Error-based/UNION query-based/Stacked queries/Inline queries)
@@ -93,7 +93,7 @@ UNREVIEWEDの機能)を、**モックLLM**(`security-scan/sqli-lab/mock_llm_serv
 - ここでのLLM(モック)の役割は、「人が先に見つけた手口を、台本として読み上げただけ」。実際の判定は、
   `auto_vuln_scanner.py`の既存の決定的なコード(`_make_llm_detect`)が行った。`--llm-class`の性質上、
   **UNREVIEWEDの注意書きは変わらない**(他の対象・他のモデルでも同じ手口が通る保証はない)。
-- 詳細・手順: `deck/sqli-types-and-techniques.pptx`16枚目、`mock_llm_server_juiceshop_open_redirect.py`のコメント。
+- 詳細・手順: `docs/slides/sqli-types-and-techniques.pptx`16枚目、`mock_llm_server_juiceshop_open_redirect.py`のコメント。
 
 ## IPA「安全なウェブサイトの作り方」(1.1–1.11)との対応
 
@@ -147,7 +147,7 @@ IPAの目次には明示的な項目が無いが、本リポジトリが独自�
 
 ## 実際の事例の追記: 楽天証券 不正アクセス(2026-11〜12、2026-12-06追記)
 
-`deck/sqli-types-and-techniques.pptx`の「REAL-WORLD INCIDENT」に、wp2shell(2026-10)に続く2件目の
+`docs/slides/sqli-types-and-techniques.pptx`の「REAL-WORLD INCIDENT」に、wp2shell(2026-10)に続く2件目の
 実例として、楽天証券の不正アクセスを追加した。
 
 - **概要**: 2026年11月、楽天証券でステージング(公開前確認用)環境への不正アクセスがあり、顧客情報の

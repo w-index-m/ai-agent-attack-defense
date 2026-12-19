@@ -70,7 +70,7 @@ Juice Shop での実機確認、SQLi の 9 分類とパワポ、GTIG・ARTEX の
 - `sqli-lab` のポートを、環境変数で変えられるようにした
 - AI-SAST の試験用ワークフロー、比較スクリプト、集計スクリプト(3B・7B とも独立 5 回、完了)
 - PentestGPT を、実機の WSL2 + Ollama で起動する記録
-- 作り方のまとめ(`docs/how-we-built-this.ja.md`)、残タスク一覧(この文書)、スライド(`docs/ai-built-tools-process.pptx`、
+- 作り方のまとめ(`docs/how-we-built-this.ja.md`)、残タスク一覧(この文書)、スライド(`docs/slides/ai-built-tools-process.pptx`、
   12 枚以上)
 - Semgrep の CI 修正(`--config p/default` を明示)と、**残り 13〜15 件の指摘の確認**(緊急・高は無し。TLS 検証なし・
   `pickle` 使用は、診断ツール自身の意図どおりの挙動と確認。`dynamic-urllib-use-detected` は、固定 URL は問題なし、

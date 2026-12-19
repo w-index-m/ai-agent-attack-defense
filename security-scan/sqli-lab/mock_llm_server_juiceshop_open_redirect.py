@@ -16,7 +16,7 @@ This is NOT a general-purpose LLM stand-in: it always returns the SAME
 scripted answer, regardless of the vulnerability-class name it is asked
 about. It does not "discover" anything. The payload/marker below were
 confirmed by hand first (see security-scan/sqli-lab-coverage.ja.md /
-deck/sqli-types-and-techniques.pptx, 2026-11-27):
+docs/slides/sqli-types-and-techniques.pptx, 2026-11-27):
 
   curl -i "http://127.0.0.1:3000/redirect?to=https://attacker.example/?x=https://github.com/juice-shop/juice-shop"
   -> HTTP/1.1 302 Found

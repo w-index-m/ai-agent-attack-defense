@@ -1,5 +1,5 @@
 """pptxgenjs で書いた deck のテーマ・スライドの東アジア/ラテン書体をメイリオにそろえる。
-使い方: python3 deck/fix_font_meiryo.py deck/ai-era-attack-defense.pptx
+使い方: python3 docs/slides/fix_font_meiryo.py docs/slides/ai-era-attack-defense.pptx
 """
 import re, sys, zipfile, shutil
 src = sys.argv[1]; tmp = src + ".tmp"

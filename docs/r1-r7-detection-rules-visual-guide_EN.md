@@ -1,6 +1,6 @@
 # R1–R7 Detection Rules: Visual Guide
 
-[日本語](r1-r7-detection-rules-visual-guide.md) · Slides: [r1-r7-detection-rules-visual-guide_EN.pptx](r1-r7-detection-rules-visual-guide_EN.pptx) · Single page: [r1-r7-detection-rules_EN.html](r1-r7-detection-rules_EN.html)
+[日本語](r1-r7-detection-rules-visual-guide.md) · Slides: [r1-r7-detection-rules-visual-guide_EN.pptx](slides/r1-r7-detection-rules-visual-guide_EN.pptx) · Single page: [r1-r7-detection-rules_EN.html](r1-r7-detection-rules_EN.html)
 
 Explainer video (Japanese): [with narration and music, 143 s](videos/r1-r7-explainer-narrated.mp4) · [silent, 90 s](videos/r1-r7-explainer.mp4) (narration voice: VOICEVOX:冥鳴ひまり)
 
@@ -364,12 +364,12 @@ R numbers are local labels, but the behaviors map to ATT&CK technique IDs. Use t
 - **R6 is only partly built**: Correlation across log sources (tying R1, R2, R7 and others together) is not implemented. What exists is "nmap, then another attack tool" inside process logs.
 - **Thresholds are defaults**: 30 hits for R3, 5 tools for R7 and 50 ports for R35 are defaults. Tune them to the normal volume in your environment.
 - **R1 domains are generalized**: The LLM API list is a set of well-known endpoints chosen in this repository, not IOCs from the report.
-- **How this guide was made**: The deck's content was checked against the rule files on the repository's main branch as of 13 December 2026. Where they differed, the guide follows the repository. An English edition of the deck is in docs/r1-r7-detection-rules_EN.pptx.
+- **How this guide was made**: The deck's content was checked against the rule files on the repository's main branch as of 13 December 2026. Where they differed, the guide follows the repository. An English edition of the deck is in docs/slides/r1-r7-detection-rules_EN.pptx.
 
 ## Sources
 
-- [docs/r1-r7-detection-rules.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/r1-r7-detection-rules.pptx) (42 slides, Japanese; the source of this guide)
-- [docs/r1-r7-detection-rules_EN.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/r1-r7-detection-rules_EN.pptx) (English edition, 42 slides)
+- [docs/slides/r1-r7-detection-rules.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/slides/r1-r7-detection-rules.pptx) (42 slides, Japanese; the source of this guide)
+- [docs/slides/r1-r7-detection-rules_EN.pptx](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/slides/r1-r7-detection-rules_EN.pptx) (English edition, 42 slides)
 - [security-scan/detections/sigma/](https://github.com/w-index-m/ai-agent-attack-defense/tree/main/security-scan/detections/sigma/) (conditions for R1–R5, R7, R35)
 - [security-scan/detections/elastic/r6_correlation_eql.json](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/security-scan/detections/elastic/r6_correlation_eql.json)
 - [security-scan/detections/README.md](https://github.com/w-index-m/ai-agent-attack-defense/blob/main/security-scan/detections/README.md) (log source, backend and gate tables)
