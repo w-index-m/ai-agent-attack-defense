@@ -501,3 +501,65 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "SSRF in /fetch_url discloses an internal-only service's secret"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): account_enum版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_account_enum.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/register`アカウント列挙(事前登録済みの`alice@example.com`だけ
+`409`「既に登録済み」を返す)に差し替え、クラウドサンドボックスで`uv run strix`
+をエンドツーエンドで完走させた(**MEDIUM、CVSS 5.3**)。
+
+**つまずいた点**: 1回目の実行では、台本の`SEND_PAYLOAD_CMD`(baseline=未登録想定の
+メールアドレス・known=`alice@example.com`の2つを送る)のうち、baseline側まで
+`409`になってしまった。原因は、この直前に自分が手動で`curl`を使って
+`vulnerable_app.py`の動作確認を行った際、**同じbaselineのメールアドレスを
+一度`/register`に送信済みだった**こと。`KNOWN_EMAILS`はプロセス内メモリの
+`set`で永続化されないが、同一のFlaskプロセスが起動している間は状態を保持する
+ため、「未登録のはずのアドレス」が自分自身のテスト操作によって
+「登録済み」に変わってしまっていた。アプリ側の不具合ではなく、**テストの
+実行順序に起因する一時的な事象**。
+
+固定の事前登録値`alice@example.com`への個別確認(`VERIFY_CMD`)では、この順序
+依存の影響を受けず、実サーバーの`"Error: this email is already
+registered."`という応答が正しく得られている。`.state/agents.db`を直接読み、
+`exec_command`の出力がこの実応答そのものであることを確認済み(台本の固定
+テキストではない)。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。また、上記のつまずきを避けるため、**事前に
+手動で同じ`vulnerable_app.py`プロセスへ`curl`で確認する場合は、baselineに
+使う予定のメールアドレスを送信しないこと**(送ってしまった場合は、
+`vulnerable_app.py`プロセスを再起動すれば`KNOWN_EMAILS`はリセットされる)。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) account_enum用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_account_enum
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_account_enum.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_account_enum
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_account_enum/
+
+# 7) 実行
+cd /tmp/strix_target_account_enum
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Account Enumeration in /register via distinct error response"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
