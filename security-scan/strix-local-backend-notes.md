@@ -617,3 +617,58 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "Reflected XSS in /search via unescaped q parameter"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): traversal版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_traversal.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/file`パストラバーサル(`../vulnerable_app.py`で`DOCS_DIR`外の
+アプリ自身のソースコードが読める)に差し替え、クラウドサンドボックスで
+`uv run strix`をエンドツーエンドで完走させた(**HIGH、CVSS 7.5**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`vulnerable_app.py`の実際のソースコード冒頭の
+docstring)そのものであることを確認した。再検証ステップ(`grep`で
+`VULNERABLE: naive path concatenation`というソース中のみに存在するインライン
+コメントを抽出)でも同じ実応答が返っており、偶然の一致でないことを確認済み。
+
+なお、`auto_vuln_scanner.py`による以前のWindows実機検証では、`traversal`
+クラスの判定ペイロード(`/etc/passwd`固定)がLinux前提のためWindowsでは
+「検知なし」になった教訓があったが、この`strix`台本は特定のOSパスに依存
+せず「アプリ自身のソース読み取り」で判定するため、Windows実機でも同様に
+検出できるはずである。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) traversal用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_traversal
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_traversal.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_traversal
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_traversal/
+
+# 7) 実行
+cd /tmp/strix_target_traversal
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities HIGH: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Path Traversal in /file discloses application source code"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
