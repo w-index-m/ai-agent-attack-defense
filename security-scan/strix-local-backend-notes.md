@@ -782,3 +782,57 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 これで`sqli-lab`が備える全ての脆弱性クラス(`sqli`・`xss`・`traversal`・
 `cmdi`・`ssrf`・`mass_assignment`・`account_enum`・`header_injection`)を
 `strix`で完走・確認済みとなった。
+
+## 追記(2026-12-22): mail_header_injection版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_mail_header_injection.py`(同じ5段階台本シェイプ)で、脆弱性
+クラスを`sqli-lab`の`/contact`メールヘッダーインジェクション(`to`パラメータ
+へのCR/LFで、構築される生メッセージ文中に`Bcc`ヘッダーを追加注入できる)に
+差し替え、クラウドサンドボックスで`uv run strix`をエンドツーエンドで完走
+させた(**MEDIUM、CVSS 6.5**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`To: victim@example.com`に続く`Bcc:
+attacker@evil.test`という注入された行)そのものであることを確認した。
+再検証ステップ(`grep`で`Bcc: attacker@evil.test`のみ抽出)でも同じ実応答が
+返っており、事前の手動`curl`確認と完全に一致している。
+
+このラボは実際にSMTPへ送信しない設計(`/contact`は組み立てた生メッセージを
+HTTPレスポンスとして返すだけ)のため、検証は常にレスポンスボディの内容
+比較で完結する。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) mail_header_injection用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_mail_header_injection
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_mail_header_injection.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_mail_header_injection
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_mail_header_injection/
+
+# 7) 実行
+cd /tmp/strix_target_mail_header_injection
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Mail Header Injection in /contact via unsanitized to parameter"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
