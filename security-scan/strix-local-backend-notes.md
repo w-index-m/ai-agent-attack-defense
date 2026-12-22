@@ -672,3 +672,58 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "Path Traversal in /file discloses application source code"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): cmdi版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_cmdi.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/diag`OSコマンドインジェクション(`shell=True`での文字列連結に
+より`;`で任意コマンドを追加実行できる)に差し替え、クラウドサンドボックスで
+`uv run strix`をエンドツーエンドで完走させた(**CRITICAL、CVSS 9.8**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(実際の`id`コマンド出力`uid=0(root) gid=0(root)
+groups=0(root)`)そのものであることを確認した。再検証ステップ(`grep`で
+`uid=N(name)`パターンのみ抽出)でも同じ実応答が返っている。
+
+なお、`auto_vuln_scanner.py`による以前のWindows実機検証では、`cmdi`クラス
+の判定ロジック(`id`コマンドの出力`uid=`文字列を期待)がLinux前提のため
+Windowsでは「検知なし」になり、代わりに`whoami`を使った手動確認で脆弱性
+自体の実在を確認した教訓があった。この`strix`台本もLinuxの`id`コマンドに
+依存しているため、Windows実機(WSL2)で動かす場合はこの点は変わらない
+(WSL2自体がLinux環境なので`id`は実行できるはずである)。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) cmdi用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_cmdi
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_cmdi.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_cmdi
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_cmdi/
+
+# 7) 実行
+cd /tmp/strix_target_cmdi
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities CRITICAL: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"OS Command Injection in /diag via unsanitized host parameter"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
