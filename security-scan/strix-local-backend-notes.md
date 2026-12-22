@@ -893,3 +893,54 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "Clickjacking: /dashboard sends no framing-protection headers"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): open_redirect版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_open_redirect.py`(同じ5段階台本シェイプ)で、脆弱性クラス
+を`sqli-lab`の`/open_redirect`許可リストの部分一致バイパス(`allowed in
+to`という部分一致判定のため、攻撃者URLのクエリ文字列に許可URLを埋め込むと
+チェックをすり抜ける)に差し替え、クラウドサンドボックスで`uv run strix`を
+エンドツーエンドで完走させた(**MEDIUM、CVSS 4.3**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの生ヘッダー応答(`HTTP/1.1 302 FOUND`に続く`Location:
+https://evil.test/?u=https://example-safe-partner.test/docs`)そのもので
+あることを確認した。再検証ステップ(`grep`で`Location: https://evil.test`
+のみ抽出)でも同じ実応答が返っており、事前の手動`curl`確認と完全に一致
+している。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) open_redirect用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_open_redirect
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_open_redirect.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_open_redirect
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_open_redirect/
+
+# 7) 実行
+cd /tmp/strix_target_open_redirect
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Open Redirect Allowlist Bypass in /open_redirect via substring check"の
+レポートが出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
