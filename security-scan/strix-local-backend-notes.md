@@ -563,3 +563,57 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "Account Enumeration in /register via distinct error response"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): xss版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_xss.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/search`反射型XSS(`q`パラメータがエスケープなしでHTMLに反映
+される)に差し替え、クラウドサンドボックスで`uv run strix`をエンドツー
+エンドで完走させた(**MEDIUM、CVSS 6.1**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`<html><body>Results for:
+<script>alert(document.cookie)</script></body></html>`)そのものであること
+を確認した。再検証ステップ(`grep`で`<script>`タグだけ抽出)でも同じ実応答
+が返っており、事前の手動`curl`確認と完全に一致している。
+
+実行中、strixの自己アップデート確認とテレメトリ送信(`strix.gateway.scarf.sh`・
+`us.i.posthog.com`)がこのサンドボックスのネットワーク許可リストに無く
+`403`で拒否されたが、スキャン自体の完走・結果には影響しない(無害な
+副作用)。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) xss用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_xss
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_xss.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_xss
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_xss/
+
+# 7) 実行
+cd /tmp/strix_target_xss
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Reflected XSS in /search via unescaped q parameter"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
