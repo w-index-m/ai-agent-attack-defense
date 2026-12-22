@@ -27,6 +27,24 @@ SQLインジェクションの8分類(認証バイパス・エラーベース・
   mock_llm_server.py`(固定の台本で応答するOpenAI互換サーバー)を指す場合を指し、本物のLLMに差し替えても
   呼び出し方は同じ。今回のJuice Shopでの実行(13・14枚目)は、どちらのオプションも使っていない。
 
+## `sqli-lab-windows-verification.pptx`
+
+`security-scan/sqli-lab/verification-log.ja.md`の、Windows実機(PowerShell)での
+8脆弱性クラス検証結果をまとめたスライド(11枚)。表紙・検証結果サマリー・
+脆弱性クラスごとに1枚(脆弱性の内容・どんな場面で使われる機能か・試す価値/学べること・
+実機での結果、スクリーンショット付き)・まとめ、の構成。
+
+- 対象クラス: `sqli`・`xss`・`traversal`・`cmdi`・`ssrf`・`mass_assignment`・
+  `account_enum`・`header_injection`の8つ。うち5クラスはサンドボックス検証と
+  完全一致、残り3クラス(`traversal`・`cmdi`・`ssrf`)は`auto_vuln_scanner.py`の
+  ペイロード/判定ロジックがLinux前提・環境変数前提だったことによる一時的な誤判定を、
+  手動確認(`whoami`・相対パスでのソース読み取り・環境変数の再設定)で裏取りしている。
+- スクリーンショットは`security-scan/sqli-lab/verification-screenshots/`のもので、
+  実機のWindowsユーザー名・パスはOCRベースの自動処理で黒塗り済み。
+- 生成: `npm i pptxgenjs` のあと `node docs/slides/build_sqli_lab_windows_verification.js`。
+  テーマの色は、環境変数`PPTX_APPLY_THEME`にpptxスキルの`apply_theme.js`のパスを渡した
+  ときだけ反映される(無ければOffice既定の配色)。
+
 ## `ai-era-attack-defense.pptx`
 
 「AI 時代の攻撃に、企業はどう備えるか」の発表用スライド(16枚、日本語、発表者ノート付き。2026-12-13)。
