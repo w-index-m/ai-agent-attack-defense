@@ -184,6 +184,32 @@ $uri = "http://127.0.0.1:5100/diag?host=" + [uri]::EscapeDataString($payload)
 内部コマンドでしかなく単独の実行ファイルが無いための、**Windows環境固有の実装上の
 制約**として記録しておく。
 
+続けて`ssrf`(サーバーサイドリクエストフォージェリ)も同じ実機で試みたが、結果は
+**判定不能**だった。
+
+脆弱版`/fetch_url`・対策版`/fetch_url_safe`の両方とも:
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/fetch_url --baseline url=http://example.com --fuzz url --class ssrf --i-own-this-target
+```
+→ **両方とも「No indicators found with this payload set.」**(baselineは`status=200`で
+正常、単純な誤判定ではなく原因切り分けが必要なケース)。
+
+原因として有力なのは、`auto_vuln_scanner.py`の`SSRF_PAYLOADS`が**モジュールの
+インポート時点**で`VULN_INTERNAL_PORT`環境変数を読み込んで狙うポートを決め打ちする
+実装になっている点(本リポジトリの`run_regression.py`でも同じ理由で「env変数は
+importより前に設定する」という制約が過去に見つかっている)。`vulnerable_app.py`
+起動時に`$env:VULN_INTERNAL_PORT="5101"`を設定したウィンドウと、
+`auto_vuln_scanner.py`を実行するウィンドウが別のPowerShellセッションだった場合、
+後者ではこの環境変数が未設定(既定値`5001`)のままになり、実際には何も待ち受けていない
+ポートを狙ってしまうため、脆弱版でも「検出なし」という紛らわしい結果になりうる。
+
+この回の実機セッションでは、`auto_vuln_scanner.py`を実行したウィンドウで
+`$env:VULN_INTERNAL_PORT`が正しく`5101`になっているかの確認が、結果受領時点では
+完了していない。**この項目は未解決(要再検証)として記録する。**
+再検証する場合は、`auto_vuln_scanner.py`を実行する直前に同じウィンドウで
+`echo $env:VULN_INTERNAL_PORT`を確認し、`5101`になっていなければ
+`$env:VULN_INTERNAL_PORT="5101"`を設定し直してから同じコマンドを再実行する。
+
 ### 補足
 
 - サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`
@@ -196,5 +222,8 @@ $uri = "http://127.0.0.1:5100/diag?host=" + [uri]::EscapeDataString($payload)
   使った手動確認で、どちらも実機で実在することを別途確認した。
 - `/diag_safe`はWindows環境では`echo`実行ファイルが無いことに起因して`500`で
   クラッシュする(セキュリティ上の問題ではなく、環境固有の実装上の制約)。
+- `ssrf`クラスは、`VULN_INTERNAL_PORT`環境変数をスキャナー実行時のウィンドウに
+  設定し忘れたことが原因とみられる「判定不能」で終わっており、**まだ未解決**。
+  脆弱性自体が実機で存在するかどうかの結論は出ていない。
 - 実機のユーザー名・PC名など個人を特定しうる情報は、本記録では意図的に伏せている。
 - リポジトリへのコード変更は無し。検証記録のみ。
