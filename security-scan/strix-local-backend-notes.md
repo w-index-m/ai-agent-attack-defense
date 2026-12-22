@@ -374,3 +374,76 @@ SSRF/IDOR等の一般的な連鎖パターンを定義したものではなか�
 - 動的スキャン（live_test）で `proxy` ツールを使うフロー。`local` では caido が無いため
   トラフィック捕捉系は使えない（コード解析系に限定すれば問題なし）。
 - nmap など外部ツールを要する動的スキャン（ホストに未導入）。
+
+## 追記(2026-12-22): mass_assignment版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_mass_assignment.py`(検証6の`mock_llm_server_deserialize.py`と同じ
+5段階の台本シェイプ)で、脆弱性クラスを`sqli-lab`の`/signup`マスアサインメント
+(`is_admin=true`が新規アカウントにそのまま反映される)に差し替え、クラウドサンドボックス
+で`uv run strix`をエンドツーエンドで完走させた。
+
+つまずいた点: `-t ./`の対象を`strix`リポジトリ自身のチェックアウト直下にすると、
+`.venv`(uvが作るシンボリックリンクを含む)が`LocalDir`展開でサポートされず
+`LocalDirReadError`で失敗する(「シンボリックリンクは`LocalDir`展開で非サポート」と
+上述の既知の制約どおり)。対象は`.venv`・`.git`を含まない、素の対象ファイルだけの
+クリーンなディレクトリに用意する必要がある。
+
+```bash
+mkdir -p /tmp/strix_target_mass_assignment
+cp security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_mass_assignment/
+```
+
+`.state/agents.db`(`agent_messages`テーブル、`message_data`列)を直接読み、
+`exec_command`の`output`が台本のテキストではなく実サーバーの応答
+(`Account created: {'username': 'attacker', 'password': 'pw123', 'is_admin': 'true'}`)
+そのものであることを確認した。これにより、台本による「捏造レポート」ではなく、
+実際に`curl`がライブの`/signup`を叩いた結果であることの裏が取れている。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`windows-wsl-ollama-setup.md`の「追記(2026-10-27):
+モックLLM版(検証4・5)はWSLでも完全再現を確認」の手順をそのまま流用し、
+台本とターゲットだけ差し替えれば同様に再現できるはずである。
+
+```bash
+# 1) uv 導入(初回のみ)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.local/bin/env
+
+# 2) 両リポジトリを取得し、strix に local バックエンドパッチを適用(初回のみ)
+git clone https://github.com/w-index-m/ai-agent-attack-defense.git ~/ai-agent-attack-defense
+git clone https://github.com/usestrix/strix ~/strix
+cd ~/strix && git checkout v1.7.0 && uv sync
+git apply ~/ai-agent-attack-defense/security-scan/strix-local-poc/strix-local-backend.patch
+
+# 3) sqli-lab の依存(venv推奨。WSL標準PythonはPEP668でpip installを拒否するため)
+python3 -m venv ~/venv && source ~/venv/bin/activate
+pip install flask requests
+
+# 4) 脆弱な対象アプリを起動(ポートはmock_llm_server_mass_assignment.pyの決め打ちに合わせて5100/5101)
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 VULN_INTERNAL_PORT=5101 python3 vulnerable_app.py &
+
+# 5) mass_assignment用モックLLMサーバーを起動
+mkdir -p /tmp/mock_llm_mass_assignment
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+python3 mock_llm_server_mass_assignment.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+#    (symlink_not_supported を避けるため、strixのチェックアウト自体を対象にしないこと)
+mkdir -p /tmp/strix_target_mass_assignment
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_mass_assignment/
+
+# 7) 実行
+cd /tmp/strix_target_mass_assignment
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities CRITICAL: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Mass Assignment in /signup allows privilege escalation via is_admin"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
