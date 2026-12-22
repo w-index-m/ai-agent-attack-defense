@@ -150,12 +150,51 @@ Invoke-RestMethod -Uri "http://127.0.0.1:5100/file?name=../vulnerable_app.py"
 読めてしまうことを確認(OS非依存の相対パスで実証)。同じリクエストを`/file_safe`に
 送ると`403`で正しく拒否された。
 
+続けて`cmdi`(OSコマンドインジェクション)も同じ実機で検証した。
+
+脆弱版`/diag`:
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/diag --baseline host=localhost --fuzz host --class cmdi --i-own-this-target
+```
+→ **0件**(`No indicators found with this payload set.`)。ただしこれも`traversal`と同じ
+**誤った「安全」判定**だった。原因は`CMDI_PAYLOADS`(`x; id`等)と判定ロジック
+(`detect_cmdi`: `"uid=" in resp.text`)がどちらもLinuxの`id`コマンドの出力
+(`uid=1000(user)...`)を前提にしているため。Windowsには`id`コマンドが無く、
+コマンドインジェクション自体が成立していても`uid=`という文字列は出てこない。
+
+脆弱性そのものが実機でも実在することは、Windows標準の`whoami`コマンドを使った
+手動確認で別途証明した:
+```powershell
+$payload = "x & whoami"
+$uri = "http://127.0.0.1:5100/diag?host=" + [uri]::EscapeDataString($payload)
+(Invoke-WebRequest -Uri $uri).Content
+```
+→ `200`で`<pre>Checking: x`に続けて`whoami`の実行結果(PCのホスト名\ユーザー名、
+本記録では伏せ字)がそのままレスポンスに含まれることを確認。`echo Checking: {host}`を
+`shell=True`で実行している箇所に、シェルのコマンド区切り文字`&`がそのまま効いている
+証拠。
+
+対策版`/diag_safe`に同じペイロードを送ったところ、**`403`等の明確な拒否ではなく
+`500 Internal Server Error`**になった。サーバー側ログで原因を確認したところ
+`FileNotFoundError: [WinError 2] 指定されたファイルが見つかりません`、すなわち
+`subprocess.run(["echo", "Checking:", host], shell=False)`の`"echo"`自体が
+見つからないというエラーだった。これは**セキュリティ上の問題ではない**
+(攻撃者のコマンドは一切実行されていない、安全側のクラッシュ)。Linuxでは`echo`が
+独立した実行ファイル(`/bin/echo`)として存在するのに対し、Windowsでは`cmd.exe`の
+内部コマンドでしかなく単独の実行ファイルが無いための、**Windows環境固有の実装上の
+制約**として記録しておく。
+
 ### 補足
 
 - サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`
   両クラスの検出結果(件数・該当ペイロード)が完全に一致した。これにより、この検出結果が
   サンドボックス環境固有の偶然ではないことを独立に確認できた。
-- `traversal`クラスについては、`auto_vuln_scanner.py`の判定自体がWindows実機では
-  機能しない(ペイロードがLinux固有パス前提)ことが分かった。脆弱性自体は、
-  OS非依存の相対パスを使った手動確認で実機でも実在することを別途確認した。
+- `traversal`・`cmdi`の2クラスについては、`auto_vuln_scanner.py`の判定自体が
+  Windows実機では機能しない(ペイロード・判定ロジックの両方がLinux固有の前提
+  (`/etc/passwd`・`id`コマンドの`uid=`出力)に依存している)ことが分かった。
+  脆弱性自体は、OS非依存の相対パス(`traversal`)やWindows標準コマンド(`cmdi`)を
+  使った手動確認で、どちらも実機で実在することを別途確認した。
+- `/diag_safe`はWindows環境では`echo`実行ファイルが無いことに起因して`500`で
+  クラッシュする(セキュリティ上の問題ではなく、環境固有の実装上の制約)。
+- 実機のユーザー名・PC名など個人を特定しうる情報は、本記録では意図的に伏せている。
 - リポジトリへのコード変更は無し。検証記録のみ。
