@@ -127,11 +127,16 @@ python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/search --baseline q=tes
 → **4件検出**(`<script>alert(1)</script>`・`<img onerror>`・`<svg onload>`系すべて、
 サンドボックス結果と一致)。対策版`/search_safe`は同条件で**0件**。
 
+![xss実機検証、4件検出](verification-screenshots/xss-search-4findings.png)
+
 脆弱版`/file`(パストラバーサル)は、最初`--baseline name=readme.txt`で試したところ
 `docs/`配下に実在しないファイル名だったため全リクエストが`404`になり、
 「No indicators found」は**誤った「安全」判定**だった。実在する`docs/public.txt`に
 差し替えてbaselineを`200`にした上で再検証したところ、`/file`・`/file_safe`いずれも
 「No indicators found」という結果になった。
+
+![traversal、baselineのファイル名が存在せず404(誤判定)](verification-screenshots/traversal-baseline-404-misconfig.png)
+![traversal、public.txtで再検証も両方とも判定なし](verification-screenshots/traversal-publictxt-no-indicators.png)
 
 ここで`/file_safe`側の`403`(Access denied)は正しいブロックの確認になったが、
 `/file`(脆弱版)側の`404`は**誤判定**だった。原因は`TRAVERSAL_PAYLOADS`が
@@ -150,6 +155,8 @@ Invoke-RestMethod -Uri "http://127.0.0.1:5100/file?name=../vulnerable_app.py"
 読めてしまうことを確認(OS非依存の相対パスで実証)。同じリクエストを`/file_safe`に
 送ると`403`で正しく拒否された。
 
+![traversal手動確認、vulnerable_app.pyのソースが読める/file_safeは403](verification-screenshots/traversal-manual-source-read-and-403.png)
+
 続けて`cmdi`(OSコマンドインジェクション)も同じ実機で検証した。
 
 脆弱版`/diag`:
@@ -161,6 +168,9 @@ python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/diag --baseline host=lo
 (`detect_cmdi`: `"uid=" in resp.text`)がどちらもLinuxの`id`コマンドの出力
 (`uid=1000(user)...`)を前提にしているため。Windowsには`id`コマンドが無く、
 コマンドインジェクション自体が成立していても`uid=`という文字列は出てこない。
+
+![cmdi、スキャナーでは判定なし(Linux前提のペイロード/判定ロジックのため)](verification-screenshots/cmdi-scanner-no-indicators.png)
+![cmdi、サーバー起動ログとリクエストログ](verification-screenshots/cmdi-server-startup-and-requests.png)
 
 脆弱性そのものが実機でも実在することは、Windows標準の`whoami`コマンドを使った
 手動確認で別途証明した:
@@ -174,6 +184,9 @@ $uri = "http://127.0.0.1:5100/diag?host=" + [uri]::EscapeDataString($payload)
 `shell=True`で実行している箇所に、シェルのコマンド区切り文字`&`がそのまま効いている
 証拠。
 
+![cmdi手動確認、whoamiのリクエストを組み立てて送信](verification-screenshots/cmdi-manual-whoami-request.png)
+![cmdi手動確認、Invoke-WebRequestの生レスポンスでwhoami出力を確認(ユーザー名は黒塗り)](verification-screenshots/cmdi-manual-whoami-content-confirmed.png)
+
 対策版`/diag_safe`に同じペイロードを送ったところ、**`403`等の明確な拒否ではなく
 `500 Internal Server Error`**になった。サーバー側ログで原因を確認したところ
 `FileNotFoundError: [WinError 2] 指定されたファイルが見つかりません`、すなわち
@@ -183,6 +196,49 @@ $uri = "http://127.0.0.1:5100/diag?host=" + [uri]::EscapeDataString($payload)
 独立した実行ファイル(`/bin/echo`)として存在するのに対し、Windowsでは`cmd.exe`の
 内部コマンドでしかなく単独の実行ファイルが無いための、**Windows環境固有の実装上の
 制約**として記録しておく。
+
+![cmdi、対策版が500で応答(クライアント側)](verification-screenshots/cmdi-diagsafe-500-client.png)
+![cmdi、対策版が500になった原因のサーバー側トレースバック(echo実行ファイル不在)](verification-screenshots/cmdi-diagsafe-500-server-traceback.png)
+
+続けて`ssrf`(サーバーサイドリクエストフォージェリ)も同じ実機で試みたが、結果は
+**判定不能**だった。
+
+脆弱版`/fetch_url`・対策版`/fetch_url_safe`の両方とも:
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/fetch_url --baseline url=http://example.com --fuzz url --class ssrf --i-own-this-target
+```
+→ **両方とも「No indicators found with this payload set.」**(baselineは`status=200`で
+正常、単純な誤判定ではなく原因切り分けが必要なケース)。
+
+![ssrf、最初の試行では脆弱版/対策版とも判定なし](verification-screenshots/ssrf-no-indicators-both.png)
+
+原因として有力なのは、`auto_vuln_scanner.py`の`SSRF_PAYLOADS`が**モジュールの
+インポート時点**で`VULN_INTERNAL_PORT`環境変数を読み込んで狙うポートを決め打ちする
+実装になっている点(本リポジトリの`run_regression.py`でも同じ理由で「env変数は
+importより前に設定する」という制約が過去に見つかっている)。`vulnerable_app.py`
+起動時に`$env:VULN_INTERNAL_PORT="5101"`を設定したウィンドウと、
+`auto_vuln_scanner.py`を実行するウィンドウが別のPowerShellセッションだった場合、
+後者ではこの環境変数が未設定(既定値`5001`)のままになり、実際には何も待ち受けていない
+ポートを狙ってしまうため、脆弱版でも「検出なし」という紛らわしい結果になりうる。
+
+この回の実機セッションでは、`auto_vuln_scanner.py`を実行したウィンドウで
+`$env:VULN_INTERNAL_PORT`が正しく`5101`になっているかの確認が、結果受領時点では
+完了していなかった。
+
+**→ 原因を確認・解決し、実機でも成立することを確認した。** 同じウィンドウで
+`echo $env:VULN_INTERNAL_PORT`を実行したところ案の定、空(未設定)だった。
+`$env:VULN_INTERNAL_PORT="5101"`を設定し直してから同じ`auto_vuln_scanner.py`の
+コマンドを再実行したところ:
+
+![ssrfペイロード再実行、環境変数修正後に2件検出](verification-screenshots/ssrf-confirmed-2findings.png)
+
+→ **2件検出**(`http://127.0.0.1:5101/latest/meta-data/secret-key`・
+`http://localhost:5101/latest/meta-data/secret-key`、いずれも
+`SSRF confirmed: an internal-only service's secret was fetched via the server`)。
+サンドボックスでの検証(セクション2)と同じ内容の脆弱性が、Windows実機でも
+`auto_vuln_scanner.py`による自動判定で確認できた。当初の「検出なし」は
+ツールの不具合でも脆弱性の不在でもなく、**実行者側の環境変数設定漏れ**が
+原因だったことが確定した。
 
 ### 補足
 
@@ -196,5 +252,8 @@ $uri = "http://127.0.0.1:5100/diag?host=" + [uri]::EscapeDataString($payload)
   使った手動確認で、どちらも実機で実在することを別途確認した。
 - `/diag_safe`はWindows環境では`echo`実行ファイルが無いことに起因して`500`で
   クラッシュする(セキュリティ上の問題ではなく、環境固有の実装上の制約)。
+- `ssrf`クラスは、最初`VULN_INTERNAL_PORT`環境変数をスキャナー実行時のウィンドウに
+  設定し忘れていたため「判定不能」になったが、設定し直して再実行したところ
+  `auto_vuln_scanner.py`で2件検出・脆弱性の実在を確認できた。
 - 実機のユーザー名・PC名など個人を特定しうる情報は、本記録では意図的に伏せている。
 - リポジトリへのコード変更は無し。検証記録のみ。
