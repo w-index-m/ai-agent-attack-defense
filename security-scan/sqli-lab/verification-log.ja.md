@@ -240,11 +240,24 @@ importより前に設定する」という制約が過去に見つかってい�
 ツールの不具合でも脆弱性の不在でもなく、**実行者側の環境変数設定漏れ**が
 原因だったことが確定した。
 
+続けて`mass_assignment`(マスアサインメント)も同じ実機で検証した。
+
+脆弱版`/signup`(`is_admin`パラメータが素通りで新規アカウントに反映される):
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/signup --baseline username=testuser --baseline is_admin=false --fuzz is_admin --class mass_assignment --i-own-this-target
+```
+→ **3件検出**(`true`・`1`・`True`いずれも`is_admin`としてそのまま採用され、
+サンドボックス結果と一致)。対策版`/signup_safe`(許可リストで`is_admin`を無視)は
+同条件で**0件**。この2クラス目(`ssrf`に続き)で、サンドボックス・実機の両方で
+一発で一致する結果が得られた。
+
+![mass_assignment、脆弱版3件検出・対策版0件](verification-screenshots/mass-assignment-3findings-and-0.png)
+
 ### 補足
 
-- サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`
-  両クラスの検出結果(件数・該当ペイロード)が完全に一致した。これにより、この検出結果が
-  サンドボックス環境固有の偶然ではないことを独立に確認できた。
+- サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`・
+  `mass_assignment`の3クラスの検出結果(件数・該当ペイロード)が完全に一致した。
+  これにより、この検出結果がサンドボックス環境固有の偶然ではないことを独立に確認できた。
 - `traversal`・`cmdi`の2クラスについては、`auto_vuln_scanner.py`の判定自体が
   Windows実機では機能しない(ペイロード・判定ロジックの両方がLinux固有の前提
   (`/etc/passwd`・`id`コマンドの`uid=`出力)に依存している)ことが分かった。
