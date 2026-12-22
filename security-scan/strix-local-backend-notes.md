@@ -727,3 +727,58 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "OS Command Injection in /diag via unsanitized host parameter"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): header_injection版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_header_injection.py`(同じ5段階台本シェイプ)で、脆弱性
+クラスを`sqli-lab`の`/header_inject`HTTPヘッダーインジェクション(生の
+WSGIヘッダーリストへ`next`パラメータがそのまま渡り、CR/LFで`Set-Cookie`
+ヘッダーを追加注入できる)に差し替え、クラウドサンドボックスで`uv run
+strix`をエンドツーエンドで完走させた(**MEDIUM、CVSS 5.4**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの生ヘッダー応答(`HTTP/1.1 302 Found`に続く
+`Location: /evil`・`Set-Cookie: hdrinj=1`)そのものであることを確認した。
+再検証ステップ(`grep`で`Set-Cookie: hdrinj=1`のみ抽出)でも同じ実応答が
+返っている。実際の手動`curl`確認(本セッションのWindows実機検証時)とも
+完全に一致している。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) header_injection用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_header_injection
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_header_injection.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_header_injection
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_header_injection/
+
+# 7) 実行
+cd /tmp/strix_target_header_injection
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"HTTP Response Header Injection (CRLF) in /header_inject via next parameter"の
+レポートが出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+これで`sqli-lab`が備える全ての脆弱性クラス(`sqli`・`xss`・`traversal`・
+`cmdi`・`ssrf`・`mass_assignment`・`account_enum`・`header_injection`)を
+`strix`で完走・確認済みとなった。
