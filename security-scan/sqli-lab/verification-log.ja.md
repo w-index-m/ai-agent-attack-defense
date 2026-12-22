@@ -265,11 +265,24 @@ python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/register --baseline ema
 
 ![account_enum、脆弱版1件検出・対策版0件](verification-screenshots/account-enum-1finding-and-0.png)
 
+続けて`header_injection`(HTTPヘッダーインジェクション)も同じ実機で検証した。
+
+脆弱版`/header_inject`(リダイレクト先`next`が生のWSGIヘッダーに素通し):
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/header_inject --baseline next=/ --fuzz next --class header_injection --i-own-this-target
+```
+→ **2件検出**(CR/LFを含む`next`値で`Set-Cookie: hdrinj=1`という余計なヘッダーが
+注入される)。対策版`/header_inject_safe`(CR/LFを除去)は同条件で**0件**。
+サンドボックス結果と一致。
+
+![header_injection、脆弱版2件検出・対策版0件](verification-screenshots/header-injection-2findings-and-0.png)
+
 ### 補足
 
 - サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`・
-  `mass_assignment`・`account_enum`の4クラスの検出結果(件数・該当ペイロード)が
-  完全に一致した。これにより、この検出結果がサンドボックス環境固有の偶然ではないことを
+  `mass_assignment`・`account_enum`・`header_injection`の5クラスの検出結果
+  (件数・該当ペイロード)が完全に一致した。これにより、この検出結果が
+  サンドボックス環境固有の偶然ではないことを
   独立に確認できた。
 - `traversal`・`cmdi`の2クラスについては、`auto_vuln_scanner.py`の判定自体が
   Windows実機では機能しない(ペイロード・判定ロジックの両方がLinux固有の前提
