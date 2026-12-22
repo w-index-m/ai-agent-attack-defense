@@ -23,6 +23,7 @@ from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOG_PATH = os.path.join(HERE, "netcheck.log")
+HISTORY_DIR = os.path.join(HERE, "history")
 UA = "netcheck/1.0 (internal asset check; read-only)"
 
 DEFAULT_ALLOWED = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
@@ -171,7 +172,7 @@ def log(line):
 
 
 def load_config():
-    cfg = {"allowed_ranges": [], "max_targets": 256, "port_timeout": 1.0, "delay": 0.02}
+    cfg = {"allowed_ranges": [], "max_targets": 256, "port_timeout": 1.0, "delay": 0.02, "history": True}
     p = os.path.join(HERE, "config.json")
     if os.path.exists(p):
         try:
@@ -295,6 +296,67 @@ def add(findings, sev, title, detail, fix, port=None, r=""):
     findings.append({"sev": sev, "title": title, "detail": detail, "fix": fix, "port": port, "r": r})
 
 
+def _history_path(name, ip):
+    safe = re.sub(r"[^A-Za-z0-9_.-]", "_", "%s_%s" % (name, ip))
+    return os.path.join(HISTORY_DIR, safe + ".json")
+
+
+def load_snapshot(name, ip):
+    """前回のスキャン結果(比較に使う最小限の形)を読む。無ければ None(=今回が初回)。"""
+    p = _history_path(name, ip)
+    if not os.path.exists(p):
+        return None
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def save_snapshot(name, ip, res):
+    """次回との比較のために、今回の結果を保存する(ポート・管理画面/機微ファイル露出・証明書状態だけ)。"""
+    try:
+        os.makedirs(HISTORY_DIR, exist_ok=True)
+        snap = {
+            "at": now(),
+            "open_ports": sorted(o["port"] for o in res["open"]),
+            "admin_hits": sorted("%s:%s" % (a["port"], a["path"]) for a in res["admin"]),
+            "tls": {str(h["port"]): h.get("tls_info", {}).get("subject", {}).get("commonName", "")
+                    for h in res["http"] if h.get("tls_info", {}).get("ok")},
+        }
+        json.dump(snap, open(_history_path(name, ip), "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    except OSError:
+        pass
+
+
+def diff_findings(name, ip, res, prev):
+    """前回のスナップショットと比べて、新しく出てきた変化だけを指摘として追加する(継続監視・差分検知)。
+    前回が無い(初回)場合は何もしない。閉じたポートなど「減った」変化は指摘にしない(悪化ではないため)。"""
+    if prev is None:
+        return
+    f = res["findings"]
+    now_ports = {o["port"] for o in res["open"]}
+    prev_ports = set(prev.get("open_ports", []))
+    for p in sorted(now_ports - prev_ports):
+        add(f, "medium", "前回確認時には無かった、新規に開いたポート(%d)" % p,
+            "直近のスキャン(%s)には無かったポートが、今回は開いています。意図した変更か確認してください。" % prev.get("at", "前回"),
+            "意図した変更でなければ、公開を止めるか接続元を限定する。", p, "新規検出")
+    now_admin = {"%s:%s" % (a["port"], a["path"]) for a in res["admin"]}
+    prev_admin = set(prev.get("admin_hits", []))
+    for key in sorted(now_admin - prev_admin):
+        add(f, "medium", "前回確認時には無かった、新規の管理画面/機微ファイルの露出(%s)" % key,
+            "直近のスキャン(%s)には無かった露出です。" % prev.get("at", "前回"),
+            "意図した公開か確認し、不要なら非公開にする。", None, "新規検出")
+    now_tls = {h["port"]: h.get("tls_info", {}).get("subject", {}).get("commonName", "")
+               for h in res["http"] if h.get("tls_info", {}).get("ok")}
+    prev_tls = prev.get("tls", {})
+    for p, cn in now_tls.items():
+        prev_cn = prev_tls.get(str(p))
+        if prev_cn and cn and prev_cn != cn:
+            add(f, "info", "HTTPS証明書の名前が前回と異なる(ポート%d)" % p,
+                "前回: %s / 今回: %s" % (prev_cn, cn), "意図した証明書の切り替えか確認する。", p, "新規検出")
+    res["findings"].sort(key=lambda x: ["critical", "high", "medium", "low", "info"].index(x["sev"]))
+
+
 def check_host(name, ip, ports, cfg, admin_check, progress):
     res = {"name": name, "ip": ip, "open": [], "findings": [], "http": [], "admin": []}
     f = res["findings"]
@@ -402,6 +464,10 @@ def check_host(name, ip, ports, cfg, admin_check, progress):
                     res["admin"].append({"port": p, "path": path, "status": st, "kind": "product_signature"})
                     add(f, sev, "%s: %s(ポート %d)" % (title, path, p), detail, fix, p, rule)
     res["findings"].sort(key=lambda x: ["critical", "high", "medium", "low", "info"].index(x["sev"]))
+    if cfg.get("history", True):
+        prev = load_snapshot(name, ip)
+        diff_findings(name, ip, res, prev)
+        save_snapshot(name, ip, res)
     return res
 
 

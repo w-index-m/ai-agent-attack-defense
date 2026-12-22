@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """file_event_check: ファイル作成/変更イベントのログを読み、R5(cron/systemd永続化の新規作成)・
-R8設置側(Webルート配下への実行可能コンテンツの書き込み)・R20(Markdownファイルの散発書き込み)・
-R28(エディタ拡張機能によるSSH鍵の作成)相当のパターンを確認する(確認専用、読み取りのみ)。
+R8設置側(Webルート配下への実行可能コンテンツの書き込み。書き込み主体がDBサーバーの場合は
+高確度として区別して「R8-DB」と表示)・R20(Markdownファイルの散発書き込み)・
+R28(エディタ拡張機能によるSSH鍵の作成)・R34(非エディタによるAI・IDE設定ファイルの書き込み)相当のパターンを確認する(確認専用、読み取りのみ)。
 
 背景:
   - `security-scan/detections/sigma/r5_persistence_cron_systemd.yml`: cron設定・systemdの
@@ -49,6 +50,9 @@ R5_PATH_SUFFIXES = (".timer", ".service", "crontab")
 R8_WEBROOT_SUBSTRINGS = ("/var/www/", "/usr/share/nginx/", "/webapps/", "/htdocs/", "/wwwroot/")
 R8_EXECUTABLE_SUFFIXES = (".jsp", ".jspx", ".war", ".php", ".phtml", ".aspx", ".ashx")
 R8_DEPLOY_TOOLING_SUFFIXES = ("/dpkg", "/rpm", "/yum", "/dnf", "/apt", "/apt-get")
+# r8_webshell_placement_and_spawn.yml(3つ目のドキュメント、DB-writer)の selection_db_writer と完全に同じ。
+# DBサーバーのプロセスがWebルートに実行可能コンテンツを書くのは、通常はまず無い(2026-11-14追加)。
+R8_DB_WRITER_SUFFIXES = ("/mysqld", "/mariadbd", "/postgres")
 
 # r20_agent_markdown_handoff_burst.yml の filter_known_doc_paths と完全に同じ。
 R20_KNOWN_DOC_PATH_SUBSTRINGS = (
@@ -62,6 +66,15 @@ R20_MIN_DISTINCT_DIRS = 2
 # r28_ide_extension_ssh_persistence.yml の selection_parent / selection_target と完全に同じ。
 R28_EDITOR_PARENT_SUBSTRINGS = ("Cursor", "Code - Insiders", "code", "extensionHost")
 R28_SSH_TARGET_SUBSTRINGS = ("/.ssh/authorized_keys", "/.ssh/id_")
+
+# r34_ai_ide_config_write_by_non_editor.yml の selection_config_* / filter_* と完全に同じ(2026-11-14追加)。
+# GTIGの2026年9月のレポートが、DUSTMAKER等による、AI・IDEの隠し設定ディレクトリへの書き込みと、
+# 設定・hooksの乗っ取りを報告。ファイル名の一覧は、レポートが挙げたものではなく、コマンドを実行
+# できる設定の置き場所として、このリポジトリが選んだもの(探索的ヒューリスティック)。Linux形式のパスのみ。
+R34_CONFIG_SUBSTRINGS = ("/.claude/settings.json", "/.claude/settings.local.json", "/.claude/hooks/", "/.claude/commands/", "/.vscode/tasks.json", "/.vscode/settings.json", "/.vscode/launch.json", "/.cursor/mcp.json", "/.cursor/rules/", "/.codex/config.toml")
+R34_CONFIG_SUFFIXES = ("/.mcp.json", "/.cursorrules")
+R34_KNOWN_WRITER_SUFFIXES = ("/code", "/code-insiders", "/cursor", "/codium", "/claude", "/codex", "/git", "/vim", "/nvim", "/nano", "/emacs", "/subl")
+R34_EXCLUDE_SUBSTRINGS = ("/node_modules/", "/site-packages/")
 
 
 @dataclass
@@ -112,12 +125,25 @@ def _matches_r8_placement(ev: FileEvent) -> bool:
     return True
 
 
+def _is_r8_db_writer(ev: FileEvent) -> bool:
+    return ev.process_name.endswith(R8_DB_WRITER_SUFFIXES)
+
+
 def _matches_r28(ev: FileEvent) -> bool:
     if not any(s in ev.parent_process_name for s in R28_EDITOR_PARENT_SUBSTRINGS):
         return False
     if ev.target_file.endswith("authorized_keys"):
         return True
     return any(s in ev.target_file for s in R28_SSH_TARGET_SUBSTRINGS)
+
+
+def _matches_r34(ev: FileEvent) -> bool:
+    t = ev.target_file
+    if not (any(s in t for s in R34_CONFIG_SUBSTRINGS) or t.endswith(R34_CONFIG_SUFFIXES)):
+        return False
+    if any(s in t for s in R34_EXCLUDE_SUBSTRINGS):
+        return False
+    return not ev.process_name.endswith(R34_KNOWN_WRITER_SUFFIXES)
 
 
 def _is_r20_candidate(target_file: str) -> bool:
@@ -166,9 +192,11 @@ def scan_log(log_path: str) -> tuple[list[tuple[FileEvent, str]], list[str], int
         if _matches_r5(ev):
             hits.append((ev, "R5"))
         elif _matches_r8_placement(ev):
-            hits.append((ev, "R8"))
+            hits.append((ev, "R8-DB" if _is_r8_db_writer(ev) else "R8"))
         if _matches_r28(ev):
             hits.append((ev, "R28"))
+        if _matches_r34(ev):
+            hits.append((ev, "R34"))
 
     r20_findings = check_r20(events)
     return hits, r20_findings, len(lines), None
@@ -177,7 +205,9 @@ def scan_log(log_path: str) -> tuple[list[tuple[FileEvent, str]], list[str], int
 _RULE_LABELS = {
     "R5": "永続化の新規作成(cron / systemd timer)",
     "R8": "Webシェル設置(Webルート配下への実行可能コンテンツ書き込み)",
+    "R8-DB": "Webシェル設置(書き込み主体がDBサーバー。R8設置側の高確度版)",
     "R28": "エディタ拡張機能によるSSH鍵の作成/authorized_keysの変更",
+    "R34": "非エディタのプロセスによる、AI・IDEの設定ファイル(実行・自動化に関わるもの)の書き込み",
 }
 
 
@@ -188,7 +218,7 @@ def print_report(
     print("-" * 60)
     all_hits = list(hits) + list(r20_findings)
     if not all_hits:
-        print("R5・R8(設置側)・R20・R28相当のパターンは見つかりませんでした。")
+        print("R5・R8(設置側)・R20・R28・R34相当のパターンは見つかりませんでした。")
         return all_hits
 
     if hits:

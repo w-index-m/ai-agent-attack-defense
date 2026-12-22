@@ -1,0 +1,24 @@
+{
+  "name": "[R35] Single source IP connects to many distinct destination ports in a short window (port scan)",
+  "type": "log_detection",
+  "message": "Classic TCP port-scanning behavior: one source IP opening connections to a large number of distinct destination ports within a short time window (nmap -p-, masscan, or a sweep tool). This is a standard behavioral heuristic, not tied to any single campaign.\n\nThis repository's other rules only see port scanning indirectly -- R7 counts the process launch of a scanning tool (nmap/masscan) on a host the attacker already controls, and netcheck.py performs the defender's own authorized self-scan; neither observes the network-level scan traffic itself. Confirmed gap at the time this rule was added: see security-scan/glossary.ja.md's nmap row.\n\nNeeds SIEM-side aggregation: group by source IP, short window, alert on distinct destination-port count exceeding your baseline. NAT gateways, load balancers, and authorized vulnerability scanners can look similar -- allowlist or tune before trusting this alone.",
+  "tags": [
+    "source:ai-agent-attack-defense",
+    "technique:T1595",
+    "technique:T1046",
+    "tactic:reconnaissance"
+  ],
+  "queries": [
+    {
+      "name": "conn_event",
+      "query": "source:firewall @event_type:(network_connection OR firewall_deny OR firewall_allow)",
+      "aggregation": "cardinality",
+      "aggregationField": "@network.destination.port",
+      "groupByFields": ["@network.client.ip"]
+    }
+  ],
+  "cases": [
+    { "name": "Single source IP connected to an unusually high number of distinct destination ports in a short window (needs SIEM-side baseline tuning -- see rule message)", "status": "medium", "condition": "conn_event > 50" }
+  ],
+  "options": { "evaluationWindow": 60, "keepAlive": 3600, "maxSignalDuration": 86400 }
+}

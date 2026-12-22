@@ -5,8 +5,8 @@
 対象は2種類、security-scan/detection-fixtures/<スクリプト名>/配下の合成ログ(positive.*/
 negative.*)に対して実行する:
 
-  1. R1-R32系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
-     スクリプト10本: positive入力で終了コード1、negative入力で終了コード0になることを確認。
+  1. R1-R35系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
+     スクリプト12本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
   2. CVEバージョン照合系の「--log-path/--outでSARIFを書き出す」スクリプト8本: これらは
      設計上、終了コードが常に0(確認専用で、何を見つけてもCIを止めない)なので、代わりに
      --outで書き出したSARIFの中身(指定したruleIdの有無、またはseverityLabel)を見る。
@@ -51,7 +51,7 @@ def run(args: list[str]) -> tuple[int, str]:
 
 
 # --------------------------------------------------------------------------
-# 1. 終了コード(0/1)で判定するスクリプト(R1-R31系)
+# 1. 終了コード(0/1)で判定するスクリプト(R1-R35系)
 # --------------------------------------------------------------------------
 
 # (スクリプト名, positive/negativeに追加で渡すCLI引数)
@@ -66,6 +66,8 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     ("auth_proxy_rotation_check", ["--threshold", "3"]),
     ("github_workflow_leak_check", []),
     ("memory_poisoning_check", ["--allowlist-suffix", "api.openai.com"]),
+    ("cloud_audit_check", []),  # 下書き(実ログで未確認)。合成ログでの動作の確認のみ
+    ("port_scan_burst_check", []),
 ]
 
 
@@ -89,6 +91,45 @@ def check_exit_code_case(name: str, extra_args: list[str]) -> list[dict]:
                 "title": "regression: %s が %s 入力を誤判定" % (name, case),
                 "location": str(log_path),
                 "detail": "expected hit=%s, got hit=%s (exit %d)" % (expect_hit, got_hit, rc),
+            })
+    return findings
+
+
+# 1b. 特定のルール(の表示)が出るかで判定するケース(2026-11-14追加)。1.は「何かにヒットしたか」
+#     しか見ないため、同じスクリプト内で後から足したルール(R33・R8-DB等)が実際に効いているかは
+#     ここで確かめる。(スクリプト名, 追加CLI引数, positive側の入力ファイル名, 出力に含まれるべき文字列)
+OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
+    ("proxy_egress_check", ["--format", "jsonl"], "positive_r33.jsonl", ["[R33]"]),
+    ("file_event_check", [], "positive_r8_db.jsonl", ["[R8-DB]"]),
+    ("file_event_check", [], "positive_r8_generic.jsonl", ["[R8]"]),
+    ("file_event_check", [], "positive_r34.jsonl", ["[R34]"]),
+    ("cloud_audit_check", [], "positive_aws.jsonl", ["[CLOUD-AWS-1]", "[CLOUD-AWS-2]"]),
+    ("cloud_audit_check", [], "positive_gcp.jsonl", ["[CLOUD-GCP-1]", "[CLOUD-GCP-2]", "[CLOUD-GCP-3]", "[CLOUD-GCP-4]", "[CLOUD-GCP-5]"]),
+    ("cloud_audit_check", [], "positive_github.jsonl", ["[CLOUD-GH-1]"]),
+    ("cloud_audit_check", [], "positive_burst.jsonl", ["[CLOUD-BURST]", "[CLOUD-DRYRUN]"]),
+]
+
+
+def check_output_contains_case(name: str, extra_args: list[str], fixture: str, expected: list[str]) -> list[dict]:
+    script = SCRIPTS / f"{name}.py"
+    log_path = FIXTURES / name / fixture
+    rc, output = run([str(script), "--log-path", str(log_path), *extra_args])
+    findings = []
+    if rc != 1:
+        findings.append({
+            "severity": "high",
+            "title": "regression: %s が %s でヒットしなかった(終了コード%d)" % (name, fixture, rc),
+            "location": str(log_path),
+            "detail": output[-500:],
+        })
+        return findings
+    for text in expected:
+        if text not in output:
+            findings.append({
+                "severity": "high",
+                "title": "regression: %s の %s の出力に %s が無い" % (name, fixture, text),
+                "location": str(log_path),
+                "detail": output[-500:],
             })
     return findings
 
@@ -195,6 +236,49 @@ def check_f5_bigip_apm_case(out_dir: Path) -> list[dict]:
     return findings
 
 
+def check_nemesiis_iis_case(out_dir: Path) -> list[dict]:
+    """nemesiis_iis_check.pyのバナーモード(--server-header等)は常に1件のSARIF resultを
+    出すため、ruleIdそのもので判定する(f5_bigip_apm_checkと同じ理由で他の本数とは別枠)。"""
+    script = SCRIPTS / "nemesiis_iis_check.py"
+    findings = []
+    cases = [
+        ("positive", ["--server-header", "Microsoft-IIS/10.0", "--x-aspnet-version", "4.0.30319"],
+         "nemesiis-banner-exposed"),
+        ("negative", ["--server-header", "nginx/1.24.0"], "nemesiis-banner-not-iis"),
+    ]
+    for case, extra_args, expected_rule in cases:
+        out_path = out_dir / f"nemesiis_iis_check_{case}.sarif"
+        rc, output = run([str(script), *extra_args, "--out", str(out_path)])
+        if rc != 0:
+            findings.append({
+                "severity": "high",
+                "title": "regression: nemesiis_iis_check が %s 入力でエラー終了(終了コード%d)" % (case, rc),
+                "location": case,
+                "detail": output[-500:],
+            })
+            continue
+        try:
+            with open(out_path, encoding="utf-8") as f:
+                sarif = json.load(f)
+            rule_ids = {r.get("ruleId") for r in sarif["runs"][0]["results"]}
+        except (OSError, json.JSONDecodeError, KeyError, IndexError) as exc:
+            findings.append({
+                "severity": "high",
+                "title": "regression: nemesiis_iis_check の %s 入力でSARIF出力を読めなかった" % case,
+                "location": str(out_path),
+                "detail": str(exc),
+            })
+            continue
+        if expected_rule not in rule_ids:
+            findings.append({
+                "severity": "high",
+                "title": "regression: nemesiis_iis_check が %s 入力を誤判定" % case,
+                "location": case,
+                "detail": "expected ruleId=%s, got=%s" % (expected_rule, sorted(rule_ids)),
+            })
+    return findings
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default="", help="findingsをJSONで書き出す場所(省略可)")
@@ -204,13 +288,16 @@ def main() -> int:
     tmp_out_dir = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "detection-regression-sarif"
     tmp_out_dir.mkdir(parents=True, exist_ok=True)
 
-    total_checks = len(EXIT_CODE_CASES) + len(SARIF_PRESENCE_CASES) + 1
+    total_checks = len(EXIT_CODE_CASES) + len(SARIF_PRESENCE_CASES) + 2
 
     for name, extra_args in EXIT_CODE_CASES:
         findings.extend(check_exit_code_case(name, extra_args))
+    for name, extra_args, fixture, expected in OUTPUT_CONTAINS_CASES:
+        findings.extend(check_output_contains_case(name, extra_args, fixture, expected))
     for name, flag, rule_id in SARIF_PRESENCE_CASES:
         findings.extend(check_sarif_presence_case(name, flag, rule_id, tmp_out_dir))
     findings.extend(check_f5_bigip_apm_case(tmp_out_dir))
+    findings.extend(check_nemesiis_iis_case(tmp_out_dir))
 
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
@@ -223,8 +310,8 @@ def main() -> int:
         return 1
 
     print(
-        "OK: all %d detection scripts classified their positive/negative fixtures correctly."
-        % total_checks
+        "OK: all %d detection scripts classified their positive/negative fixtures correctly "
+        "(plus %d rule-specific output checks)." % (total_checks, len(OUTPUT_CONTAINS_CASES))
     )
     return 0
 

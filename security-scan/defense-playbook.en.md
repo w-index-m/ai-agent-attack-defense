@@ -21,6 +21,20 @@ into concrete prevention, detection, response and verification — step by step 
 - **Incident response**: §4. **Exercises**: §7.
 - **What to do in the first week**: §8.
 
+### Key points: what a company should watch first
+
+With AI, attackers can run reconnaissance and exploitation **faster and wider**, so assume newly disclosed vulnerabilities get targeted without picking victims. The techniques are the usual ones; speed and scale are what change (§4.5, based on the summary of GTIG's November 2026 report). The section or file in parentheses is the basis for each item.
+
+1. **Inventory what is reachable from outside and close what you don't need**: open ports, admin panels, VPN appliances, public APIs. Attacking agents start with nmap / ffuf reconnaissance (§1, R3, R7). Check with `netcheck` (§7, §8).
+2. **Patch fast**: edge devices such as VPNs and firewalls first, with an interim measure per device for when a fix can't go in yet (§4.5).
+3. **Isolate admin panels and require MFA**: keep them behind a VPN or IP restriction (§3 ③, 3A-C). MFA can still be bypassed if OTPs are stored in plaintext (§3 ②).
+4. **Keep secrets out of public locations**: exposed `.env` files, config files and backups also appear in the Japanese advisories (3A-D). Revoke and reissue any key that turns up (§8).
+5. **Make reconnaissance visible and keep logs**: port scans (R35), admin-path enumeration (R3), rapid offensive-tool launches (R7). Set a target time from detection to containment (§4.4).
+6. **Review your own AI use**: plaintext API keys in AI dev-tool config files ([`ai-tool-config-secret-check-notes.md`](ai-tool-config-secret-check-notes.md)), poisoning of an agent's persistent memory (R32, [`memory-poisoning-check-notes.md`](memory-poisoning-check-notes.md)), and the permissions you give agents (§6).
+7. **Don't take your own AI assessment at face value**: don't accept an AI's "no vulnerability" verdict on its own; a person makes the final call and records the basis (rules 6 and 11 in [`ai-assessment-rules.ja.md`](ai-assessment-rules.ja.md), Japanese only).
+
+The priority order is partly **an inference** (this order is not optimal for every company). Set it to fit your own exposure and business.
+
 ---
 
 ## 1. Know the opponent: what the four tools look like
@@ -190,6 +204,32 @@ This expands on "a WAF is supplementary" from step ①. **A WAF is not a substit
 ### 4.3 Automate in stages
 Go **alert only → blocking with human approval → limited automatic blocking**. Jumping straight to auto-blocking lets false positives take down your own service.
 Automatic IP blocking is weak against distributed IPs and slow attacks; combine it with allowlists and rate limits.
+
+### 4.4 Against machine-speed attacks, time from detection to containment decides the outcome
+GTIG/Mandiant's report (see [`artex-gtig-crosscheck.ja.md`](artex-gtig-crosscheck.ja.md), Japanese) says
+autonomous attack frameworks keep the same techniques but move to the next stage in **bursts of seconds to
+tens of seconds**, and that detection and disruption/response are different functions — **detecting alone
+does not stop the attacker from completing the objective**. Without changing the staged approach of §4.3,
+decide in advance:
+- **Small, pre-approved automatic actions** (e.g. temporarily revoking a suspect identity's session or
+  short-lived credentials, temporarily blocking a host's egress). Only low-impact, quickly reversible ones.
+- **Actions that wait for a human** (disabling accounts, isolating hosts, production network changes), and
+  **who approves and how to reach them**.
+- A **target time** from detection to first action per signal; measure it in exercises (§7).
+
+### 4.5 Assume a short gap between disclosure and exploitation; patch internet-facing systems first
+GTIG's November 2026 report (see [`gtig-ai-threat-tracker-2026-11-crosscheck.ja.md`](gtig-ai-threat-tracker-2026-11-crosscheck.ja.md), Japanese)
+notes that LLMs and agentic frameworks are used to **automate patch diffing**, weaponize published fixes quickly,
+and scale attacks on internet-facing servers. Techniques are unchanged; **speed and scale** are what changed.
+Decide in advance:
+- **Fix internet-facing systems first**. Rough order: (1) reachable from outside (VPN, firewalls, web servers, admin
+  consoles), (2) exploitable without authentication, (3) with recorded public exploit code. Internal-only
+  systems come after.
+- Prepare **interim mitigations** per system (restrict sources, disable the feature, block by rule) for when a patch can't be applied at once.
+- **Subscribe** to vendor advisories, set a **target number of days** from notice to fix, and measure actual results.
+- Use the existing `netcheck` (exposure), `dep_cve_check.py`, `os_patch_check_*`, and `vuln_triage` (prioritization).
+
+This is a way of thinking based on the report's **summary**; the report gives no specific day counts. Set them for your own situation.
 
 ---
 

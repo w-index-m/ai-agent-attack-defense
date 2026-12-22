@@ -113,7 +113,7 @@ details.cfgwrap summary::-webkit-details-marker{display:revert}
 <div class="wrap">
   <header>
     <h1>脆弱性トリアージ</h1>
-    <p class="lead">Semgrep、Trivy、gitleaks、SARIF、netcheck、zgrab2 の結果(JSON / JSON Lines)を貼ると、優先度順に並べて、直し方と、今回の攻撃連鎖・検知防御タグ(R1–R8 / ③)との関係を表示します。</p>
+    <p class="lead">Semgrep、Trivy、gitleaks、SARIF、netcheck、zgrab2、Vuls の結果(JSON / JSON Lines)を貼ると、優先度順に並べて、直し方と、今回の攻撃連鎖・検知防御タグ(R1–R8 / ③)との関係を表示します。</p>
   </header>
 
   <section aria-labelledby="h-in">
@@ -189,7 +189,7 @@ details.cfgwrap summary::-webkit-details-marker{display:revert}
           <summary class="note" style="cursor:pointer">このリポジトリ自身の検知スクリプトの検証(開発・CI向け。クリックで表示)</summary>
           <div class="row" style="margin-top:6px">
             <button type="button" data-tool="sqli_lab_regression" title="sqli-labの検出スクリプトが壊れていないかを19クラス38パターンで確認する(このリポジトリの脆弱性ではなく、ラボ自身の健全性チェック)">sqli-labの回帰テストを実行(19クラス38パターン)</button>
-            <button type="button" data-tool="detection_regression" title="R1-R32系・CVEバージョン照合系18本が、同梱の合成ログ(陽性/陰性)を正しく分類し続けているか確認する(CIのscanジョブと同じもの)">検知スクリプトの回帰テストを実行(18本)</button>
+            <button type="button" data-tool="detection_regression" title="R1-R36系・CVEバージョン照合系21本が、同梱の合成ログ(陽性/陰性)を正しく分類し続けているか確認する(CIのscanジョブと同じもの)">検知スクリプトの回帰テストを実行(21本)</button>
             <button type="button" data-tool="local_selfcheck" title="local_scan_selfcheck.pyでPython/Docker/各種コマンドの有無やポートの状態を確認する">このPCの自己診断(local_scan_selfcheck)</button>
           </div>
         </details>
@@ -207,6 +207,33 @@ details.cfgwrap summary::-webkit-details-marker{display:revert}
             <button type="button" id="cairn-run" title="自律型ペネトレーションAIエージェント(モックLLM版)。事前にCAIRN_LOCAL_DIR環境変数の設定が必要">Cairnを実行</button>
           </div>
         </details>
+
+        <span class="note" style="width:100%;margin-top:10px">SQLi自動スキャン(LLM不使用、固定ペイロード。任意のURLへ実行できます)</span>
+        <div class="cfg" style="margin-top:6px">
+          <label>対象URL(例: http://localhost:3000/rest/products/search)<input class="f" id="avs-url" placeholder="http://localhost:3000/rest/products/search"></label>
+          <label>脆弱性クラス<select class="f" id="avs-class">
+            <option value="sqli_union">sqli_union(UNIONベース)</option>
+            <option value="sqli">sqli(エラーベース)</option>
+            <option value="sqli_blind_boolean">sqli_blind_boolean(ブラインド・真偽ベース)</option>
+            <option value="sqli_blind_time">sqli_blind_time(ブラインド・時間ベース)</option>
+            <option value="sqli_inline">sqli_inline(Inlineクエリ型)</option>
+            <option value="open_redirect">open_redirect</option>
+            <option value="xss">xss</option>
+            <option value="ssrf">ssrf</option>
+            <option value="traversal">traversal</option>
+            <option value="cmdi">cmdi</option>
+            <option value="account_enum">account_enum</option>
+            <option value="mass_assignment">mass_assignment</option>
+            <option value="clickjacking">clickjacking</option>
+            <option value="header_injection">header_injection</option>
+            <option value="mail_header_injection">mail_header_injection</option>
+          </select></label>
+          <label>fuzzするパラメータ名<input class="f" id="avs-fuzz" placeholder="q"></label>
+          <label>ベースライン(KEY=VALUE)<input class="f" id="avs-baseline" placeholder="q=apple"></label>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="avs-run" title="security-scan/sqli-lab/auto_vuln_scanner.py(LLM不使用、固定ペイロード+決定的な判定)を、入力したURLへ実際に実行する。対象はlocalhost/RFC1918のみ(スキャナ自身がチェック)">auto_vuln_scanner.pyを実行</button>
+        </div>
       </div>
       <div class="row" style="margin-top:10px">
         <label>ログファイルから確認するルール<select class="f" id="lc-script">
@@ -220,19 +247,20 @@ details.cfgwrap summary::-webkit-details-marker{display:revert}
           <option value="auth_proxy_rotation_check">R30(認証イベントログ)</option>
           <option value="github_workflow_leak_check">R27(GitHubイベントログ)</option>
           <option value="memory_poisoning_check">R32(混在ログ: memory_write/session_start/egress)</option>
+          <option value="port_scan_burst_check">R35(ファイアウォール/接続イベントログ)</option>
         </select></label>
         <label>ログファイルのパス(このPC上の実在するファイル)<input class="f" id="lc-path" placeholder="例: C:\logs\proxy_access.log"></label>
         <button type="button" id="lc-run" title="選択したルールで、指定したログファイルを直接読んで確認する(このPC自身の状態ではなく、入力したパスのファイルを読む。外部への送信は一切しない)">このログファイルを確認</button>
       </div>
       <div id="scan-status" class="note" role="status"></div>
       <p class="note">「まとめて実行」=対象への能動的なスキャン(zgrab2・Strix・Cairn等)を含まない、読み取り専用の確認だけを順番にまとめて実行する(netcheckは127.0.0.1自身への受動確認)。依存関係の脆弱性の確認=<a class="src" href="security-scan/dep-cve-check-notes.md">dep_cve_check</a>(requirements.txt・pom.xml等をOSV.devに照合。このリポジトリは標準ライブラリのみで動くため、通常は対象ファイルが無く0件)。ARTEXパターンの確認=<a class="src" href="security-scan/artex-pattern-lab/README.ja.md">artex-pattern-lab</a>(R29/R30/R31の検知ロジックを、1つの最小アプリで動かして確認。ポート80の待ち受けに管理者/root権限が必要)。</p>
-      <p class="note">OS更新状態を確認=<code style="font-family:var(--font-mono)">local_scan_server.py</code>を起動しているこのPC自身のOSを自動判別し(<code style="font-family:var(--font-mono)">os_patch_check_linux.py</code>/<code style="font-family:var(--font-mono)">os_patch_check_windows.py</code>)、適用済み更新を確認する(<a class="src" href="security-scan/os-patch-check-notes.md">詳細ノート</a>)。それ以外のボタン(Node.js/Python brotli/PHP/BIND/Java cacerts/Linuxカーネル×2)は、このPC自身に該当ソフトが入っていなくても(コマンドが無い場合は「見つからない」という結果になるだけで)エラーにはならない、CVEバージョン照合・ログ参考確認ツール(いずれも確認専用、対象はこのPC自身に固定)。コマンドの意味を理解していなくても、ボタンを押すだけで結果が「2. 全体像」「3. 対応リスト」に取り込まれる。sqli-labの回帰テストを実行=<code style="font-family:var(--font-mono)">sqli-lab/run_regression.py</code>を実行し、意図的に脆弱なデモアプリ(<code style="font-family:var(--font-mono)">vulnerable_app.py</code>)を自動起動して19クラス38パターンすべてを検証する。「このリポジトリの脆弱性」ではなく「ラボ自身の検出スクリプトが壊れていないか」の確認(詳細: <a class="src" href="security-scan/sqli-lab/README.ja.md">sqli-lab/README.ja.md</a>)。検知スクリプトの回帰テストを実行=<code style="font-family:var(--font-mono)">scripts/run_detection_regression.py</code>を実行し、R1-R32系・CVEバージョン照合系18本が同梱の合成ログ(陽性/陰性)を正しく分類し続けているかを確認する(CIの<code style="font-family:var(--font-mono)">scan</code>ジョブと同じもの)。自己診断=<code style="font-family:var(--font-mono)">local_scan_selfcheck.py</code>でPython/Docker/各種コマンドの有無やポートの状態を確認する(詳細: <a class="src" href="security-scan/local-scan-server-notes.md">local-scan-server-notes.md</a>)。F5 BIG-IP APMを確認(R23)は、一般的なPCにはまず該当しないレアなパターンのため、単独ボタンとしては表示していない(「まとめて実行」には引き続き含まれる。手動で呼び出す場合は<code style="font-family:var(--font-mono)">/scan/f5_bigip_apm</code>へ直接リクエストする)。</p>
-      <p class="note">ログファイルから確認=R1-R32系のうち「ログファイルを読むだけ」の10本(ルールはプルダウンで選択)を、このPC上の実在するログファイル1つに対して実行する。他のボタンと違い、このPC自身の状態ではなく、入力したパスのファイルを直接読む(外部への送信は一切しない)。各ルールが読むログ形式の詳細は、選択肢に挙げたログ種別のnotesファイル(<code style="font-family:var(--font-mono)">security-scan/*-check-notes.md</code>)を参照。このサンドボックス内で検証に使った合成ログの例は<code style="font-family:var(--font-mono)">security-scan/detection-fixtures/&lt;ルール名&gt;/</code>にある。</p>
+      <p class="note">OS更新状態を確認=<code style="font-family:var(--font-mono)">local_scan_server.py</code>を起動しているこのPC自身のOSを自動判別し(<code style="font-family:var(--font-mono)">os_patch_check_linux.py</code>/<code style="font-family:var(--font-mono)">os_patch_check_windows.py</code>)、適用済み更新を確認する(<a class="src" href="security-scan/os-patch-check-notes.md">詳細ノート</a>)。それ以外のボタン(Node.js/Python brotli/PHP/BIND/Java cacerts/Linuxカーネル×2)は、このPC自身に該当ソフトが入っていなくても(コマンドが無い場合は「見つからない」という結果になるだけで)エラーにはならない、CVEバージョン照合・ログ参考確認ツール(いずれも確認専用、対象はこのPC自身に固定)。コマンドの意味を理解していなくても、ボタンを押すだけで結果が「2. 全体像」「3. 対応リスト」に取り込まれる。sqli-labの回帰テストを実行=<code style="font-family:var(--font-mono)">sqli-lab/run_regression.py</code>を実行し、意図的に脆弱なデモアプリ(<code style="font-family:var(--font-mono)">vulnerable_app.py</code>)を自動起動して19クラス38パターンすべてを検証する。「このリポジトリの脆弱性」ではなく「ラボ自身の検出スクリプトが壊れていないか」の確認(詳細: <a class="src" href="security-scan/sqli-lab/README.ja.md">sqli-lab/README.ja.md</a>)。検知スクリプトの回帰テストを実行=<code style="font-family:var(--font-mono)">scripts/run_detection_regression.py</code>を実行し、R1-R36系・CVEバージョン照合系21本が同梱の合成ログ(陽性/陰性)を正しく分類し続けているかを確認する(CIの<code style="font-family:var(--font-mono)">scan</code>ジョブと同じもの)。自己診断=<code style="font-family:var(--font-mono)">local_scan_selfcheck.py</code>でPython/Docker/各種コマンドの有無やポートの状態を確認する(詳細: <a class="src" href="security-scan/local-scan-server-notes.md">local-scan-server-notes.md</a>)。F5 BIG-IP APMを確認(R23)は、一般的なPCにはまず該当しないレアなパターンのため、単独ボタンとしては表示していない(「まとめて実行」には引き続き含まれる。手動で呼び出す場合は<code style="font-family:var(--font-mono)">/scan/f5_bigip_apm</code>へ直接リクエストする)。NemesIIS(R36、CVE-2026-142748、IISのクラシックASP.NET向け未認証RCE)を確認も同様にレアなパターン(Windowsかつ IIS/ASP.NET構成のみ該当)のため単独ボタン非表示。手動で呼び出す場合は<code style="font-family:var(--font-mono)">/scan/nemesiis_iis</code>へ直接リクエストする。</p>
+      <p class="note">ログファイルから確認=R1-R35系のうち「ログファイルを読むだけ」の11本(ルールはプルダウンで選択)を、このPC上の実在するログファイル1つに対して実行する。他のボタンと違い、このPC自身の状態ではなく、入力したパスのファイルを直接読む(外部への送信は一切しない)。各ルールが読むログ形式の詳細は、選択肢に挙げたログ種別のnotesファイル(<code style="font-family:var(--font-mono)">security-scan/*-check-notes.md</code>)を参照。このサンドボックス内で検証に使った合成ログの例は<code style="font-family:var(--font-mono)">security-scan/detection-fixtures/&lt;ルール名&gt;/</code>にある。</p>
       <p class="note">Semgrep・Trivy・gitleaks=このリポジトリ自身のコードを確認(対象欄は使いません)。netcheck=対象のポートに接続できるかどうかだけを確認する(中身は送らない、最も軽い確認)。zgrab2=対象に接続し、動いているソフトの種類やバージョンが分かる応答(バナー)を取得する専用ツール(<a class="src" href="security-scan/zgrab2-notes.md">詳細ノート</a>。未インストールでもGoが入っていれば、本家ソース(github.com/zmap/zgrab2)から自動ビルドを試みる。Goも無い場合のみエラーになる)。HTTPバナー取得(軽量)=zgrab2本体が無くても使える代替。ポート80(HTTP)・443(HTTPS)へのGETだけをPython標準ライブラリで行い、結果はzgrab2互換として取り込む(SSH/TLS詳細など他プロトコルは非対応)。追加プロトコルを確認(軽量)=同じくzgrab2不要で、SSH/FTP/Telnet/SMTP/MySQL/SMBのバナー・応答取得、Redis/Memcached/SOCKS5/MQTTの最小限コマンド送信、PostgreSQL/RDPのプロトコルネゴシエーション確認、TLSのバージョン・証明書期限確認、SNMP(UDP、sysDescr取得)、AMQP/MongoDBの応答の簡易抽出、IPP(印刷サービス)、Modbus(読み取り専用コマンドのみ)ができる。MSSQL/Oracle/PPTPはプロトコル仕様どおり実装したが、このサンドボックスに実機が無く自作の模擬応答での自己テストのみ(実機と異なる可能性あり)。制御系(OT/ICS)はModbus以外(DNP3/BACnet/Siemens等)は、実機が無く誤判定リスクが高いため非対応。Strix・Cairn=自律型ペネトレーションAIエージェント(モックLLM版。既定で<code style="font-family:var(--font-mono)">sqli-lab</code>デモアプリへSQLi認証バイパスを実行)。Strixは事前に<a class="src" href="security-scan/strix-local-poc/README.md">strix-local-poc/README.md</a>の手順+<code style="font-family:var(--font-mono)">STRIX_LOCAL_DIR</code>環境変数の設定が必要。Cairnは事前に<a class="src" href="security-scan/cairn-lab/cairn-authorized-lab-runbook.md">cairn-authorized-lab-runbook.md</a>の手順+<code style="font-family:var(--font-mono)">CAIRN_LOCAL_DIR</code>環境変数の設定が必要。詳細: <a class="src" href="security-scan/local-scan-server-notes.md">local-scan-server-notes.md</a></p>
     </div>
     <div class="panel">
-      <label for="paste" class="note">JSON を貼り付けるか、ファイルを選びます。ツールの種類(Semgrep / Trivy / gitleaks / SARIF / netcheck / zgrab2)は自動で判別します。複数回の取り込みは合算されますが、同じ内容を二重に取り込もうとすると警告して追加しません。</label>
-      <textarea id="paste" placeholder='例: semgrep --json / trivy fs --format json / gitleaks detect --report-format json / *.sarif / netcheck の保存 JSON / zgrab2 の出力(1 行 1 ターゲットの JSON Lines)'></textarea>
+      <label for="paste" class="note">JSON を貼り付けるか、ファイルを選びます。ツールの種類(Semgrep / Trivy / gitleaks / SARIF / netcheck / zgrab2 / Vuls)は自動で判別します。複数回の取り込みは合算されますが、同じ内容を二重に取り込もうとすると警告して追加しません。</label>
+      <textarea id="paste" placeholder='例: semgrep --json / trivy fs --format json / gitleaks detect --report-format json / *.sarif / netcheck の保存 JSON / zgrab2 の出力(1 行 1 ターゲットの JSON Lines) / Vuls の結果 JSON(実機未確認)'></textarea>
       <div class="row">
         <button class="primary" id="btn-parse" type="button">取り込む</button>
         <label class="btn" for="file">ファイルを選ぶ</label>
@@ -264,7 +292,7 @@ details.cfgwrap summary::-webkit-details-marker{display:revert}
     <div class="filters">
       <input id="q" type="search" placeholder="ファイル名・ルール名で絞り込み" aria-label="絞り込み">
       <select id="f-sev" aria-label="重大度"><option value="">重大度: すべて</option><option value="critical">緊急</option><option value="high">高</option><option value="medium">中</option><option value="low">低</option><option value="info">情報</option></select>
-      <select id="f-tool" aria-label="ツール"><option value="">ツール: すべて</option><option value="semgrep">Semgrep</option><option value="trivy">Trivy</option><option value="gitleaks">gitleaks</option><option value="sarif">SARIF</option><option value="netcheck">netcheck</option><option value="zgrab2">zgrab2</option></select>
+      <select id="f-tool" aria-label="ツール"><option value="">ツール: すべて</option><option value="semgrep">Semgrep</option><option value="trivy">Trivy</option><option value="gitleaks">gitleaks</option><option value="sarif">SARIF</option><option value="netcheck">netcheck</option><option value="zgrab2">zgrab2</option><option value="vuls">Vuls</option></select>
       <select id="f-chain" aria-label="攻撃連鎖"><option value="">攻撃連鎖: すべて</option><option value="1">連鎖に関係するもののみ</option></select>
     </div>
     <div id="list" class="list"></div>
@@ -580,7 +608,90 @@ function parseJsonLines(text){
   return out.length?out:null;
 }
 
+/* BEGIN vuls-parse (実機未確認: Vuls の出力形式は仕様の記憶と架空データによる。security-scan/vuls-notes.md 参照) */
+/* ---- Vuls (JSON) 取り込み ----
+   Vuls の結果 JSON(results/<日時>/<サーバー名>.json、または vuls report -format-json の出力)は、
+   サーバー 1 台ぶんの {"serverName","family","release","scannedCves":{"CVE-..":{...}},"packages":{...}} 。
+   scannedCves の各 CVE に affectedPackages / cveContents(nvd・jvn・各ディストリ) / exploits などが付く。
+   ここでは 1 CVE を 1 指摘にし、深刻度は CVSS3 → CVSS2 → ディストリ評価の順で決める。
+   ※ 脆弱性の有無の判定は Vuls 側。ここでは並べ替えと直し方の表示だけを行う。 */
+var VULS_SRC_ORDER=["nvd","jvn","redhat","redhat_api","ubuntu","ubuntu_api","debian","debian_security_tracker","oracle","amazon","suse","alma","rocky","fedora","trivy","ghsa"];
+function vulsIsObj(x){return !!x&&typeof x==="object"&&!Array.isArray(x)}
+function vulsDetect(json){
+  var arr=Array.isArray(json)?json:[json];
+  if(!arr.length) return null;
+  for(var i=0;i<arr.length;i++){ if(!vulsIsObj(arr[i])||!vulsIsObj(arr[i].scannedCves)) return null }
+  return arr;
+}
+function vulsText(x,max){x=String(x==null?"":x).replace(/[\u0000-\u001f\u007f]+/g," ").trim();return x.length>max?x.slice(0,max)+"…":x}
+function vulsSevFromScore(n){
+  if(typeof n!=="number"||!isFinite(n)||n<0) return "";
+  return n>=9?"critical":(n>=7?"high":(n>=4?"medium":(n>0?"low":"info")));
+}
+function vulsSevFromText(t){
+  t=String(t||"").toLowerCase();
+  if(t==="critical")return"critical";
+  if(t==="high"||t==="important")return"high";
+  if(t==="medium"||t==="moderate")return"medium";
+  if(t==="low")return"low";
+  if(t==="negligible"||t==="unimportant"||t==="none"||t==="info")return"info";
+  return "";
+}
+function vulsContents(cve){
+  /* cveContents は {ソース名:[{...}]}。優先順に並べ替えて 1 本の配列にする */
+  var cc=vulsIsObj(cve.cveContents)?cve.cveContents:{},out=[],seen={};
+  VULS_SRC_ORDER.concat(Object.keys(cc)).forEach(function(k){
+    if(seen[k]||!Array.isArray(cc[k])) return; seen[k]=1;
+    cc[k].forEach(function(c){ if(vulsIsObj(c)){out.push({src:k,c:c})} });
+  });
+  return out;
+}
+function vulsSeverity(cons){
+  var i,c;
+  for(i=0;i<cons.length;i++){c=cons[i].c; var a=vulsSevFromScore(c.cvss3Score); if(a) return {sev:a,why:"CVSS3 "+c.cvss3Score+"("+cons[i].src+")"}}
+  for(i=0;i<cons.length;i++){c=cons[i].c; var b=vulsSevFromText(c.cvss3Severity); if(b) return {sev:b,why:"CVSS3 "+c.cvss3Severity+"("+cons[i].src+")"}}
+  for(i=0;i<cons.length;i++){c=cons[i].c; var d=vulsSevFromScore(c.cvss2Score); if(d) return {sev:d,why:"CVSS2 "+c.cvss2Score+"("+cons[i].src+")"}}
+  for(i=0;i<cons.length;i++){c=cons[i].c; var e=vulsSevFromText(c.cvss2Severity)||vulsSevFromText(c.severity); if(e) return {sev:e,why:"評価 "+(c.cvss2Severity||c.severity)+"("+cons[i].src+")"}}
+  return {sev:"medium",why:"深刻度の情報なし(中として扱う)"};
+}
+function vulsParse(results){
+  var tool="vuls",out=[],skipped=0;
+  results.forEach(function(res){
+    var server=vulsText(res.serverName||res.ServerName||"vuls-host",80);
+    var ids=Object.keys(res.scannedCves||{});
+    ids.forEach(function(id){
+      var cve=res.scannedCves[id]; if(!vulsIsObj(cve)){skipped++;return}
+      if(cve.diffStatus==="-"){skipped++;return} /* 差分表示で「解消済み」の印 */
+      var cid=vulsText(cve.cveID||id,40);
+      var cons=vulsContents(cve),sv=vulsSeverity(cons);
+      var pk=Array.isArray(cve.affectedPackages)?cve.affectedPackages.filter(vulsIsObj):[];
+      var names=pk.map(function(p){return vulsText(p.name,60)}).filter(Boolean);
+      var fixedBy="",nofix=[],fx=[];
+      pk.forEach(function(p){
+        var n=vulsText(p.name,60);
+        if(p.notFixedYet){nofix.push(n)}
+        else if(p.fixedIn){var v=vulsText(p.fixedIn,60); fx.push(n+" → "+v); if(!fixedBy) fixedBy=v}
+      });
+      var cpes=Array.isArray(cve.cpeURIs)?cve.cpeURIs:(Array.isArray(cve.cpeNames)?cve.cpeNames:[]);
+      var what=names.length?names.join(", "):(cpes.length?vulsText(cpes[0],80):"");
+      var head=cons.length?(cons[0].c.title||cons[0].c.summary||""):"";
+      var detail=vulsText(head,300);
+      detail+=(detail?"\n":"")+"深刻度の根拠: "+sv.why;
+      if(fx.length) detail+="\n修正版: "+fx.join(" / ");
+      if(nofix.length) detail+="\n修正版: まだありません("+nofix.join(", ")+")";
+      if(!fx.length&&!nofix.length) detail+="\n修正版: Vuls の出力から判別できません";
+      var ex=(Array.isArray(cve.exploits)?cve.exploits.length:0)+(Array.isArray(cve.metasploits)?cve.metasploits.length:0);
+      if(ex) detail+="\n公開された攻撃コードの記録があります("+ex+"件、Vuls の記録)。優先して確認してください。";
+      out.push({tool:tool,sev:sv.sev,ruleId:cid,title:cid+(what?" "+what:""),
+        loc:server+(what?" ("+what+")":""),detail:detail,raw:"",cve:true,fixed:fixedBy});
+    });
+  });
+  return {tool:tool,items:out,skipped:skipped};
+}
+/* END vuls-parse */
+
 function parseOne(json){
+  var vl=vulsDetect(json); if(vl) return vulsParse(vl);
   var zg=Array.isArray(json)?json:((json&&typeof json.ip==="string")?[json]:null);
   if(zg&&zg.length&&zg[0]&&typeof zg[0].ip==="string"&&zg[0].data&&typeof zg[0].data==="object") return zgrabParse(zg);
   var out=[],tool=null;
@@ -654,7 +765,7 @@ function addJson(text,name){
   var json;
   try{json=JSON.parse(text)}catch(e){json=parseJsonLines(text); if(!json) return "JSON として読めませんでした: "+name}
   var r=parseOne(json);
-  if(!r.tool) return "対応していない形式です(Semgrep / Trivy / gitleaks / SARIF / netcheck / zgrab2 の JSON): "+name;
+  if(!r.tool) return "対応していない形式です(Semgrep / Trivy / gitleaks / SARIF / netcheck / zgrab2 / Vuls の JSON): "+name;
   var key=hashKey(JSON.stringify(json));
   if(importedKeys.indexOf(key)>=0) return "同じ内容は取り込み済みです。二重に数えないよう、追加しませんでした: "+name;
   importedKeys.push(key);
@@ -972,6 +1083,17 @@ function llmContext(){
     if(!consent){setScanStatus("対象への攻撃実行への同意(チェックボックス)が必要です。","err");return}
     callScan("/scan/cairn",{targets:targets,i_own_these:true},"Cairn("+targets+")");
   });
+  $("avs-run").addEventListener("click",function(){
+    var consent=$("target-consent").checked;
+    if(!consent){setScanStatus("対象への攻撃実行への同意(チェックボックス)が必要です。","err");return}
+    var url=($("avs-url").value||"").trim();
+    if(!url){setScanStatus("対象URLを入力してください。","err");return}
+    var vulnClass=$("avs-class").value||"sqli_union";
+    var fuzz=($("avs-fuzz").value||"").trim()||"q";
+    var baseline=($("avs-baseline").value||"").trim()||"q=apple";
+    callScan("/scan/auto_vuln_scanner",{url:url,vuln_class:vulnClass,fuzz:fuzz,baseline:baseline,i_own_these:true},
+      "auto_vuln_scanner.py("+vulnClass+"・"+url+")");
+  });
   /* 「まとめて実行」: 対象への能動的なスキャン(zgrab2・Strix・Cairn)は含めず、読み取り専用の
      確認だけを順番に実行する。callScan は1件ごとに scanRunning を立てて降ろすので、
      await で直列に呼べば、1件ずつ安全に進む(途中の1件が失敗しても、続きは実行する)。 */
@@ -989,11 +1111,12 @@ function llmContext(){
       ["/scan/php_version",{},"PHPのバージョンを確認(R15)"],
       ["/scan/bind_version",{},"BINDのバージョンを確認(R22)"],
       ["/scan/f5_bigip_apm",{},"F5 BIG-IP APMを確認(R23)"],
+      ["/scan/nemesiis_iis",{},"NemesIIS(IIS/ASP.NET)を確認(R36)"],
       ["/scan/java_cacerts_emudhra",{},"Javaのcacertsを確認(R14)"],
       ["/scan/linux_kernel_cve202698432",{},"Linuxカーネルを確認(R26)"],
       ["/scan/linux_kernel_infinitycore",{},"Linuxカーネル(Infinity Core)を確認(R21)"],
       ["/scan/sqli_lab_regression",{},"sqli-labの回帰テストを実行(19クラス38パターン)"],
-      ["/scan/detection_regression",{},"検知スクリプトの回帰テストを実行(18本)"],
+      ["/scan/detection_regression",{},"検知スクリプトの回帰テストを実行(21本)"],
       ["/scan/local_selfcheck",{},"このPCの自己診断(local_scan_selfcheck)"],
       ["/scan/gitleaks",{},"gitleaksを実行"],
       ["/scan/trivy",{},"Trivyを実行"],

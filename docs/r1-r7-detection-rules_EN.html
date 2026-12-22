@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R1–R7 detection rules, illustrated</title>
+<meta name="claude:search" content="An illustrated explainer of detection rules R1 to R7 and R35 for attacks driven by autonomous AI agents. For each rule it shows a diagram of the traffic or behavior caught, the condition and threshold, the verification gate, the MITRE ATT&amp;CK mapping and common false positives. It also has an overview of the three attack stages and the correlation rule, a prevention table and a SIEM backend table. Blue and white technical data sheet style.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;700&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e7ebf7);--mute:light-dark(#4a5163,#a3abc2);
+--acc:light-dark(#1240e0,#7d9bff);--zone:light-dark(#eef2ff,#121a33);--line:light-dark(#c9d3f5,#26324f);
+--hot:light-dark(#d0193b,#ff6b85);--ok:light-dark(#0b7a43,#4fd18b);--warn:light-dark(#9a5b00,#f0b44c);--code:light-dark(#f5f7ff,#0e1428)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Inter,"Noto Sans JP","Hiragino Sans",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans JP",sans-serif;line-height:1.2;margin:0}
+h1{font-size:clamp(30px,5.5vw,46px);font-weight:600}
+h2{font-size:clamp(24px,4vw,32px);font-weight:600;margin-bottom:12px}
+h3{font-size:18px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--acc)}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em}
+html{scroll-padding-top:72px}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header{background:#1240e0;color:#fff;padding:28px 0 32px}
+header .w{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){header .w{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:center}}
+header p{color:#dfe6ff;font-size:17px}
+header .tag{display:inline-block;background:#ffffff22;border-radius:6px;padding:2px 10px;font-size:14px;margin-bottom:12px}
+.hero svg{width:100%;height:auto;color:#fff}
+nav{position:static;background:var(--bg);border-bottom:1px solid var(--line)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+nav .scroll{display:flex;gap:4px;padding:8px 20px;max-width:1240px;margin:0 auto;white-space:nowrap}
+nav a{padding:10px 12px;border-radius:8px;text-decoration:none;font-size:15px;color:var(--ink)}
+nav a:hover,nav a:focus-visible{background:var(--zone)}
+section{padding:44px 0;border-bottom:1px solid var(--line)}
+section.z{background:var(--zone)}
+.lead{font-size:17px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.rules{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr))}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
+section.z .card{border-color:transparent}
+.card svg{display:block;width:100%;height:auto;max-width:440px;margin:6px 0 10px;color:var(--ink)}
+.rh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.rid{font-family:"Space Grotesk",sans-serif;font-size:26px;font-weight:600;color:var(--acc)}
+.who{font-size:13px;color:var(--mute)}
+figure{margin:16px 0}
+figure svg{display:block;width:100%;height:auto;max-width:620px;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:6px;max-width:68ch}
+svg text{font-family:Inter,"Noto Sans JP",sans-serif;fill:currentColor}
+svg .a{stroke:var(--acc);fill:none}svg .af{fill:var(--acc)}svg .at{fill:var(--acc)}
+svg .h{stroke:var(--hot);fill:none}svg .hf{fill:var(--hot)}svg .ht{fill:var(--hot)}
+svg .s{stroke:currentColor;fill:none}svg .m{fill:var(--mute)}svg .ms{stroke:var(--mute);fill:none}
+svg .bx{fill:var(--bg);stroke:currentColor}svg .zf{fill:var(--zone)}svg .hb{fill:var(--bg);stroke:var(--hot)}
+dl.kv{display:grid;grid-template-columns:minmax(0,6.5em) minmax(0,1fr);gap:6px 12px;margin:0;font-size:15px}
+dl.kv dt{color:var(--mute);font-size:14px}
+dl.kv dd{margin:0}
+.tagc{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;margin:0 4px 2px 0;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.g3{color:var(--ok);font-weight:700}.g2{color:var(--warn);font-weight:700}
+.steps{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:16px 0}
+.steps div{flex:1 1 150px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+.steps div b{display:block;font-family:"Space Grotesk","Noto Sans JP",sans-serif}
+.steps div span{font-size:14px;color:var(--mute)}
+.steps div.k{border-color:var(--acc);border-width:2px}
+.steps i{align-self:center;font-style:normal;color:var(--acc);font-size:20px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{font-family:"Space Grotesk","Noto Sans JP",sans-serif;font-weight:600}
+tr.me td{background:var(--zone)}
+section.z tr.me td{background:var(--bg)}
+td.c{text-align:center}
+.note{border-left:4px solid var(--acc);padding:8px 14px;background:var(--zone);border-radius:0 8px 8px 0;margin:12px 0;max-width:68ch}
+section.z .note{background:var(--bg)}
+.warn{border-left-color:var(--hot)}
+ul{padding-left:1.2em;margin:0 0 12px}li{margin:4px 0}
+footer{padding:32px 0 48px;font-size:14px;color:var(--mute)}
+footer li{overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="mh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="hf"/></marker>
+<marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="af"/></marker>
+<marker id="mw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fff"/></marker>
+</defs></svg>
+
+<header>
+<div class="w">
+<div>
+<span class="tag">Security detection rules</span>
+<h1>R1–R7 watch what the tools do, not what the AI thinks</h1>
+<p style="margin-top:14px">The LLM only decides the next move. The network traffic and file changes come from ordinary tools such as nmap and ffuf. So seven observation points catch what shows up in logs across three stages: recon, foothold after entry, and outbound traffic. R6 ties them together, and R35 was added later for port scans.</p>
+</div>
+<figure class="hero" style="margin:0">
+<svg viewBox="0 0 420 270" role="img" aria-label="Three attack stages and their rules. Recon has R3 and R35, after entry has R2, R7 and R5, outbound has R1 and R4, and R6 ties all of them together at the bottom">
+<g fill="none" stroke="#fff">
+<rect x="4" y="14" width="128" height="180" rx="10" fill="#ffffff14"/>
+<rect x="146" y="14" width="128" height="180" rx="10" fill="#ffffff14"/>
+<rect x="288" y="14" width="128" height="180" rx="10" fill="#ffffff14"/>
+</g>
+<g font-size="14" font-weight="600" text-anchor="middle">
+<text x="68" y="38">1 Recon</text><text x="210" y="38">2 After entry</text><text x="352" y="38">3 Outbound</text>
+</g>
+<g font-size="12" text-anchor="middle">
+<rect x="12" y="54" width="112" height="30" rx="6" fill="#fff"/><text x="68" y="74" style="fill:#1240e0">R3 path sweep</text>
+<rect x="12" y="92" width="112" height="30" rx="6" fill="none" stroke="#fff" stroke-dasharray="4 3"/><text x="68" y="112">R35 port scan</text>
+<text x="68" y="140" font-size="11" opacity=".85">Strix</text>
+<rect x="154" y="54" width="112" height="30" rx="6" fill="#fff"/><text x="210" y="74" style="fill:#1240e0">R2 privileged</text>
+<rect x="154" y="92" width="112" height="30" rx="6" fill="#fff"/><text x="210" y="112" style="fill:#1240e0">R7 tool burst</text>
+<rect x="154" y="130" width="112" height="30" rx="6" fill="#fff"/><text x="210" y="150" style="fill:#1240e0">R5 cron/systemd</text>
+<text x="210" y="180" font-size="11" opacity=".85">Cairn · Hermes</text>
+<rect x="296" y="54" width="112" height="30" rx="6" fill="#fff"/><text x="352" y="74" style="fill:#1240e0">R1 LLM API</text>
+<rect x="296" y="92" width="112" height="30" rx="6" fill="#fff"/><text x="352" y="112" style="fill:#1240e0">R4 chat API</text>
+<text x="352" y="140" font-size="11" opacity=".85">Hermes (R1: all 3)</text>
+</g>
+<line x1="132" y1="104" x2="144" y2="104" stroke="#fff" stroke-width="2" marker-end="url(#mw)"/>
+<line x1="274" y1="104" x2="286" y2="104" stroke="#fff" stroke-width="2" marker-end="url(#mw)"/>
+<g stroke="#ffd84d" stroke-width="1.5" stroke-dasharray="3 3"><line x1="68" y1="194" x2="68" y2="218"/><line x1="210" y1="194" x2="210" y2="218"/><line x1="352" y1="194" x2="352" y2="218"/></g>
+<rect x="4" y="218" width="412" height="44" rx="10" fill="none" stroke="#ffd84d" stroke-width="2"/>
+<text x="210" y="245" text-anchor="middle" font-size="14" font-weight="600" style="fill:#ffd84d">R6 correlation: many hits become one incident</text>
+</svg>
+</figure>
+</div>
+</header>
+
+<nav aria-label="Contents"><div class="scroll">
+<a href="#idea">The idea</a><a href="#map">Overview</a><a href="#rules">Each rule</a><a href="#chain">R3, R1, R7</a><a href="#prevent">Prevention</a><a href="#backend">SIEM support</a><a href="#attck">ATT&amp;CK</a><a href="#gates">Verification gates</a><a href="#limits">Not verified</a><a href="#src">Sources</a>
+</div></nav>
+
+<main>
+<section id="idea">
+<div class="w">
+<h2>The idea: deciding (head) and doing (hands) are separate</h2>
+<p class="lead">&quot;AI agent attack&quot; sounds as if the AI touches the network itself. Only the deciding part is AI. The LLM reads the results and replies in text with what to try next, and the agent then calls unmodified nmap or sqlmap. The rules watch the parts of this loop (an OODA loop) that leave traces in logs.</p>
+<div class="steps">
+<div><b>Collect</b><span>Gather scan output and errors</span></div><i aria-hidden="true">→</i>
+<div class="k"><b>Ask the LLM</b><span>Send &quot;what next?&quot; to the API. This is R1</span></div><i aria-hidden="true">→</i>
+<div><b>Decision</b><span>Text comes back: &quot;try sqlmap next&quot;</span></div><i aria-hidden="true">→</i>
+<div class="k"><b>Run tools</b><span>Call nmap, ffuf, sqlmap and more. This is R7</span></div><i aria-hidden="true">→</i>
+<div><b>Repeat</b><span>Send the results back to the LLM</span></div>
+</div>
+<div class="note">An agent running a local LLM makes no outbound API calls, so R1 never fires. The burst of tool launches (R7) still remains, which makes R7 the last line to rely on.</div>
+</div>
+</section>
+
+<section id="map" class="z">
+<div class="w">
+<h2>Overview: which stage, which log</h2>
+<p>Listed in attack order. Strix, Cairn and Hermes are the three attack tools reported by Gambit Security; the table shows which tool&#x27;s behavior each rule is modeled on.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Rule</th><th>Behavior watched</th><th>Log source</th><th>Modeled on</th><th>Gate reached</th></tr></thead>
+<tbody>
+<tr><td>R3</td><td>Burst of 401/403/404 on admin paths</td><td>Web and WAF access logs</td><td>Strix</td><td class="g3">Gate 3</td></tr>
+<tr><td>R35</td><td>One source connecting to many destination ports</td><td>Firewall and connection logs</td><td>Not tied to one attack tool</td><td class="g2">Gate 2</td></tr>
+<tr><td>R2</td><td>Container started with NET_RAW or other privileges</td><td>auditd, container runtime</td><td>Cairn</td><td class="g3">Gate 3</td></tr>
+<tr><td>R7</td><td>One parent process launching attack tools in a row</td><td>EDR, process logs</td><td>Common to framework-style agents</td><td class="g3">Gate 3</td></tr>
+<tr><td>R5</td><td>New cron or systemd entries</td><td>File integrity monitoring (FIM)</td><td>Hermes</td><td class="g3">Gate 3</td></tr>
+<tr><td>R1</td><td>Server traffic to an LLM API</td><td>Proxy logs</td><td>All three tools</td><td class="g3">Gate 3</td></tr>
+<tr><td>R4</td><td>Server traffic to a chat API</td><td>Proxy logs</td><td>Hermes</td><td class="g3">Gate 3</td></tr>
+<tr class="me"><td>R6</td><td>Several of the above from one actor close in time</td><td>SIEM correlation</td><td>—</td><td class="g3">Gate 3</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px;font-size:15px;color:var(--mute)">The reached gate shows how far each rule has been checked, from Gate 0 to Gate 3. <a href="#gates">See the verification gates section for what each gate means.</a></p>
+<p style="margin-top:6px;font-size:15px;color:var(--mute)">R numbers are this repository&#x27;s own labels, not an industry standard. The authoritative definitions are the detection_tags in shared/taxonomy.json.</p>
+</div>
+</section>
+
+<section id="rules">
+<div class="w">
+<h2>Each rule, with a diagram</h2>
+<p>Conditions were written from each Sigma YAML and the Elastic JSON as read on 13 December 2026. Red arrows and boxes mark what the rule counts.</p>
+<div class="rules">
+
+<article class="card">
+<div class="rh"><span class="rid">R1</span><h3>Outbound traffic to LLM APIs</h3><span class="who">All three tools</span></div>
+<svg viewBox="0 0 300 170" role="img" aria-label="An internal server sends traffic across the boundary to an LLM API">
+<rect x="4" y="16" width="150" height="132" rx="10" class="zf"/>
+<text x="79" y="36" text-anchor="middle" font-size="11" class="m">server/prod/dmz zone</text>
+<rect x="22" y="62" width="114" height="50" rx="8" class="bx"/><text x="79" y="92" text-anchor="middle" font-size="13">Web server</text>
+<line x1="172" y1="10" x2="172" y2="156" class="ms" stroke-dasharray="5 4"/><text x="172" y="168" text-anchor="middle" font-size="11" class="m">Network boundary</text>
+<rect x="190" y="62" width="106" height="50" rx="8" class="bx"/><text x="243" y="92" text-anchor="middle" font-size="13">LLM API</text>
+<line x1="138" y1="76" x2="188" y2="76" class="h" stroke-width="2.4" marker-end="url(#mh)"/>
+<text x="163" y="60" text-anchor="middle" font-size="11" class="ht">prompt</text>
+<line x1="188" y1="100" x2="140" y2="100" class="a" stroke-width="1.6" marker-end="url(#ma)"/>
+<text x="163" y="126" text-anchor="middle" font-size="11" class="at">next move</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>Traffic from a host in the server, production or dmz zone to a known LLM API (api.openai.com, api.anthropic.com, api.openrouter.ai, openrouter.ai, api.deepseek.com, api.groq.com, generativelanguage.googleapis.com). There is no count threshold: any matching connection fires.</dd>
+<dt>Logs and check</dt><dd>Proxy logs. <code>proxy_egress_check.py</code> checks them without a SIEM.</dd>
+<dt>Gate</dt><dd><span class="g3">Gate 3</span> The technique was confirmed in Gambit Security&#x27;s primary report (2026-09-22)</dd>
+<dt>ATT&amp;CK</dt><dd><span class="tagc">T1041</span></dd>
+<dt>False positives</dt><dd>Allowlist approved internal AI integrations. A fully local LLM is invisible here (R7 covers it). The domain list is a generalization made in this repository, not IOCs from the report.</dd>
+</dl>
+</article>
+
+<article class="card">
+<div class="rh"><span class="rid">R2</span><h3>Privileged container start</h3><span class="who">Cairn</span></div>
+<svg viewBox="0 0 300 170" role="img" aria-label="A container on a host starts with NET_RAW, privileged mode or host networking">
+<rect x="4" y="10" width="292" height="140" rx="10" class="zf"/>
+<text x="150" y="28" text-anchor="middle" font-size="12" class="m">Host (watched by auditd and Falco)</text>
+<rect x="20" y="48" width="120" height="84" rx="8" class="bx"/>
+<text x="80" y="78" text-anchor="middle" font-size="13">Container</text>
+<text x="80" y="98" text-anchor="middle" font-size="11" class="m">cairn-worker-…</text>
+<g font-size="12" text-anchor="middle">
+<rect x="186" y="42" width="102" height="26" rx="6" class="hb"/><text x="237" y="60" class="ht" font-size="11">NET_RAW / ADMIN</text>
+<rect x="186" y="78" width="102" height="26" rx="6" class="hb"/><text x="237" y="96" class="ht">privileged</text>
+<rect x="186" y="114" width="102" height="26" rx="6" class="hb"/><text x="237" y="132" class="ht">network: host</text>
+</g>
+<path d="M140 90 L164 90 M164 55 L164 127 M164 55 L184 55 M164 91 L184 91 M164 127 L184 127" class="h" stroke-width="1.6"/>
+<text x="150" y="166" text-anchor="middle" font-size="11" class="m">Any one of the three fires</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>A container starts with the NET_RAW or NET_ADMIN capability, in privileged mode, or on the host network.</dd>
+<dt>Logs and check</dt><dd>auditd and container runtime audit logs. <code>container_privilege_check.py</code> checks them.</dd>
+<dt>Gate</dt><dd><span class="g3">Gate 3</span> The feature was confirmed in Cairn&#x27;s own GitHub repository</dd>
+<dt>ATT&amp;CK</dt><dd><span class="tagc">T1610</span></dd>
+<dt>False positives</dt><dd>CNI plugins, monitoring agents and legitimate network tools ask for the same rights. Allowlist by image name. Pairing it with an unknown image name raises confidence.</dd>
+</dl>
+</article>
+
+<article class="card">
+<div class="rh"><span class="rid">R3</span><h3>Admin path brute force</h3><span class="who">Strix</span></div>
+<svg viewBox="0 0 300 170" role="img" aria-label="An outside tool hits admin paths on a web server many times and gets 401, 403 and 404 back">
+<rect x="4" y="52" width="78" height="60" rx="8" class="bx"/><text x="43" y="78" text-anchor="middle" font-size="12">Attacker</text><text x="43" y="96" text-anchor="middle" font-size="11" class="m">ffuf / gobuster</text>
+<rect x="204" y="34" width="92" height="96" rx="8" class="bx"/><text x="250" y="78" text-anchor="middle" font-size="12">Web / WAF</text><text x="250" y="96" text-anchor="middle" font-size="11" class="m">access log</text>
+<g class="h" stroke-width="1.4">
+<line x1="84" y1="62" x2="200" y2="44" marker-end="url(#mh)"/><line x1="84" y1="70" x2="200" y2="62" marker-end="url(#mh)"/><line x1="84" y1="78" x2="200" y2="80" marker-end="url(#mh)"/><line x1="84" y1="86" x2="200" y2="98" marker-end="url(#mh)"/><line x1="84" y1="94" x2="200" y2="116" marker-end="url(#mh)"/>
+</g>
+<g font-size="10" class="ht"><text x="112" y="42">/admin 404</text><text x="118" y="126">/wp-login.php 403</text></g>
+<text x="150" y="156" text-anchor="middle" font-size="12" font-weight="600">Over 30 in 1 minute from one IP fires</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>More than 30 responses with status 401, 403 or 404 in one minute from one source IP, on paths containing /admin, /administrator, /wp-login.php, /wp-admin/, /phpmyadmin/, /manager/html or /console.</dd>
+<dt>Logs and check</dt><dd>Web and WAF access logs. <code>web_recon_burst_check.py</code> checks them.</dd>
+<dt>Gate</dt><dd><span class="g3">Gate 3</span> The technique was confirmed in Gambit Security&#x27;s primary report (2026-09-22)</dd>
+<dt>ATT&amp;CK</dt><dd><span class="tagc">T1595</span><span class="tagc">T1046</span></dd>
+<dt>False positives</dt><dd>Allowlist your own scheduled scanners and monitoring sources. Broken links that cause many 404s can also match. Port scanning is R35&#x27;s job, not R3&#x27;s.</dd>
+</dl>
+</article>
+
+<article class="card">
+<div class="rh"><span class="rid">R4</span><h3>Outbound traffic to chat APIs</h3><span class="who">Hermes</span></div>
+<svg viewBox="0 0 300 170" role="img" aria-label="An internal server sends traffic across the boundary to messaging APIs such as Telegram and Discord">
+<rect x="4" y="16" width="150" height="132" rx="10" class="zf"/>
+<text x="79" y="36" text-anchor="middle" font-size="11" class="m">server/prod/dmz zone</text>
+<rect x="22" y="62" width="114" height="50" rx="8" class="bx"/><text x="79" y="92" text-anchor="middle" font-size="13">Prod server</text>
+<line x1="172" y1="10" x2="172" y2="156" class="ms" stroke-dasharray="5 4"/><text x="172" y="168" text-anchor="middle" font-size="11" class="m">Network boundary</text>
+<rect x="190" y="50" width="106" height="74" rx="8" class="bx"/>
+<g font-size="12" text-anchor="middle"><text x="243" y="74">Telegram</text><text x="243" y="92">Discord</text><text x="243" y="110">Slack · Signal</text></g>
+<line x1="138" y1="76" x2="188" y2="76" class="h" stroke-width="2.4" marker-end="url(#mh)"/>
+<text x="163" y="60" text-anchor="middle" font-size="11" class="ht">report</text>
+<line x1="188" y1="100" x2="140" y2="100" class="h" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#mh)"/>
+<text x="163" y="126" text-anchor="middle" font-size="11" class="ht">commands</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>Traffic from a host in the server, production or dmz zone to api.telegram.org, discord.com, discordapp.com, slack.com, hooks.slack.com or Signal (textsecure-service.whispersystems.org).</dd>
+<dt>Logs and check</dt><dd>The same proxy logs as R1. <code>proxy_egress_check.py</code> checks them.</dd>
+<dt>Gate</dt><dd><span class="g3">Gate 3</span> The technique was confirmed in Gambit Security&#x27;s primary report (2026-09-22)</dd>
+<dt>ATT&amp;CK</dt><dd><span class="tagc">T1071</span><span class="tagc">T1102</span></dd>
+<dt>False positives</dt><dd>Allowlist approved ChatOps and notifications such as deploy alerts.</dd>
+</dl>
+</article>
+
+<article class="card">
+<div class="rh"><span class="rid">R5</span><h3>New cron or systemd entries</h3><span class="who">Hermes</span></div>
+<svg viewBox="0 0 300 170" role="img" aria-label="An agent process writes timer and service files into cron and systemd directories">
+<rect x="4" y="58" width="96" height="50" rx="8" class="bx"/><text x="52" y="88" text-anchor="middle" font-size="12">Agent</text>
+<line x1="102" y1="83" x2="128" y2="83" class="h" stroke-width="2.4" marker-end="url(#mh)"/>
+<text x="114" y="74" text-anchor="middle" font-size="10" class="ht">write</text>
+<rect x="132" y="12" width="164" height="136" rx="8" class="zf"/>
+<g font-size="11" font-family="ui-monospace,Menlo,monospace">
+<text x="142" y="34">/etc/crontab</text>
+<text x="142" y="54">/etc/cron.d/ …</text>
+<text x="142" y="74">/var/spool/cron/ …</text>
+<text x="142" y="94">/etc/systemd/system/</text>
+<text x="154" y="114" class="ht">└ agent.timer</text>
+<text x="154" y="134" class="ht">└ agent.service</text>
+</g>
+<text x="150" y="166" text-anchor="middle" font-size="11" class="m">File monitoring catches the change</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>A file created or changed under a path starting /etc/cron.*, /var/spool/cron/, /etc/systemd/system/ or /etc/crontab, or any file ending in .timer, .service or crontab.</dd>
+<dt>Logs and check</dt><dd>File change events (FIM). <code>file_event_check.py</code> checks them. Matching the creating process's parent against other stages helps tell attacks from config changes.</dd>
+<dt>Gate</dt><dd><span class="g3">Gate 3</span> The technique was confirmed in Gambit Security&#x27;s primary report (2026-09-22)</dd>
+<dt>ATT&amp;CK</dt><dd><span class="tagc">T1053.003</span><span class="tagc">T1053.006</span></dd>
+<dt>False positives</dt><dd>Configuration management (Ansible, Puppet, Chef) and package installs make the same changes.</dd>
+</dl>
+</article>
+
+<article class="card">
+<div class="rh"><span class="rid">R7</span><h3>Burst of attack tool launches</h3><span class="who">Common to framework-style agents</span></div>
+<svg viewBox="0 0 300 170" role="img" aria-label="One parent process launches five tools, nmap, ffuf, sqlmap, nikto and hydra, within five minutes">
+<rect x="4" y="60" width="86" height="50" rx="8" class="bx"/><text x="47" y="84" text-anchor="middle" font-size="12">Parent</text><text x="47" y="100" text-anchor="middle" font-size="10" class="m">e.g. tool-broker</text>
+<g class="s" stroke-width="1.2"><path d="M90 85 H112 M112 25 V145 M112 25 H140 M112 55 H140 M112 85 H140 M112 115 H140 M112 145 H140"/></g>
+<g font-size="12" font-family="ui-monospace,Menlo,monospace">
+<rect x="140" y="13" width="84" height="24" rx="5" class="hb"/><text x="150" y="30">nmap</text>
+<rect x="140" y="43" width="84" height="24" rx="5" class="hb"/><text x="150" y="60">ffuf</text>
+<rect x="140" y="73" width="84" height="24" rx="5" class="hb"/><text x="150" y="90">sqlmap</text>
+<rect x="140" y="103" width="84" height="24" rx="5" class="hb"/><text x="150" y="120">nikto</text>
+<rect x="140" y="133" width="84" height="24" rx="5" class="hb"/><text x="150" y="150">hydra</text>
+</g>
+<path d="M232 13 h8 v144 h-8" class="h" stroke-width="2"/>
+<text x="268" y="78" text-anchor="middle" font-size="13" font-weight="600" class="ht">5 kinds</text>
+<text x="268" y="96" text-anchor="middle" font-size="11" class="ht">within 5 min</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>One parent process launches 5 or more of these 11 tools within 5 minutes: nmap, ffuf, gobuster, nikto, sqlmap, hydra, nuclei, wpscan, msfconsole, medusa, enum4linux (the Sigma rule writes it as &quot;more than 4&quot;).</dd>
+<dt>Logs and check</dt><dd>EDR and process logs (Sysmon, auditd, eBPF). <code>process_tool_check.py</code> checks them.</dd>
+<dt>Gate</dt><dd><span class="g3">Gate 3</span> The technique was confirmed in Gambit Security&#x27;s primary report (2026-09-22)</dd>
+<dt>ATT&amp;CK</dt><dd><span class="tagc">T1059</span><span class="tagc">T1046</span></dd>
+<dt>False positives</dt><dd>Allowlist legitimate scan pipelines by their orchestrator. A fast human pentester can look similar, so match against authorization and scope.</dd>
+</dl>
+</article>
+
+<article class="card">
+<div class="rh"><span class="rid">R35</span><h3>Port scan</h3><span class="who">Not tied to one attack tool</span></div>
+<svg viewBox="0 0 300 186" role="img" aria-label="An outside scanner passes the firewall and tries many ports on an internal host">
+<rect x="4" y="56" width="72" height="56" rx="8" class="bx"/><text x="40" y="80" text-anchor="middle" font-size="12">Scanner</text><text x="40" y="98" text-anchor="middle" font-size="10" class="m">nmap -p-</text>
+<rect x="110" y="12" width="16" height="140" rx="3" class="zf" stroke="currentColor"/><text x="118" y="166" text-anchor="middle" font-size="11" class="m">FW</text>
+<rect x="196" y="12" width="100" height="140" rx="8" class="bx"/><text x="246" y="30" text-anchor="middle" font-size="11" class="m">Public server</text>
+<g font-size="10" font-family="ui-monospace,Menlo,monospace" text-anchor="middle">
+<text x="222" y="54">22</text><text x="270" y="54">80</text><text x="222" y="78">443</text><text x="270" y="78">3306</text><text x="222" y="102">5432</text><text x="270" y="102">6379</text><text x="222" y="126">8080</text><text x="270" y="126">…</text>
+</g>
+<g class="h" stroke-width="1.1"><line x1="78" y1="70" x2="208" y2="50" marker-end="url(#mh)"/><line x1="78" y1="78" x2="208" y2="74" marker-end="url(#mh)"/><line x1="78" y1="86" x2="208" y2="98" marker-end="url(#mh)"/><line x1="78" y1="94" x2="208" y2="122" marker-end="url(#mh)"/></g>
+<text x="150" y="180" text-anchor="middle" font-size="12" font-weight="600" class="ht">Over 50 ports in 60 s</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>One source IP connects to more than 50 distinct destination ports within 60 seconds. Repeats to the same port count once. These are defaults to tune per environment. The Sigma file only scopes the connection logs; the aggregation is built in the SIEM.</dd>
+<dt>Logs and check</dt><dd>Firewall and connection logs. <code>port_scan_burst_check.py</code> checks them.</dd>
+<dt>Gate</dt><dd><span class="g2">Gate 2</span> Checked on synthetic logs only. Not yet checked on real firewall or NetFlow logs. It is not based on a specific incident, so Gate 3 does not apply.</dd>
+<dt>ATT&amp;CK</dt><dd><span class="tagc">T1595</span><span class="tagc">T1046</span></dd>
+<dt>False positives</dt><dd>Vulnerability scanners, monitoring tools, NAT gateways and load balancers, and internal service discovery. Needs a source allowlist or a tuned threshold. Added on 9 December 2026.</dd>
+</dl>
+</article>
+
+<article class="card">
+<div class="rh"><span class="rid">R6</span><h3>Correlation (tying the chain together)</h3><span class="who">Ties the rules together</span></div>
+<svg viewBox="0 0 300 170" role="img" aria-label="Top: the idea, grouping R3, R2, R7, R1, R4 and R5 hits from one actor close in time. Bottom: the implemented part, nmap followed within five minutes by another attack tool under the same parent process">
+<text x="10" y="16" font-size="11" class="m">Idea: one actor, close in time = one incident</text>
+<rect x="8" y="24" width="284" height="54" rx="10" fill="none" class="ms" stroke-dasharray="5 4"/>
+<line x1="20" y1="52" x2="282" y2="52" class="ms"/>
+<g font-size="11" text-anchor="middle" font-weight="600">
+<circle cx="40" cy="52" r="12" class="hb"/><text x="40" y="56" class="ht">R3</text>
+<circle cx="88" cy="52" r="12" class="hb"/><text x="88" y="56" class="ht">R2</text>
+<circle cx="136" cy="52" r="12" class="hb"/><text x="136" y="56" class="ht">R7</text>
+<circle cx="184" cy="52" r="12" class="hb"/><text x="184" y="56" class="ht">R1</text>
+<circle cx="226" cy="52" r="12" class="hb"/><text x="226" y="56" class="ht">R4</text>
+<circle cx="268" cy="52" r="12" class="hb"/><text x="268" y="56" class="ht">R5</text>
+</g>
+<text x="10" y="100" font-size="11" class="at" font-weight="600">Implemented: within one parent process only</text>
+<rect x="8" y="108" width="284" height="52" rx="10" fill="none" class="a" stroke-width="1.6"/>
+<rect x="18" y="120" width="70" height="28" rx="6" class="bx"/><text x="53" y="139" text-anchor="middle" font-size="12" font-family="ui-monospace,Menlo,monospace">nmap</text>
+<line x1="90" y1="134" x2="182" y2="134" class="a" stroke-width="2" marker-end="url(#ma)"/><text x="136" y="128" text-anchor="middle" font-size="11" class="at">within 5 min</text>
+<rect x="186" y="120" width="96" height="28" rx="6" class="bx"/><text x="234" y="139" text-anchor="middle" font-size="11">ffuf, sqlmap…</text>
+</svg>
+<dl class="kv">
+<dt>Condition</dt><dd>In concept, several of R1–R5 and R7 firing from the same source close in time are grouped into one incident. The repository implements only one representative case: under one parent process, nmap is followed within 5 minutes by one of ffuf, gobuster, nikto, sqlmap, hydra, nuclei, wpscan or msfconsole.</dd>
+<dt>Logs and check</dt><dd>Elastic EQL (sequence, maxspan=5m) and <code>process_tool_check.py</code>. Both use process logs only; correlation across proxy and container logs does not exist yet.</dd>
+<dt>Gate</dt><dd><span class="g3">Gate 3</span> <code>process_tool_check.py</code> checked on synthetic logs. The attack chain comes from Gambit Security's primary report.</dd>
+<dt>ATT&amp;CK</dt><dd>No dedicated tag in the deck. The Elastic JSON lists T1059.</dd>
+<dt>False positives</dt><dd>Individual rules can overlap by chance, for example during an authorized penetration test.</dd>
+</dl>
+</article>
+
+</div>
+</div>
+</section>
+
+<section id="chain" class="z">
+<div class="w">
+<h2>R3, R1 and R7 are slices of one flow</h2>
+<p>Clearing up common misreadings from the deck: R3 is recon before entry, R1 is the LLM conversation that runs through the whole attack, and R7 is the pile-up of tool runs.</p>
+<div class="steps">
+<div><b>R3: recon (before entry)</b><span>Hunt for admin pages with ffuf or gobuster. No entry yet</span></div><i aria-hidden="true">→</i>
+<div class="k"><b>R1: an ongoing conversation</b><span>Not a one-off. The LLM is asked each time: result, decision, action</span></div><i aria-hidden="true">→</i>
+<div><b>R7: tool runs pile up</b><span>Not all 11. Fires when 5 or more start within 5 minutes</span></div>
+</div>
+<div class="note">R3 and R7 show what the tools actually did; R1 shows the LLM conversation running the whole time. When one fires, the others are worth checking. R6 turns that into a mechanism.</div>
+</div>
+</section>
+
+<section id="prevent">
+<div class="w">
+<h2>Can the defending side prevent it?</h2>
+<p>R1–R7 detect what happened, but most pair with a control that stops it from happening.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Rule</th><th>Prevent</th><th>Control on the defending side</th></tr></thead>
+<tbody>
+<tr><td>R1</td><td class="c">◎</td><td>Deny egress to known LLM APIs from server, production and dmz by default; allowlist approved integrations only</td></tr>
+<tr><td>R2</td><td class="c">◎</td><td>Reject privileged and NET_RAW at admission (K8s PSA, OPA/Gatekeeper)</td></tr>
+<tr><td>R3</td><td class="c">◎</td><td>Require auth on admin pages, rate limit at the WAF, don&#x27;t expose unused admin pages</td></tr>
+<tr><td>R4</td><td class="c">◎</td><td>Restrict egress with an allowlist, as for R1</td></tr>
+<tr><td>R5</td><td class="c">○</td><td>Least write privilege, read-only root filesystem</td></tr>
+<tr><td>R7</td><td class="c">○</td><td>Keep nmap, ffuf, sqlmap and similar off production servers (execution allowlist, EDR)</td></tr>
+<tr><td>R6</td><td class="c">—</td><td>It ties rules together, so there is no behavior to prevent</td></tr>
+</tbody></table></div>
+<p style="margin-top:12px;font-size:15px;color:var(--mute)">◎ means the traffic or launch itself can be stopped; ○ means the damage can be limited but not fully stopped. From slide 19 of the deck.</p>
+</div>
+</section>
+
+<section id="backend" class="z">
+<div class="w">
+<h2>Which SIEMs and tools run it</h2>
+<p>Each rule exists as Sigma (a vendor-neutral format), Falco, Datadog and Elastic. The last column is the repository script that reads logs without a SIEM.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Rule</th><th>Sigma</th><th>Falco</th><th>Datadog</th><th>Elastic</th><th>Check script (scripts/)</th></tr></thead>
+<tbody>
+<tr><td>R1</td><td>✅</td><td>—</td><td>✅</td><td>✅</td><td><code>proxy_egress_check.py</code></td></tr>
+<tr><td>R2</td><td>✅ aux</td><td>✅</td><td>—</td><td>✅</td><td><code>container_privilege_check.py</code></td></tr>
+<tr><td>R3</td><td>✅</td><td>—</td><td>✅</td><td>✅ threshold</td><td><code>web_recon_burst_check.py</code></td></tr>
+<tr><td>R4</td><td>✅</td><td>—</td><td>✅</td><td>✅</td><td><code>proxy_egress_check.py</code></td></tr>
+<tr><td>R5</td><td>✅</td><td>✅</td><td>—</td><td>✅</td><td><code>file_event_check.py</code></td></tr>
+<tr class="me"><td>R6</td><td>—</td><td>—</td><td>—</td><td>✅ EQL</td><td><code>process_tool_check.py</code></td></tr>
+<tr><td>R7</td><td>✅</td><td>✅ aux</td><td>—</td><td>✅ threshold</td><td><code>process_tool_check.py</code></td></tr>
+<tr><td>R35</td><td>✅</td><td>—</td><td>✅</td><td>—</td><td><code>port_scan_burst_check.py</code></td></tr>
+</tbody></table></div>
+<p style="margin-top:12px;font-size:15px;color:var(--mute)">aux marks a supporting implementation. R7&#x27;s Elastic rule is a threshold rule (cardinality 5).</p>
+</div>
+</section>
+
+<section id="attck">
+<div class="w">
+<h2>Mapping to MITRE ATT&amp;CK</h2>
+<p>R numbers are local labels, but the behaviors map to ATT&amp;CK technique IDs. Use the T numbers when talking with outside SOC or EDR teams. Built from the tags in each Sigma file.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Technique</th><th>Name</th><th>Tactic</th><th>Rule</th></tr></thead>
+<tbody>
+<tr><td>T1595</td><td>Active Scanning</td><td>Reconnaissance</td><td>R3・R35</td></tr>
+<tr><td>T1046</td><td>Network Service Discovery</td><td>Discovery</td><td>R3・R7・R35</td></tr>
+<tr><td>T1059</td><td>Command and Scripting Interpreter</td><td>Execution</td><td>R7</td></tr>
+<tr><td>T1610</td><td>Deploy Container</td><td>Execution</td><td>R2</td></tr>
+<tr><td>T1053.003 / .006</td><td>Scheduled Task/Job: Cron / Systemd Timers</td><td>Persistence</td><td>R5</td></tr>
+<tr><td>T1071</td><td>Application Layer Protocol</td><td>C2</td><td>R4</td></tr>
+<tr><td>T1102</td><td>Web Service</td><td>C2</td><td>R4</td></tr>
+<tr><td>T1041</td><td>Exfiltration Over C2 Channel</td><td>Exfiltration</td><td>R1</td></tr>
+</tbody></table></div>
+<div class="note">A mapping does not mean you are protected. Use it as an inventory map of which techniques you watch and which you don&#x27;t.</div>
+</div>
+</section>
+
+<section id="gates" class="z">
+<div class="w">
+<h2>Verification gates: how far each rule was checked</h2>
+<p>Each detection rule in the repository states how far it was verified, on a four-step scale from Gate 0 to Gate 3. The idea is borrowed from an LLM bug-hunting pipeline design that passes each claim through four gates before treating it as fact, and it was used to organize the checks the repository already did.</p>
+<p>The reached gate is the highest gate a rule has passed. The higher the number, the closer the check gets to the real world: from &quot;the rule fires&quot; to &quot;the technique it imitates really exists&quot;. R1–R7 reach Gate 3 and R35 reaches Gate 2.</p>
+<figure>
+<svg viewBox="0 0 420 150" role="img" aria-label="Steps rising from Gate 0 to Gate 3. R35 sits at Gate 2 and R1 to R7 at Gate 3">
+<g font-size="12" text-anchor="middle">
+<rect x="4" y="96" width="96" height="40" rx="8" class="bx"/><text x="52" y="114" font-weight="600">Gate 0</text><text x="52" y="130" font-size="11" class="m">Does it fire?</text>
+<rect x="108" y="70" width="96" height="66" rx="8" class="bx"/><text x="156" y="94" font-weight="600">Gate 1</text><text x="156" y="112" font-size="11" class="m">Paired test</text>
+<rect x="212" y="44" width="96" height="92" rx="8" class="bx" style="stroke:var(--warn)"/><text x="260" y="68" font-weight="600">Gate 2</text><text x="260" y="86" font-size="11" class="m">Reproduced</text><text x="260" y="120" font-weight="600" style="fill:var(--warn)">R35</text>
+<rect x="316" y="18" width="100" height="118" rx="8" class="bx" style="stroke:var(--ok);stroke-width:2"/><text x="366" y="42" font-weight="600">Gate 3</text><text x="366" y="60" font-size="11" class="m">Primary source</text><text x="366" y="100" font-weight="600" class="ok" style="fill:var(--ok)">R1–R7</text>
+</g>
+</svg>
+<figcaption>Gate 3 means the imitated technique or incident was confirmed to exist in a primary source. It does not guarantee detection accuracy.</figcaption>
+</figure>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Gate</th><th>Question</th><th>In plain words</th><th>Example in this repository</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>Does it react mechanically?</td><td>The rule&#x27;s condition or detection script really fires on matching logs. It assumes the same input always gives the same result, so an AI verdict that changes from run to run cannot stand in for it.</td><td>The Sigma, Datadog or Elastic condition, or the scanner&#x27;s detection function, fires</td></tr>
+<tr><td>1</td><td>Tested on a vulnerable and fixed pair?</td><td>Checked side by side on two versions: it always finds the vulnerable or attacked one and reports nothing on the fixed one.</td><td>run_regression.py: the vulnerable version is always detected and the fixed one has zero false positives (web vulnerability scanner)</td></tr>
+<tr><td>2</td><td>Reproduced on real or synthetic data?</td><td>Judges both attack (positive) and normal (negative) cases correctly on a real environment or on synthetic logs made in the work environment. Treating real and synthetic data alike is the working definition set on 8 November 2026, and each note keeps saying that real log formats were not tested.</td><td>R1–R7 and R35: the check scripts read synthetic logs and judged positives and negatives correctly</td></tr>
+<tr class="me"><td>3</td><td>Confirmed in a primary source?</td><td>The technique or incident the rule imitates was confirmed to really exist in a primary source, such as the finder&#x27;s own report, the vendor&#x27;s official advisory or the tool&#x27;s own repository. It does not guarantee detection accuracy.</td><td>R1 and R3–R7: Gambit Security&#x27;s primary report (2026-09-22). R2: Cairn&#x27;s own GitHub repository</td></tr>
+</tbody></table></div>
+<div class="note">R35 stays at Gate 2 because it is a generic rule not based on any specific attack campaign, so there is no imitated incident for Gate 3 to confirm. It has not been tested on real firewall or NetFlow logs yet.</div>
+</div>
+</section>
+
+<section id="limits">
+<div class="w">
+<h2>Not verified, and other cautions</h2>
+<div class="grid">
+<div class="note warn"><b>Gate 3 is not an accuracy guarantee</b><br>For R1–R7, Gate 3 confirms that the incident Gambit Security reported, or Cairn&#x27;s features, really exist. False-positive and miss rates were not measured on real attack logs.</div>
+<div class="note warn"><b>R35 not checked on real logs</b><br>Only the logic was checked on synthetic logs. Real firewall or NetFlow logs have not been tested yet.</div>
+<div class="note warn"><b>R6 is only partly built</b><br>Correlation across log sources (tying R1, R2, R7 and others together) is not implemented. What exists is &quot;nmap, then another attack tool&quot; inside process logs.</div>
+<div class="note warn"><b>Thresholds are defaults</b><br>30 hits for R3, 5 tools for R7 and 50 ports for R35 are defaults. Tune them to the normal volume in your environment.</div>
+<div class="note warn"><b>R1 domains are generalized</b><br>The LLM API list is a set of well-known endpoints chosen in this repository, not IOCs from the report.</div>
+<div class="note warn"><b>How this guide was made</b><br>The deck&#x27;s content was checked against the rule files on the repository&#x27;s main branch as of 13 December 2026. Where they differed, the guide follows the repository. An English edition of the deck is in docs/slides/r1-r7-detection-rules_EN.pptx.</div>
+</div>
+</div>
+</section>
+</main>
+
+<footer id="src">
+<div class="w">
+<h2 style="font-size:20px;color:var(--ink)">Sources</h2>
+<ul>
+<li><a href="https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/slides/r1-r7-detection-rules.pptx">docs/slides/r1-r7-detection-rules.pptx</a> (42 slides, Japanese; the source of this page)</li>
+<li><a href="https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/slides/r1-r7-detection-rules_EN.pptx">docs/slides/r1-r7-detection-rules_EN.pptx</a> (English edition, 42 slides)</li>
+<li><a href="https://github.com/w-index-m/ai-agent-attack-defense/tree/main/security-scan/detections/sigma">security-scan/detections/sigma/</a> (conditions for R1–R5, R7, R35)</li>
+<li><a href="https://github.com/w-index-m/ai-agent-attack-defense/blob/main/security-scan/detections/elastic/r6_correlation_eql.json">security-scan/detections/elastic/r6_correlation_eql.json</a></li>
+<li><a href="https://github.com/w-index-m/ai-agent-attack-defense/blob/main/security-scan/detections/README.md">security-scan/detections/README.md</a> (log source, backend and gate tables)</li>
+<li><a href="https://github.com/w-index-m/ai-agent-attack-defense/blob/main/security-scan/verification-gates.md">security-scan/verification-gates.md</a></li>
+<li><a href="https://github.com/w-index-m/ai-agent-attack-defense/blob/main/shared/taxonomy.json">shared/taxonomy.json</a> (authoritative R number definitions)</li>
+</ul>
+<p>Made on 13 December 2026 from the main branch of w-index-m/ai-agent-attack-defense. Outside primary sources (such as the Gambit Security report) were not re-read for this page.</p>
+</div>
+</footer>
+</body>
+</html>

@@ -1,4 +1,5 @@
 netcheck/netcheck.log
+netcheck/history/
 scripts/patch_suggest.log
 patches/
 __pycache__/

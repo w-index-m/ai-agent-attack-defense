@@ -1,0 +1,18 @@
+{
+  "name": "[R36] IIS worker process (w3wp.exe) spawns a shell",
+  "type": "log_detection",
+  "message": "w3wp.exe (the IIS application worker process) started cmd.exe or powershell.exe. Normal ASP.NET request handling never does this; a process spawned from w3wp.exe is a strong sign of successful remote code execution against the IIS/ASP.NET application. This is the Windows/IIS counterpart to R8's web-server-spawns-a-shell rule (which only covers Linux process names).\n\nMotivated by NemesIIS (CVE-2026-142748, CVSS 9.8): an unauthenticated RCE in classic ASP.NET on .NET Framework, reported by Searchlight Cyber's Adam Kues (2026-12-02), fixed by Microsoft (2026-12-08). Active exploitation began within hours of the patch; the UK NCSC confirmed exploitation (via secondary outlets -- MSRC's own advisory and the researchers' own blogs are unverified in this environment). This is a general behavioral heuristic for any w3wp.exe RCE, not a NemesIIS-specific request fingerprint.\n\nTune: legitimate IIS management scripts or scheduled tasks that intentionally shell out from an application pool identity are rare false positives -- allowlist the specific CommandLine if seen.",
+  "tags": ["source:ai-agent-attack-defense", "technique:T1059", "technique:T1190", "tactic:execution"],
+  "queries": [
+    {
+      "name": "w3wp_spawns_shell",
+      "query": "source:windows @process.parent.name:w3wp.exe @process.name:(cmd.exe OR powershell.exe OR pwsh.exe)",
+      "aggregation": "count",
+      "groupByFields": ["host"]
+    }
+  ],
+  "cases": [
+    { "name": "IIS worker process (w3wp.exe) spawned a command shell", "status": "critical", "condition": "w3wp_spawns_shell > 0" }
+  ],
+  "options": { "evaluationWindow": 300, "keepAlive": 3600, "maxSignalDuration": 86400 }
+}

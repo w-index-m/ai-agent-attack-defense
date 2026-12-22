@@ -1,0 +1,53 @@
+title: IIS worker process (w3wp.exe) spawns a shell
+id: 3e9a7d14-6c2b-4f81-b0a5-r36iisspawn00
+status: experimental
+description: >
+  Detects w3wp.exe (the IIS application worker process) starting cmd.exe or
+  powershell.exe. Normal ASP.NET request handling never does this; a process
+  spawned from w3wp.exe is a strong sign of successful remote code execution
+  against the IIS/ASP.NET application. This is the Windows/IIS counterpart
+  to R8's "web server process spawns a shell" (which only covers Linux
+  process names: nginx/httpd/apache2/php-fpm/java).
+  Motivated by NemesIIS (CVE-2026-142748, CVSS 9.8): an unauthenticated RCE
+  in classic ASP.NET on .NET Framework, reported by Searchlight Cyber's Adam
+  Kues (2026-12-02), fixed by Microsoft (2026-12-08). Active exploitation
+  began within hours of the patch; the UK NCSC confirmed exploitation.
+  MSRC's own advisory and the researchers' own blogs (Searchlight Cyber,
+  Huntress, VulnCheck) are blocked from direct fetch in this sandbox; the
+  above account is based on multiple independent secondary outlets
+  (BleepingComputer, Dark Reading) that agree on these facts.
+  This rule is a general behavioral heuristic (any w3wp.exe RCE would trigger
+  it, not only NemesIIS) -- it does not fingerprint NemesIIS's specific
+  request pattern, since no such pattern was confirmed from a source this
+  sandbox could verify. See scripts/nemesiis_iis_check.py (R36) for a
+  separate, local/banner-based exposure and patch-date check.
+references:
+  - https://www.cve.org/CVERecord?id=CVE-2026-142748
+author: ai-agent-attack-defense
+date: 2026/12/16
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection_parent:
+    ParentImage|endswith:
+      - '\w3wp.exe'
+  selection_child:
+    Image|endswith:
+      - '\cmd.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+  condition: selection_parent and selection_child
+fields:
+  - Image
+  - CommandLine
+  - ParentImage
+falsepositives:
+  - Legitimate IIS management scripts or scheduled tasks that intentionally
+    shell out from an application pool identity (rare; allowlist the
+    specific CommandLine).
+level: high
+tags:
+  - attack.execution
+  - attack.t1059
+  - attack.t1190

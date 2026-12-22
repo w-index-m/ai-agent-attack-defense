@@ -137,6 +137,22 @@
     "R32": {
       "kind": "detection",
       "name": "エージェントの永続メモリ/設定ファイル(CLAUDE.md等)への非エディタプロセスによる書き込み後、別セッションの最初のegressが許可リスト外ドメインへ向かう（本リポジトリ独自の発想による二次IDPI、特定事件のモデル化ではない）"
+    },
+    "R34": {
+      "kind": "detection",
+      "name": "非エディタのプロセスが、AI・IDEの設定ファイル(.claude/settings*.json・hooks、.vscode/tasks.json、.cursor/mcp.json等、実行や自動化に関わるもの)へ書き込む（GTIGの2026年9月のレポートが、DUSTMAKER・MIDNIGHT NEPTUNEによる同種の設定・hooksの乗っ取りを報告。特定キャンペーンのシグネチャではない、探索的ヒューリスティック）"
+    },
+    "R33": {
+      "kind": "detection",
+      "name": "サーバ/本番ホストから、外部のwebhook・リクエスト受け皿・OAST系サービスへの通信（GTIG/Mandiantの記事(2026-10-30)が、ARTEXの運用で、webhook.siteの多数のURLが結果の送り先に使われたと報告。固有名は記事にwebhook.siteのみで、他は一般に知られる公開サービスの例）"
+    },
+    "R35": {
+      "kind": "detection",
+      "name": "単一送信元IPから短時間に多数の宛先ポートへ接続(ポートスキャン)。R7はツール起動のみを数える間接シグネチャで、netcheck.pyは自社の自己点検。ネットワーク上のスキャン挙動そのものを見るルールが無い、という本リポジトリで確認済みのギャップを埋める(特定キャンペーン非依存の汎用ヒューリスティック)"
+    },
+    "R36": {
+      "kind": "detection",
+      "name": "NemesIIS(CVE-2026-142748、CVSS 9.8)。Microsoft IIS上のクラシックASP.NET(.NET Framework)への未認証リモートコード実行。Searchlight Cyberが2026-12-02に報告、Microsoftが2026-12-08に修正。パッチ公開後数時間で実際の悪用が開始(英国NCSC確認)。ASP.NET Core/.NET 5以降は対象外。IIS+クラシックASP.NETの露出確認、またはWindows側の.NET Framework更新状況の代理確認(個別のKB確認ではない)"
     }
   },
   "governance_events": {
@@ -162,7 +178,8 @@
     "gitleaks",
     "sarif",
     "netcheck",
-    "zgrab2"
+    "zgrab2",
+    "vuls"
   ],
   "detections_coverage": {
     "_comment": "各検知タグ R1–R8 を、どの検知バックエンドで実装しているか（present = 専用コンテンツあり）。detections/README.md の網羅表と一致させる。sigma/datadog/elastic は r{n}_*.{ext} のファイル有無で、falco は単一ファイル内の R{n} 参照で検証する。",
@@ -376,6 +393,30 @@
         "falco": false
       },
       "R32": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R33": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R34": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R35": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R36": {
         "sigma": true,
         "datadog": true,
         "elastic": false,

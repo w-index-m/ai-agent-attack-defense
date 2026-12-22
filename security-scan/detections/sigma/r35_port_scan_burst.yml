@@ -1,0 +1,54 @@
+title: Single source IP connects to many distinct destination ports in a short window (port scan)
+id: 3e9a7d14-6c2b-4f81-b0a5-r35portscan00
+status: experimental
+description: >
+  Detects classic TCP port-scanning behavior: one source IP opening
+  connections to a large number of distinct destination ports (optionally
+  across one or a few destination hosts) within a short time window. This
+  is a standard, well-established behavioral heuristic (not tied to any
+  single campaign or tool) and covers both single-host scans (nmap -p-,
+  masscan against one target) and the "sweep" shape used by scanners like
+  zgrab2/nmap across a netblock. This repository's existing rules only see
+  port scanning indirectly: R7 counts the *process launch* of a scanning
+  tool (nmap/masscan) on a host the attacker already controls, and
+  netcheck.py performs the defender's own authorized self-scan; neither
+  observes the network-level scan traffic itself. Confirmed gap: see
+  security-scan/glossary.ja.md's nmap row ("ポートスキャンそのものの検知
+  ルールは、現状は無い" -- as of this rule's addition, no such rule existed).
+  Needs SIEM-side aggregation (distinct destination port, and optionally
+  distinct destination host, count per source IP in a short window), which
+  a single Sigma selection cannot express alone -- see
+  r12_dns_water_torture.yml / r30_proxy_rotation_login_burst.yml for the
+  same caveat and pattern in this repo.
+references:
+  - security-scan/glossary.ja.md
+author: ai-agent-attack-defense
+date: 2026/12/09
+logsource:
+  category: firewall
+detection:
+  selection_conn_event:
+    event_type:
+      - 'network_connection'
+      - 'firewall_deny'
+      - 'firewall_allow'
+  condition: selection_conn_event
+  # The per-event selection above only scopes to connection/firewall log
+  # events; the actual signal is the AGGREGATE shape, built in the SIEM:
+  # group by src_ip, 60s window, alert when distinct_dst_port_count > 50
+  # (tune to your baseline -- a NAT gateway or load balancer source IP
+  # will need a higher threshold or an allowlist).
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+  - action
+falsepositives:
+  - Authorized vulnerability scanners / monitoring (allowlist their source IPs).
+  - NAT gateways, load balancers, or other many-destination-port-legitimate sources.
+  - Network/port-based service discovery tools run by internal IT.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595
+  - attack.t1046
