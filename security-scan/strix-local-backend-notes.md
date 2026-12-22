@@ -836,3 +836,60 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "Mail Header Injection in /contact via unsanitized to parameter"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): clickjacking版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_clickjacking.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/dashboard`クリックジャッキング(`X-Frame-Options`も`Content-
+Security-Policy`の`frame-ancestors`も送られず、任意オリジンからフレーム
+埋め込み可能)に差し替え、クラウドサンドボックスで`uv run strix`をエンド
+ツーエンドで完走させた(**LOW、CVSS 3.1**)。
+
+他のシナリオと異なり、この脆弱性は「特定の注入パラメータが効く」種類では
+なく「本来あるべきヘッダーが単に存在しない」という性質なので、台本の
+`exec_command`もインジェクション文字列の代わりに、最小限のiframeハーネス
+作成(ペイロード作成ステップの代替)と、素の`curl`によるヘッダー確認で
+構成した。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`HTTP/1.1 200 OK`に続くヘッダー群、`grep`で
+`X-Frame-Options`/`Content-Security-Policy`のいずれも一致せず`NO FRAMING
+HEADER FOUND`になる)そのものであることを確認した。strixが自身のCVSS
+スコアリングで`LOW(3.1)`と判定した点も、台本側で提示した`cvss_breakdown`
+(scope変更なし・confidentiality影響なしの低リスク構成)と整合している。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) clickjacking用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_clickjacking
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_clickjacking.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_clickjacking
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_clickjacking/
+
+# 7) 実行
+cd /tmp/strix_target_clickjacking
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities LOW: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Clickjacking: /dashboard sends no framing-protection headers"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
