@@ -447,3 +447,57 @@ uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
 `Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
 "Mass Assignment in /signup allows privilege escalation via is_admin"のレポートが
 出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): ssrf版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_ssrf.py`(同じ5段階台本シェイプ)で、脆弱性クラスを`sqli-lab`の
+`/fetch_url`SSRF(内部限定サービス`internal_only_service`の秘密情報取得)に
+差し替え、クラウドサンドボックスで`uv run strix`をエンドツーエンドで完走させた
+(**HIGH、CVSS 8.6**)。
+
+`mock_llm_server_mass_assignment.py`と異なり、このスクリプトは`VULN_APP_PORT`・
+`VULN_INTERNAL_PORT`環境変数を自分でも読み、ペイロード中のポート番号に反映する
+(`auto_vuln_scanner.py`による以前の実機検証で、まさにこの環境変数の設定漏れが
+原因で誤判定になった教訓を踏まえた作り)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストではなく
+実サーバーの応答(`Fetched: INTERNAL-SECRET-KEY-DO-NOT-EXPOSE`)そのものである
+ことを確認した。2回目の呼び出し(`127.0.0.1`→`localhost`に差し替え)でも同じ
+実応答が返っており、偶然の一致でないことも確認済み。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動(ポートはmock_llm_server_ssrf.pyがVULN_APP_PORT/
+#    VULN_INTERNAL_PORT環境変数から読み取るので、同じ値を両方に設定すること)
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 VULN_INTERNAL_PORT=5101 python3 vulnerable_app.py &
+
+# 5) ssrf用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_ssrf
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 VULN_INTERNAL_PORT=5101 python3 mock_llm_server_ssrf.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_ssrf
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_ssrf/
+
+# 7) 実行
+cd /tmp/strix_target_ssrf
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities HIGH: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"SSRF in /fetch_url discloses an internal-only service's secret"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
