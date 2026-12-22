@@ -253,11 +253,24 @@ python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/signup --baseline usern
 
 ![mass_assignment、脆弱版3件検出・対策版0件](verification-screenshots/mass-assignment-3findings-and-0.png)
 
+続けて`account_enum`(アカウント列挙)も同じ実機で検証した。
+
+脆弱版`/register`(登録済みメールだけ異なる応答を返す):
+```
+python3 auto_vuln_scanner.py --url http://127.0.0.1:5100/register --baseline email=notregistered@example.com --fuzz email --class account_enum --i-own-this-target
+```
+→ **1件検出**(あらかじめ登録済みの`alice@example.com`を試すと`409`
+「このメールは登録済みです」が返り、未登録のbaselineと区別がつく)。対策版
+`/register_safe`(常に同じ曖昧な応答)は同条件で**0件**。サンドボックス結果と一致。
+
+![account_enum、脆弱版1件検出・対策版0件](verification-screenshots/account-enum-1finding-and-0.png)
+
 ### 補足
 
 - サンドボックスでの検証(セクション2)と実機での検証(本セクション)で、`sqli`・`xss`・
-  `mass_assignment`の3クラスの検出結果(件数・該当ペイロード)が完全に一致した。
-  これにより、この検出結果がサンドボックス環境固有の偶然ではないことを独立に確認できた。
+  `mass_assignment`・`account_enum`の4クラスの検出結果(件数・該当ペイロード)が
+  完全に一致した。これにより、この検出結果がサンドボックス環境固有の偶然ではないことを
+  独立に確認できた。
 - `traversal`・`cmdi`の2クラスについては、`auto_vuln_scanner.py`の判定自体が
   Windows実機では機能しない(ペイロード・判定ロジックの両方がLinux固有の前提
   (`/etc/passwd`・`id`コマンドの`uid=`出力)に依存している)ことが分かった。
