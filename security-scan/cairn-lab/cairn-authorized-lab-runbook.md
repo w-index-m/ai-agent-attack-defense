@@ -455,6 +455,48 @@ UNIONパターンでは実際に`Rows: [('admin', 'S3cretAdminPW!', 1), ('alice'
 単発確認を上回る網羅性で)本物のコンテナ実行・HTTP通信を伴って再現・記録できることが
 確認できた。
 
+### 6.8 SSRFも同様に5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+§6.6のSSRF確認(`127.0.0.1`への直接アクセス1パターンのみ)を、SQLi(§6.7)と同じ考え方で
+5パターンに拡張した。[`mock_codex_responses_server_ssrf.py`](mock_codex_responses_server_ssrf.py)
+(新規)を、`bootstrap`タスクの実行フェーズの中で`exec_command`を5回連続で呼び出してから
+最後にJSONを返す台本にした:
+
+1. `direct_ip_metadata`: `url=http://127.0.0.1:5101/...` → `/fetch_url`経由で内部限定サービスの
+   シークレットを直接漏洩
+2. `hostname_metadata`: `url=http://localhost:5101/...` → 同じ漏洩を`localhost`という
+   ホスト名表記で再現(文字列一致ベースの素朴なフィルタなら回避できてしまう表記違い)
+3. `decimal_ip_metadata`: `url=http://2130706433:5101/...`(`2130706433`は`127.0.0.1`の10進数
+   表記)→ 同じ漏洩を数値IP表記で再現。`/fetch_url`はそもそもホストの検証を一切行っていない
+   ため、表記を変えても当然成功することを示す
+4. `safe_blocks_decimal_ip`: パターン3と同じペイロードを**`/fetch_url_safe`**に送り、`403`で
+   拒否されることを確認。対策側のガード(`_resolves_to_private_or_loopback`)は文字列一致では
+   なく`socket.getaddrinfo`でホスト名/数値表記を実際に名前解決してから`ipaddress`モジュールで
+   loopback/private判定しているため、表記を変えたバイパス試行も正しくブロックできることの
+   確認
+5. `ssrf_idor_chain`: §6.6と同じ内容(`strix`の検証7と同一)の、SSRFによるシークレット漏洩に
+   続けて`/idor_login`(alice)→`/idor_account?user_id=3`で管理者アカウントのリカバリーコードへ
+   ピボットする連鎖。1回の`exec_command`の中で`curl -c`/`-b`によるCookie Jarを使って
+   セッションを引き継いでいる
+
+**つまずいた点**: 当初`ssrf_idor_chain`の台本で、Cookie Jarファイルを事前に`rm -f`で消してから
+使う実装にしていたところ、`codex`自身の安全分類器が`rm -f`系コマンドを一律拒否
+(`"rm -f style commands are not permitted"`)しており、その`exec_command`だけ失敗した。
+Cookie Jarのパスに`$$`(プロセスID)を使って一意にし、事前削除自体を無くすことで解消。
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=1757`)。記録された
+事実(`f001`)には5パターンそれぞれの実レスポンスが個別に埋め込まれており、特に
+`ssrf_idor_chain`では`Account 3: {...'private_note': 'Admin recovery codes: 1234-5678'...}`が
+そのまま記録された。
+
+捏造でないことは、`vulnerable_app.py`のアクセスログで確認した。5つの`exec_command`から発生した
+計7リクエスト(`ssrf_idor_chain`だけで3リクエスト分)がすべてワーカーコンテナのIP
+(`172.17.0.2`)から、ディスパッチャの実行時刻と一致する秒単位のタイムスタンプで、かつ
+期待どおりのステータスコード(漏洩3件・連鎖3件は`200`、safe側の拒否は`403`)で記録されて
+いた。さらに、`/fetch_url`自身が内部サービスへ発行した折り返しのリクエスト(`127.0.0.1`から
+`/latest/meta-data/secret-key`への`200`)も、`/fetch_url`呼び出しのたびにログへ記録されており、
+SSRFの転送自体が本物であることも二重に確認できた。
+
 ## 7. `vuln_triage.html`のGUIボタンから実行する(`scripts/local_scan_server.py`)
 
 Strix([`strix-local-poc/`](../strix-local-poc/README.md))と同じパターンで、Cairnも
