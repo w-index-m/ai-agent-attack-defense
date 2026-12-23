@@ -593,6 +593,64 @@ clickjackingは注入できるパラメータが無く、「保護ヘッダー�
 `vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP(`172.17.0.2`)
 から記録されていた。
 
+### 6.13 traversalも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+[`mock_codex_responses_server_traversal.py`](mock_codex_responses_server_traversal.py)
+(新規)で、`/file`のパストラバーサルを5パターンに拡張して確認した。
+重要な前提: `auto_vuln_scanner.py`の`TRAVERSAL_PAYLOADS`やWindows実機検証
+(`verification-log.ja.md`参照)は`/etc/passwd`固定ペイロードがWindowsには存在せず
+誤判定になったが、このCairn検証は**Linuxのクラウドサンドボックス内**で動くため、
+古典的なペイロードがそのまま本物の漏洩として機能する。
+
+1. `etc_passwd_leak`: 十分な数の`../`で`DOCS_DIR`を脱出し、実際の`/etc/passwd`を
+   読み取る(基本形)
+2. `app_source_leak`: 1階層だけ脱出し、アプリ自身のソースコード
+   (`vulnerable_app.py`)を読み取る
+3. `absolute_path_bypass`: Pythonの`os.path.join()`は、絶対パスを渡されると
+   それまでの結合結果を**丸ごと捨てて絶対パスだけが残る**という挙動があり、
+   `name=/etc/hostname`のように`../`を一切使わなくても任意ファイルが読めることを確認
+4. `safe_blocks_traversal`: 同じ`../`ペイロードを**`/file_safe`**に送り、
+   `403 Access denied`でブロックされることを確認
+5. `safe_blocks_absolute`: 同じく絶対パスのバイパスも`/file_safe`では
+   ブロックされることを確認(`os.path.realpath()`+プレフィックス検証が、
+   相対パス脱出・絶対パスの両方の迂回を防げていることの実証)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=1546`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP
+(`172.17.0.2`)から、期待どおりのステータスコード(脆弱版は全て`200`、safe側は
+全て`403`)で記録されていた。
+
+### 6.14 cmdiも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+同様に、[`mock_codex_responses_server_cmdi.py`](mock_codex_responses_server_cmdi.py)
+(新規)で`/diag`のOSコマンドインジェクションを5パターンに拡張して確認した。
+こちらも、`strix`検証(§検証4相当)や`auto_vuln_scanner.py`の判定ロジックが
+Linuxの`id`/`uid=`前提でWindows実機では誤判定になった(`verification-log.ja.md`
+参照)のに対し、このCairn検証はLinux上でそのまま本物のコマンド実行として機能する。
+
+1. `semicolon_chain`: `host`値に`; whoami`を追加し、別コマンドの実行結果が
+   応答に混入することを確認(基本形)
+2. `command_substitution`: 値全体を`$(whoami)`に置き換え、コマンド置換構文でも
+   注入できることを確認
+3. `pipe_chain`: セミコロンではなくパイプ(`|`)でも連鎖できることを確認
+   (特定のメタ文字に限定されないことの実証)
+4. `chained_file_read`: `; cat /etc/hostname`を連鎖させ、無害な確認コマンドに
+   留まらず任意ファイルの読み取りまで到達できることを確認
+5. `safe_blocks_chain`: 同じセミコロンペイロードを**`/diag_safe`**に送り、
+   メタ文字を含む文字列全体がそのままリテラルな引数としてエコーされるだけで、
+   2つ目のコマンドは実行されないことを確認(`shell=False`+argvリスト化の
+   修正が機能していることの実証)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=797`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP
+(`172.17.0.2`)から記録されていた。なお`command_substitution`パターンは、
+ワーカーコンテナ内のbash自身が`exec_command`実行時点で`$(whoami)`を先に展開して
+しまうため(コンテナのユーザー名である`node`に置き換わった状態で`curl`へ渡る)、
+アクセスログ上は`host=node`という一見地味なクエリとして記録されるが、これは
+**bashによるコマンド置換が実際に起きたことの裏付け**であり、脆弱性自体は
+標準出力`codex exec`テスト(`Checking: root`、コンテナ外のsandboxユーザーがroot
+だった場合)と同じ経路で機能している。
+
 ## 7. `vuln_triage.html`のGUIボタンから実行する(`scripts/local_scan_server.py`)
 
 Strix([`strix-local-poc/`](../strix-local-poc/README.md))と同じパターンで、Cairnも
