@@ -97,12 +97,34 @@ print(llm.get_response('ping').answer)
 `.tool_calls`に、モックが返した関数名・引数が正しくパースされて入っていることを確認した
 (StrixやCAIで確認した`tool_calls`パースと同じパターンが、litellm経由でも成立する)。
 
+## SQLiを5パターンへ拡張、かつ実際にCapabilityを呼び出すところまで確認(2026-12-23、このsandbox内で検証)
+
+下記「未検証」にあった「実際にCapabilityを呼び出し、本物のコマンドが実行される
+ところまでの確認」を、`local_exec`(tmux前提で見送っていた)ではなく、もっと単純な
+`HTTPRequest`Capability(`capabilities/http_request.py`、Pythonの`requests`ライブラリで
+直接HTTPリクエストを送る、セットアップ不要)で実施した。Strix・Cairn・CAI・
+PentestGPTで確認済みの同じ5パターン(ブール値バイパスx2・エラーベースx2・UNIONベースの
+データ抽出)を、`sqli-lab`の`/login`に対して確認した
+([`drive_http_request_sqli_5patterns.py`](hackingbuddygpt-local-poc/drive_http_request_sqli_5patterns.py)、
+[`mock_llm_server_sqli_5patterns.py`](hackingbuddygpt-local-poc/mock_llm_server_sqli_5patterns.py))。
+
+`tool_call_to_action(tool_call, capabilities).action.execute()`という、hackingBuddyGPT
+自身が提供するtool_call実行ヘルパーをそのまま使い、モックが返した`tool_calls`から
+`HTTPRequest`capabilityを実際に5回呼び出させた。モックは呼び出し回数に応じて次の
+ペイロードを埋め込んだ`tool_calls`を返すだけで、実行結果(`role: tool`)の中身には
+一切関与しない(= 評価の根拠は常に本物のHTTPレスポンス)。
+
+**結果**: 5ラウンド全てで本物のHTTPレスポンスが得られ、`vulnerable_app.py`の
+アクセスログで5リクエスト全てが期待どおりのペイロード・ステータスコードで記録されて
+いることを確認し、捏造でないことを検証済み。「`capabilities_to_tools`→`tool_calls`の
+配線確認で留めた」という以前の判断から一歩進み、**本物のCapability実行までエンド
+ツーエンドで確認できた**。
+
 ## 未検証(本PoCのスコープ外)
 
-- 実際にCapability(`local_exec`等)を呼び出し、本物のコマンドが実行されるところまでの
-  確認。`local_exec`はtmuxセッションへの接続が前提([`LocalShellConnection`](https://github.com/ipa-lab/hackingBuddyGPT/blob/main/src/hackingBuddyGPT/utils/connectors/local_shell.py))のため、
-  今回はセットアップの手間を避けて見送った。`capabilities_to_tools`→`tool_calls`の
-  配線自体は検証2で確認済みなので、実行させること自体の追加検証価値は限定的と判断。
+- `local_exec`(tmuxセッション前提、[`LocalShellConnection`](https://github.com/ipa-lab/hackingBuddyGPT/blob/main/src/hackingBuddyGPT/utils/connectors/local_shell.py))自体での実行確認。`HTTPRequest`で
+  「実際にCapabilityが実行されるか」という本質的な疑問には答えが出たため、
+  tmuxセットアップの手間をかけてまで`local_exec`固有の経路を追う優先度は低いと判断。
 - `openrouter/`プレフィックスや他プロバイダでの、同じ`api_base`デッドコード問題の
   影響範囲(litellmの環境変数名がプロバイダごとに異なるため、ワークアラウンドの
   可否も変わりうる)。
