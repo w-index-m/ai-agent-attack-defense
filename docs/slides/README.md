@@ -9,9 +9,24 @@ They load a theme helper from `/mnt/skills/public/pptx/scripts/apply_theme.js`, 
 
 ## `sqli-types-and-techniques.pptx`
 
-SQLインジェクションの8分類(認証バイパス・エラーベース・UNIONベース・ブラインド真偽値・ブラインド時間・
-セカンドオーダー・スタック済みクエリ・Out-of-band)と、各手口の入力例・検出の目印をまとめたスライド(19→21枚)。
+SQLインジェクションの9分類(認証バイパス・エラーベース・UNIONベース・ブラインド真偽値・ブラインド時間・
+セカンドオーダー・スタック済みクエリ・Out-of-band・Inlineクエリ型)と、各手口の入力例・検出の目印、
+OWASP Juice Shopでの実機検証までをまとめたスライド(全28枚、目次付き)。
 `build_deck.js`では生成していない、別系統の手作りデッキ。
+
+> **2026-12-23 再編**: AIエージェント(Strix/Cairn/METATRON/PentAGI/CyberStrikeAI/AntiFox/VulnClaw/
+> ARTEX 他16種)による本SQLiの実機再現・検証スライドは、独立した
+> `ai-agents-sqli-testing.pptx`に分離した。本デッキはSQLiの種類・手口とJuice Shop実機検証に専念する。
+
+## `ai-agents-sqli-testing.pptx` 「AIエージェントによるSQLインジェクション実機検証」
+
+OSSのペンテストAIエージェント16種(Strix・Cairn・CAI・hackingBuddyGPT・PentestGPT・METATRON・
+HalberdStrike・Shannon・PentAGI・CyberStrikeAI・CyberStrike・AntiFox・VulnClaw・Pentest-Swarm-AI・
+T3MP3ST・ARTEX)を、**モックLLM+本物のJuice Shop**でサンドボックス内で実際に動かし、SQLiを再現・
+検証した記録(全27枚、目次付き)。各ツールの構成・突破した壁・到達度(◎完走/○部分/△起動不能)を
+1ツール=1スライドで整理し、末尾に「検証環境の作り方」「結果の表示と確認方法」を収録。
+詳細な検証記録は`security-scan/oss-pentest-agent-*-investigation/verification.ja.md`、手法と検討事項の
+集約は`security-scan/oss-pentest-agent-methodology-and-notes.ja.md`を参照。
 
 - 13枚目「JUICE SHOPでの実践」・14枚目(スクリーンショット): OWASP Juice Shop(練習用の公開デモアプリ、
   `docker run -d -p 3000:3000 bkimminich/juice-shop`で自分のPC上に起動)に対し、①認証バイパス・②エラーベースを
