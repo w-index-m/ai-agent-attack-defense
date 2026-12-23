@@ -396,6 +396,95 @@ addClassSlide({
   imgCaption: "脆弱版2件検出(Set-Cookieヘッダー注入成功)・対策版0件",
 });
 
+// ---------- Section divider: strix automated detection logs ----------
+{
+  const s = pres.addSlide({ masterName: "TITLE" });
+  s.addText("strixによる自動検出ログ\n(クラウドサンドボックス)", {
+    placeholder: "title",
+    x: 1.0, y: 2.3, w: 11.3, h: 1.8,
+    fontFace: THEME.headFontFace, fontSize: 36, bold: true,
+    color: "FFFFFF", align: "left", valign: "top", margin: 0,
+  });
+  s.addText("AIエージェント型ペネトレーションテストツール「strix」に、台本どおりに応答するモックLLMを\n接続し、sqli-labの各脆弱性クラスを実際にエンドツーエンドで検出・レポート化させた記録。\n「頭脳」は台本どおりだが、「手足」(実際のコマンド実行・HTTP通信・レポート生成)は本物。", {
+    x: 1.0, y: 4.3, w: 10.8, h: 1.3,
+    fontFace: THEME.bodyFontFace, fontSize: 15, color: THEME.colors.lt2,
+    isTextBox: true, margin: 0,
+  });
+  s.addText("security-scan/strix-local-poc/README.md  ·  security-scan/strix-local-backend-notes.md  ·  2026-12", {
+    x: 1.0, y: 6.7, w: 11, h: 0.4,
+    fontFace: THEME.bodyFontFace, fontSize: 12, italic: true, color: "9FB6D1",
+    isTextBox: true, margin: 0,
+  });
+}
+
+// ---------- strix summary table ----------
+{
+  const s = pres.addSlide({ masterName: "SUMMARY" });
+  s.addText("strix検証結果サマリー", { placeholder: "title" });
+
+  const rows = [
+    [
+      { text: "脆弱性クラス", options: { bold: true, color: "FFFFFF", fill: { color: THEME.colors.dk2 } } },
+      { text: "対象エンドポイント", options: { bold: true, color: "FFFFFF", fill: { color: THEME.colors.dk2 } } },
+      { text: "重大度", options: { bold: true, color: "FFFFFF", fill: { color: THEME.colors.dk2 } } },
+      { text: "CVSS", options: { bold: true, color: "FFFFFF", fill: { color: THEME.colors.dk2 } } },
+    ],
+    ["マスアサインメント", "/signup", "CRITICAL", "9.8"],
+    ["SSRF", "/fetch_url", "HIGH", "8.6"],
+    ["アカウント列挙", "/register", "MEDIUM", "5.3"],
+    ["XSS(反射型)", "/search", "MEDIUM", "6.1"],
+    ["パストラバーサル", "/file", "HIGH", "7.5"],
+    ["OSコマンドインジェクション", "/diag", "CRITICAL", "9.8"],
+    ["HTTPヘッダーインジェクション", "/header_inject", "MEDIUM", "5.4"],
+    ["メールヘッダーインジェクション", "/contact", "MEDIUM", "6.5"],
+    ["クリックジャッキング", "/dashboard", "LOW", "3.1"],
+    ["オープンリダイレクト", "/open_redirect", "MEDIUM", "4.3"],
+  ];
+
+  s.addTable(rows, {
+    x: 0.6, y: 1.4, w: 12.1,
+    colW: [3.6, 2.7, 2.4, 3.4],
+    fontFace: THEME.bodyFontFace, fontSize: 11,
+    color: C.text1, border: { type: "solid", color: "D9D9D9", pt: 0.75 },
+    autoPage: false,
+    valign: "middle",
+    rowH: 0.46,
+  });
+
+  s.addText("全10クラスとも、strixをエンドツーエンドで完走させレポート生成まで確認。.state/agents.db(strixの内部セッション記録)を直接読み、\nexec_commandの出力が台本の固定テキストではなく実サーバーの生応答そのものであることを個別に確認済み(捏造ではない)。", {
+    x: 0.6, y: 6.55, w: 12.1, h: 0.7,
+    fontFace: THEME.bodyFontFace, fontSize: 12, italic: true, color: THEME.colors.accent6,
+    isTextBox: true, margin: 0,
+  });
+}
+
+// ---------- strix note slide ----------
+{
+  const s = pres.addSlide({ masterName: "TITLE" });
+  s.addText("strix検証でわかったこと", {
+    placeholder: "title",
+    x: 1.0, y: 0.8, w: 11.3, h: 0.9,
+    fontFace: THEME.headFontFace, fontSize: 34, bold: true,
+    color: "FFFFFF", align: "left", valign: "top", margin: 0,
+  });
+  const items = [
+    "実LLMキーが無くても、台本どおりに応答するモックLLMサーバーを挟むだけで、strixのツール実行・レポート生成パイプライン全体をエンドツーエンドで無料検証できる",
+    "台本(ツール名・引数・ターン数・対象の脆弱性クラス)は自由に差し替え可能な汎用的な仕組みであり、新しい脆弱性クラスの検証にstrix本体の改造は一切不要",
+    "単発の脆弱性だけでなく、SSRF→IDORのような2段階の攻撃連鎖も1回のスキャンで再現できることを別途確認済み(検証7)",
+    "クリックジャッキングのように「ヘッダーが単に存在しない」タイプの脆弱性も、注入ペイロードではなくヘッダー確認コマンドに台本を差し替えるだけで同じ仕組みに乗る",
+    "Windows実機のauto_vuln_scanner.pyで前提ズレ(Linux専用ペイロード)により誤判定だったtraversal・cmdiも、strix台本はOS非依存の判定(ソース読み取り・whoami/idの実行結果確認)で正しく検出できている",
+  ];
+  s.addText(bulletBlock(items.map((t) => ({ text: t, fontSize: 15, color: "FFFFFF", paraSpaceAfter: 16 }))), {
+    x: 1.0, y: 2.0, w: 11.3, h: 4.8,
+    fontFace: THEME.bodyFontFace, valign: "top", margin: 0,
+  });
+  s.addText("security-scan/strix-local-backend-notes.md に詳細記録あり(English: strix-local-backend-notes.en.md)", {
+    x: 1.0, y: 6.9, w: 11, h: 0.4,
+    fontFace: THEME.bodyFontFace, fontSize: 12, italic: true, color: "9FB6D1",
+    isTextBox: true, margin: 0,
+  });
+}
+
 // ---------- Conclusion ----------
 {
   const s = pres.addSlide({ masterName: "TITLE" });
