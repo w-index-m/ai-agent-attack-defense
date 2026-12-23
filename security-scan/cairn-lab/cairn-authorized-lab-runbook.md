@@ -345,6 +345,81 @@ stdout_preview: Mock run complete: no real analysis was performed.
 > 以上はすべて、**実標的への攻撃を一切伴わない**、モックLLMによる配線確認である。本物の
 > exploitationの実行は、引き続きこのsandboxでは行わない。
 
+### 6.6 bootstrapタスクのJSONスキーマ特定、`sqli-lab`(自分が所有する被検証用デモアプリ)のSQLi再現による正式`completed`まで(2026-12-23、このsandbox内で検証)
+
+§6.5で「未実施」としていた、Cairnが期待するタスク出力のJSONスキーマを、Cairn自身のソース
+(`cairn/src/cairn/dispatcher/contracts.py`の`validate_bootstrap_execute_payload`)を直接読んで
+特定した。`bootstrap`タスクの実行フェーズが期待するJSONは以下の形:
+
+```json
+{"fact": {"description": "..."}, "complete": {"description": "..."}}
+```
+
+これを[`mock_codex_responses_server_sqli.py`](mock_codex_responses_server_sqli.py)の台本に
+組み込み、§6.4の`pwd`だけの安全な配線確認から一歩進めて、**`strix`のPoC(`../strix-local-poc/`)
+と同じ対象である`sqli-lab`自身の`/login`SQLi認証バイパス**(`admin' --`)を、実際に
+Cairnの`bootstrap`タスク経由で再現・記録・`completed`まで完走させた。`strix`と同様、ここでも
+対象は本リポジトリが所有する意図的に脆弱なデモアプリであり、第三者・本番環境への攻撃は
+一切行っていない(§0のチェックリストの範囲内)。
+
+**つまずいた点**: 最初の実行では、ワーカーコンテナ内の`curl`が`exit 7`(接続失敗)で終わった。
+原因は`vulnerable_app.py`の既定バインドアドレスが`127.0.0.1`のみであり、Dockerブリッジ経由の
+`172.17.0.1`からは到達できなかったこと。`VULN_APP_HOST=0.0.0.0`を指定して起動し直すことで解消。
+
+**手順(実機確認済み)**:
+
+```bash
+# 1) dockerdを手動起動(要: §背景の訂正(2026-10-18)参照)
+dockerd &
+
+# 2) ワーカーイメージをビルド(ca-bundle.crtは`strix`のSSL越え同様、エージェントプロキシのCA)
+docker build -t cairn-worker-mock:latest -f worker-mock.Dockerfile .
+
+# 3) Cairn自体をインストール(pyproject.tomlのaliyunミラー指定はこのsandboxでは到達不可のため、
+#    [[tool.uv.index]]セクションを削除してから`uv sync`する必要があった)
+git clone https://github.com/oritera/Cairn && cd Cairn/cairn
+uv sync
+
+# 4) 脆弱な対象アプリを、Dockerブリッジ経由で到達できるようバインドして起動
+cd security-scan/sqli-lab
+VULN_APP_HOST=0.0.0.0 VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) sqli用モックLLMサーバーを起動(VULN_APP_HOST_FOR_WORKERはワーカーコンテナから見た
+#    ホストのアドレス。Dockerブリッジの既定ゲートウェイIP)
+cd security-scan/cairn-lab
+VULN_APP_PORT=5100 VULN_APP_HOST_FOR_WORKER=172.17.0.1 python3 mock_codex_responses_server_sqli.py 8901 &
+
+# 6) Cairnサーバーを起動し、プロジェクトを作成
+uv run --project <Cairnのチェックアウト> cairn serve --host 0.0.0.0 --port 8000 &
+curl -s -X POST http://127.0.0.1:8000/projects -H 'Content-Type: application/json' \
+  -d '{"title":"sqli-lab-cairn-sqli","origin":"sqli-lab /login at http://172.17.0.1:5100/login","goal":"confirm the known SQLi auth bypass on /login and record it as a fact, then stop","bootstrap_enabled":true}'
+
+# 7) ディスパッチャを起動(dispatch_codex_sqli.yaml、ポート8901を指す以外はdispatch_codex_mock.yamlと同一)
+uv run --project <Cairnのチェックアウト> cairn dispatch --config dispatch_codex_sqli.yaml
+```
+
+**結果**: ディスパッチャログに`bootstrap completed project=... source=bootstrap from=['f001']`、
+`GET /projects/{id}`で`"status": "completed"`。記録された事実(`f001`)の中身は、台本の固定文字列
+ではなく、ワーカーコンテナ内で実際に実行された`curl`の生レスポンスそのもの:
+
+```
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.13.18
+...
+Login OK. Query was: SELECT id, username, is_admin FROM users WHERE username = 'admin' --' AND password = 'x'
+Rows: [(3, 'admin', 1)]
+```
+
+捏造ではないことは、`vulnerable_app.py`自身のアクセスログで二重に確認した: 最初の手動`curl`
+確認は`127.0.0.1`から、ディスパッチャ経由の実行は**ワーカーコンテナのIP(`172.17.0.2`)から**、
+かつディスパッチャのタイムスタンプと一致する時刻に記録されていた。
+
+→ **これで`strix`と同じ「頭脳は台本どおりだが、手足(実際のコンテナ起動・コマンド実行・
+HTTP通信・黒板への記録)は本物」という検証を、Cairn側でも、`pwd`のような無害な
+プレースホルダーではなく、実際の脆弱性再現タスクとして`completed`まで完走させることができた。**
+§6.5で指摘した限界(JSON解析失敗による無限リトライ)は、正しいスキーマさえ台本に組み込めば
+発生しないことが確認できた。
+
 ## 7. `vuln_triage.html`のGUIボタンから実行する(`scripts/local_scan_server.py`)
 
 Strix([`strix-local-poc/`](../strix-local-poc/README.md))と同じパターンで、Cairnも
