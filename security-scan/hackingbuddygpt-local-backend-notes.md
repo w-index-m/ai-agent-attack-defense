@@ -120,6 +120,42 @@ PentestGPTで確認済みの同じ5パターン(ブール値バイパスx2・エ
 配線確認で留めた」という以前の判断から一歩進み、**本物のCapability実行までエンド
 ツーエンドで確認できた**。
 
+## 残り7クラスへ拡張(2026-12-23、このsandbox内で検証)
+
+SQLi以外の7クラス(ssrf・mass_assignment・account_enum・header_injection・
+clickjacking・traversal・cmdi)も、Cairnで確認済みの各1パターンと同じ内容で
+`HTTPRequest`Capability経由で確認した
+([`drive_http_request_7classes.py`](hackingbuddygpt-local-poc/drive_http_request_7classes.py)、
+[`mock_llm_server_7classes.py`](hackingbuddygpt-local-poc/mock_llm_server_7classes.py))。
+SQLi 5パターン版と同じ`tool_call_to_action().action.execute()`の仕組みで、7ラウンド
+連続で本物のHTTPリクエストを送らせた。`vulnerable_app.py`のアクセスログで、
+7リクエスト全てが期待どおりのペイロード・ステータスコードで記録されていることを
+確認し、捏造でないことを検証済み。
+
+### 再現コマンド(ユーザー自身の手元環境でも実行可能)
+
+```bash
+git clone https://github.com/ipa-lab/hackingBuddyGPT /path/to/hackingbuddygpt
+python3 -m venv /path/to/hbgpt-venv
+/path/to/hbgpt-venv/bin/pip install litellm httpx pydantic PyYAML python-dotenv rich tenacity \
+    fabric asyncssh Mako requests pypsexec beautifulsoup4 faker mcp
+
+# ターミナル1: 対象アプリ
+VULN_APP_HOST=127.0.0.1 VULN_APP_PORT=5000 VULN_INTERNAL_PORT=5001 \
+    python3 /path/to/sqli-lab/vulnerable_app.py
+
+# ターミナル2: モックLLMサーバー
+python3 /path/to/ai-agent-attack-defense/security-scan/hackingbuddygpt-local-poc/mock_llm_server_7classes.py 8900
+
+# ターミナル3: ドライバスクリプト
+OPENAI_API_BASE="http://127.0.0.1:8900/v1" /path/to/hbgpt-venv/bin/python \
+    /path/to/ai-agent-attack-defense/security-scan/hackingbuddygpt-local-poc/drive_http_request_7classes.py \
+    /path/to/hackingbuddygpt/src
+```
+
+SQLi 5パターン版(`drive_http_request_sqli_5patterns.py` + `mock_llm_server_sqli_5patterns.py`、
+ポート8900)も同じ要領で再現できる。
+
 ## 未検証(本PoCのスコープ外)
 
 - `local_exec`(tmuxセッション前提、[`LocalShellConnection`](https://github.com/ipa-lab/hackingBuddyGPT/blob/main/src/hackingBuddyGPT/utils/connectors/local_shell.py))自体での実行確認。`HTTPRequest`で

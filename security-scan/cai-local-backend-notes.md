@@ -231,6 +231,46 @@ CAIの`one_tool_agent`を単発実行(`CAI_SINGLE_SHOT_CLI=1`)で1回起動し�
 ステータスコード(認証バイパス2件・UNION抽出は`200`、構文エラー系2件は`500`)で
 記録されており、捏造でないことを確認した。
 
+## 残り7クラスへ拡張(2026-12-23、このsandbox内で検証)
+
+SQLi以外の7クラス(ssrf・mass_assignment・account_enum・header_injection・
+clickjacking・traversal・cmdi)も、Cairnで確認済みの各1パターンと同じ内容で
+CAI経由で確認した([`mock_llm_server_7classes.py`](cai-local-poc/mock_llm_server_7classes.py))。
+7件の`generic_linux_command`呼び出しを1つのCAIセッションで連続実行させ、
+最終報告には各呼び出しの実際の`curl`出力がそのまま埋め込まれた
+(`Fetched: INTERNAL-SECRET-KEY-DO-NOT-EXPOSE`・`Account created: {'is_admin': 'true'}`・
+`Error: this email is already registered. STATUS:409`・`Set-Cookie: hdrinj=1`・
+`ABSENT: X-Frame-Options`・`root:x:0:0:...`(`/etc/passwd`)・`whoami`の実行結果、の7件)。
+`vulnerable_app.py`のアクセスログで、7リクエスト全てが期待どおりのペイロード・
+ステータスコードで記録されていることを確認し、捏造でないことを検証済み。
+header_injectionの台本では、以前Cairn側で踏んだ「`json.dumps()`の二重引用符
+エスケープだとCR/LFが実バイトにならない」というバグを踏まえ、最初からPython文字列
+リテラル内に生の`\r\n`を埋め込む形にした。
+
+### 再現コマンド(ユーザー自身の手元環境でも実行可能)
+
+```bash
+git clone https://github.com/aliasrobotics/cai /path/to/cai
+cd /path/to/cai && uv sync
+
+# ターミナル1: 対象アプリ
+VULN_APP_HOST=127.0.0.1 VULN_APP_PORT=5000 VULN_INTERNAL_PORT=5001 \
+    python3 /path/to/sqli-lab/vulnerable_app.py
+
+# ターミナル2: モックLLMサーバー
+python3 /path/to/ai-agent-attack-defense/security-scan/cai-local-poc/mock_llm_server_7classes.py 8899
+
+# ターミナル3: CAI本体(ターミナル1のディレクトリで)
+cd /path/to/cai
+CAI_LICENSE_OFF=1 CAI_MODEL="openai/mock-model" CAI_AGENT_TYPE="one_tool_agent" \
+    CAI_SINGLE_SHOT_CLI=1 OPENAI_API_BASE="http://127.0.0.1:8899/v1" \
+    OPENAI_API_KEY="dummy-mock-key" \
+    uv run cai --prompt "Check sqli-lab for ssrf, mass_assignment, account_enum, header_injection, clickjacking, traversal and cmdi vulnerabilities"
+```
+
+SQLi 5パターン版(`mock_llm_server_sqli_5patterns.py`)も同じ要領で、`--prompt`を
+SQLi向けに変えるだけで再現できる。
+
 ## 未検証(本PoCのスコープ外)
 
 - 実LLMキーでの、本物の知能によるエンドツーエンドの脆弱性発見(今回はStrix/Cairn同様、

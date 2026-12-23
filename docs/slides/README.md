@@ -45,6 +45,17 @@ SQLインジェクションの8分類(認証バイパス・エラーベース・
   テーマの色は、環境変数`PPTX_APPLY_THEME`にpptxスキルの`apply_theme.js`のパスを渡した
   ときだけ反映される(無ければOffice既定の配色)。
 
+## `ai-pentest-poc-commands.pptx`
+
+Strix・Cairn・CAI・PentestGPT・hackingBuddyGPTの5ツールについて、`security-scan/*-local-poc/`
+配下のモックLLM PoCをユーザー自身の手元環境で再現するための、セットアップ・実行コマンドだけを
+まとめたスライド(14枚)。表紙・検証済みツール一覧・共通準備(sqli-labの起動)・ツールごとに
+セットアップ1枚+実行1枚・まとめ、の構成。
+
+- 全てのコマンドは各ツールの`*-local-backend-notes.md`の「再現コマンド」節と同一内容。
+  このパワポはそれを1箇所に集約し、スクロールせずに見比べられるようにしたもの。
+- 生成: `node docs/slides/build_ai_pentest_poc_commands.js`(`pptxgenjs`が必要)。
+
 ## `ai-era-attack-defense.pptx`
 
 「AI 時代の攻撃に、企業はどう備えるか」の発表用スライド(16枚、日本語、発表者ノート付き。2026-12-13)。
