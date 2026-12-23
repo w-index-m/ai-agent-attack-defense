@@ -212,6 +212,25 @@ print(os.getenv('CAI_GUARDRAILS', 'false').lower() == 'false')  # -> True(未設
 → **ハンドオフは見た目だけのギミックではなく、実際にアクティブエージェントが切り替わり、
 切り替わった先のエージェントが持つ別のツールセットで本物の実行が行われる**ことを実証した。
 
+## SQLiを5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+Strix(`strix-local-backend-notes.md`検証4・5)・Cairn(`cairn-authorized-lab-runbook.md`
+§6.7)と同じく、CAIについても単発の`admin' --`認証バイパス1パターンから、既知の5パターン
+(ブール値バイパスx2・エラーベースx2・UNIONベースのデータ抽出)へ拡張して確認した
+([`mock_llm_server_sqli_5patterns.py`](mock_llm_server_sqli_5patterns.py))。
+
+CAIの`one_tool_agent`を単発実行(`CAI_SINGLE_SHOT_CLI=1`)で1回起動し、モックが
+`generic_linux_command`を5回連続で呼び出す形に変更しただけで(Cairn/Strixと同様の
+`real_turns_seen`カウンタで台本を進行)、最後に全5パターンの**実際の**curl出力を
+集約した最終報告メッセージを返させた。
+
+**結果**: CAIのターミナル出力に、5パターン全ての実際のHTTPレスポンス
+(`Login OK. Query was: ...`・`SQL error: near ")": syntax error`等)を含む
+最終報告が表示され、`Total CAI Session Cost: $0.000000`で正常終了。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てが期待どおりのペイロード・
+ステータスコード(認証バイパス2件・UNION抽出は`200`、構文エラー系2件は`500`)で
+記録されており、捏造でないことを確認した。
+
 ## 未検証(本PoCのスコープ外)
 
 - 実LLMキーでの、本物の知能によるエンドツーエンドの脆弱性発見(今回はStrix/Cairn同様、

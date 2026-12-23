@@ -27,6 +27,7 @@
 | ファイル | 内容 |
 |---|---|
 | `mock_llm_server.py` | OpenAI互換(非ストリーミング)モックLLMサーバー。1回目のツール呼び出しで`generic_linux_command`を使い、`security-scan/sqli-lab`の`/login`SQLi認証バイパスを実際にcurlで再現させ、2回目以降は台本どおりの最終報告メッセージを返して1ターンを終了させる。 |
+| `mock_llm_server_sqli_5patterns.py` | 上記を5パターン(ブール値バイパスx2・エラーベースx2・UNIONベースのデータ抽出)に拡張した版。Strix・Cairnで確認済みの同じ5パターンをCAI経由でも再確認した。詳細は[`../cai-local-backend-notes.md`](../cai-local-backend-notes.md)参照。 |
 
 詳細な調査記録・ハマった点は[`../cai-local-backend-notes.md`](../cai-local-backend-notes.md)参照。
 
