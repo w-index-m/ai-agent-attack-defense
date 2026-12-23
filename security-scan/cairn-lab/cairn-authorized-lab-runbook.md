@@ -540,6 +540,59 @@ SSRFの転送自体が本物であることも二重に確認できた。
 ワーカーコンテナのIP(`172.17.0.2`)から、期待どおりのステータスコード
 (`alice`/`charlie`再照会は`409`、未登録アドレスと`_safe`は`200`)で記録されていた。
 
+### 6.11 header_injectionも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+[`mock_codex_responses_server_header_injection.py`](mock_codex_responses_server_header_injection.py)
+(新規)で、`/header_inject`のCRLFヘッダー注入を5パターンに拡張して確認した:
+
+1. `extra_set_cookie_injection`: `next`パラメータにCRLFを混ぜ、`Set-Cookie`ヘッダーを
+   追加注入(基本形)
+2. `multiple_headers_injection`: 同一ペイロードで`Set-Cookie`と`X-Injected`の**2つ**の
+   ヘッダーを同時に注入できることを確認
+3. `duplicate_location_header`: 本来の`Location`ヘッダーに加えて**競合する2つ目の
+   `Location`**を注入し、キャッシュや中継プロキシが元のレスポンスと異なる解釈をしうる
+   あいまいさを作れることを確認
+4. `safe_blocks_crlf`: 同じペイロードを**`/header_inject_safe`**に送り、CR/LFが
+   取り除かれて実際のヘッダー注入は発生せず、文字列として`Location`値の中に残るだけに
+   なることを確認
+5. `open_redirect_plus_header`: オープンリダイレクト先(外部ドメイン)と
+   ヘッダー注入を**1つのペイロードで組み合わせ**、2つの不具合が連鎖しうることを確認
+
+つまずいた点: `next`の値を組み立てる際に`json.dumps()`で二重引用符用にエスケープすると、
+JSON側のエスケープ表現(リテラルな`\r`・`\n`の2文字)がそのままbashのコマンド文字列に
+残ってしまい、bashの二重引用符はこれを実際の改行として解釈しないため、注入が見た目上
+失敗する(`curl`が`next=/evil\r\nSet-Cookie: ...`という**文字列そのもの**を送ってしまう)。
+Pythonの文字列自体には本物のCR/LFバイトが含まれているので、単純にシングルクオートで
+囲むだけ(`'next={next_value}'`)にすれば、bashがそのバイト列をそのまま`curl`へ渡し、
+狙いどおりの注入になる。
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=1353`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP(`172.17.0.2`)
+から、クエリ文字列に`%0d%0a`(実際のCR/LFがURLエンコードされたもの)を含む形で記録されて
+おり、文字列としてのエスケープではなく本物の改行注入であったことが確認できた。
+
+### 6.12 clickjackingも5つの確認観点へ拡張(2026-12-23、このsandbox内で検証)
+
+clickjackingは注入できるパラメータが無く、「保護ヘッダーの欠如」そのものが脆弱性のため、
+他クラスのような「複数ペイロード」ではなく、脆弱版・safe版を多角的に確認する**5つの
+観点**で[`mock_codex_responses_server_clickjacking.py`](mock_codex_responses_server_clickjacking.py)
+(新規)を構成した:
+
+1. `missing_xfo_header`: `/dashboard`に`X-Frame-Options`ヘッダーが無いことを確認
+2. `missing_csp_frame_ancestors`: 同じく`Content-Security-Policy`(`frame-ancestors`)
+   ヘッダーも無いことを確認(新旧両方の防御機構が欠けていることの確認)
+3. `iframe_harness_loads_body`: `/dashboard`本体を直接取得し、実際に「Delete account」
+   ボタンという**具体的な操作可能なUI要素**が存在することを確認(ヘッダー欠如だけでなく、
+   クリックジャッキングで悪用できる実害のあるUIが実在することの実証)
+4. `safe_blocks_xfo_present`: `/dashboard_safe`では`X-Frame-Options: DENY`が
+   送信されることを確認
+5. `safe_blocks_csp_present`: 同じく`Content-Security-Policy: frame-ancestors 'none'`も
+   送信されることを確認(新旧両方の防御機構が有効であることの確認)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=990`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP(`172.17.0.2`)
+から記録されていた。
+
 ## 7. `vuln_triage.html`のGUIボタンから実行する(`scripts/local_scan_server.py`)
 
 Strix([`strix-local-poc/`](../strix-local-poc/README.md))と同じパターンで、Cairnも
