@@ -63,12 +63,17 @@ T3MP3ST・ARTEX)を、**モックLLM+本物のJuice Shop**でサンドボック�
 ## `ai-pentest-poc-commands.pptx`
 
 Strix・Cairn・CAI・PentestGPT・hackingBuddyGPTの5ツールについて、`security-scan/*-local-poc/`
-配下のモックLLM PoCをユーザー自身の手元環境で再現するための、セットアップ・実行コマンドだけを
-まとめたスライド(14枚)。表紙・検証済みツール一覧・共通準備(sqli-labの起動)・ツールごとに
-セットアップ1枚+実行1枚・まとめ、の構成。
+配下のモックLLM PoCをユーザー自身の手元環境で再現するための、セットアップ・実行コマンドと、
+実際に得られた結果(本物のレスポンス)をまとめたスライド(28枚)。表紙・検証済みツール一覧・
+共通準備(sqli-labの起動)・モックLLMの仕組み・ツールごとにセットアップ1枚+実行1枚+結果
+1枚以上(クラス/パターンごとの表)・まとめ、の構成。
 
-- 全てのコマンドは各ツールの`*-local-backend-notes.md`の「再現コマンド」節と同一内容。
-  このパワポはそれを1箇所に集約し、スクロールせずに見比べられるようにしたもの。
+- コマンドは各ツールの`*-local-backend-notes.md`の「再現コマンド」節と同一内容。結果の表は、
+  このセッション内で実際に各ツールを動かして得た出力、またはStrix/Cairnの既存ノート
+  (`strix-local-backend-notes.md`・`cairn-authorized-lab-runbook.md`)に記録済みの実証拠を
+  そのまま転記したもので、代表例の捏造ではない。
+- Strixは9クラス・Cairnは8クラス×5パターンを1枚の表に収めきれないため、7行を超える結果表は
+  自動で「(1/2)」「(2/2)」の2枚に分割している(`resultTableSlide`関数)。
 - 生成: `node docs/slides/build_ai_pentest_poc_commands.js`(`pptxgenjs`が必要)。
 
 ## `ai-era-attack-defense.pptx`
