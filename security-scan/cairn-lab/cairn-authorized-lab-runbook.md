@@ -420,6 +420,41 @@ HTTP通信・黒板への記録)は本物」という検証を、Cairn側でも�
 §6.5で指摘した限界(JSON解析失敗による無限リトライ)は、正しいスキーマさえ台本に組み込めば
 発生しないことが確認できた。
 
+### 6.7 SQLiの5パターンすべてをbootstrapタスク1回で確認(2026-12-23、このsandbox内で検証)
+
+§6.6は`admin' --`による認証バイパス1パターンのみだった(`strix`側の検証4・5と同じ限界)。
+`auto_vuln_scanner.py`が当初Windows実機で検出した5パターン全部をCairn経由でも確認するため、
+[`mock_codex_responses_server_sqli.py`](mock_codex_responses_server_sqli.py)を拡張し、
+`bootstrap`タスクの実行フェーズの中で、`exec_command`を5回(パターンごとに1回)連続で
+呼び出してから最後にJSONを返す台本にした:
+
+1. `boolean_bypass_string`: `' OR '1'='1' --` → 認証バイパス(文字列比較)
+2. `boolean_bypass_numeric`: `' OR 1=1 --` → 認証バイパス(数値比較)
+3. `error_based_paren`: `') OR ('1'='1' --` → SQLエラー漏洩(括弧崩し)
+4. `union_extraction`: `' UNION SELECT username, password, 1 FROM users --` → **UNIONベースの
+   データ抽出**(`/login`の`SELECT`は3列なので列数を合わせ、全ユーザーの平文パスワードを
+   `is_admin`管理者アカウント含めて丸ごと抜き出す)
+5. `error_based_quote`: 末尾が`'`だけの壊れたクエリ → SQLエラー漏洩(単純な構文エラー)
+
+これは**単発の`codex exec`呼び出しの中で複数回`exec_command`を呼ぶ**だけなので、Cairn側の
+変更は不要。各ステップの実レスポンスは、固定文字列ではなく、codexが毎ターン送り返す
+会話履歴(`input`配列)に含まれる`function_call_output`から、こちらが振った`call_id`で
+突き合わせて動的に取り出している。
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=16584`)。記録
+された事実(`f001`)には、5パターンそれぞれの実`curl`レスポンスが個別に埋め込まれており、
+UNIONパターンでは実際に`Rows: [('admin', 'S3cretAdminPW!', 1), ('alice', 'alice_pw_123', 1),
+('bob', 'bob_pw_456', 1)]`という平文パスワードの抽出結果がそのまま記録された。
+
+捏造でないことは、`vulnerable_app.py`のアクセスログで5行とも確認した。5リクエストすべてが
+ワーカーコンテナのIP(`172.17.0.2`)から、ディスパッチャの実行時刻と一致する秒単位のタイム
+スタンプで、かつ期待どおりのステータスコード(認証バイパス2件・UNION抽出1件は`200`、
+エラーベース2件は`500`)で記録されていた。
+
+→ これで、`sqli-lab`の`/login`が持つSQLiの5パターンすべてを、Cairn経由でも(`strix`での
+単発確認を上回る網羅性で)本物のコンテナ実行・HTTP通信を伴って再現・記録できることが
+確認できた。
+
 ## 7. `vuln_triage.html`のGUIボタンから実行する(`scripts/local_scan_server.py`)
 
 Strix([`strix-local-poc/`](../strix-local-poc/README.md))と同じパターンで、Cairnも
