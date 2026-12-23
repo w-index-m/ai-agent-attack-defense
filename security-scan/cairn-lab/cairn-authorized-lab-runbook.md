@@ -497,6 +497,49 @@ Cookie Jarのパスに`$$`(プロセスID)を使って一意にし、事前削�
 `/latest/meta-data/secret-key`への`200`)も、`/fetch_url`呼び出しのたびにログへ記録されており、
 SSRFの転送自体が本物であることも二重に確認できた。
 
+### 6.9 mass_assignmentも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+`/signup`は`account = dict(request.args)`で**送信されたフィールドを無条件に全部束縛**する実装
+のため、脆弱性は`is_admin`固定ではない。これを踏まえ、
+[`mock_codex_responses_server_mass_assignment.py`](mock_codex_responses_server_mass_assignment.py)
+(新規)で5パターンを1回の`bootstrap`タスクで確認した:
+
+1. `is_admin_override`: `is_admin=true` → 新規アカウントに管理者権限が付与される(基本形)
+2. `role_injection`: `role=superadmin` → スキーマに無い任意フィールドもそのまま束縛される
+3. `balance_injection`: `balance=999999` → 同上(別フィールドでも再現することの確認)
+4. `is_admin_safe_blocked`: 同じ`is_admin=true`を**`/signup_safe`**に送り、許可リストにより
+   `is_admin`が常に`'false'`に固定されることを確認
+5. `mass_param_pollution`: `is_admin`・`role`・`verified`・`credits`を**一度に全部**送り、
+   すべてが同時に束縛されることを確認(単一フィールドの問題ではなく、束縛処理全体の問題
+   であることの実証)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=13620`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP(`172.17.0.2`)
+から記録されており、`mass_param_pollution`のレスポンスには実際に
+`{'is_admin': 'true', 'role': 'superadmin', 'verified': 'true', 'credits': '999999'}`が
+まとめて反映された状態が記録された。
+
+### 6.10 account_enumも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+同様に、[`mock_codex_responses_server_account_enum.py`](mock_codex_responses_server_account_enum.py)
+(新規)で`/register`の5パターンを確認した:
+
+1. `known_email_409`: 既知の`alice@example.com`を照会 → `409`(登録済みエラー)
+2. `unknown_email_200`: 未登録の新規アドレスを照会 → `200`(登録受付)。この**状態の違い**が
+   列挙オラクルそのもの
+3. `same_email_now_409`: パターン2と同じアドレスを**もう一度**照会 → 今度は`409`。オラクルが
+   一過性の偶然ではなく、状態を持って一貫していることの確認
+4. `safe_always_200`: 既知の`alice@example.com`を**`/register_safe`**に送り、登録状況に関係なく
+   常に同じ`200`応答になることを確認(オラクルが解消されていることの確認)
+5. `multi_probe_enumeration`: 複数候補(`alice`/既知, `bob`/未知, `eve_unique_probe`/未知)を
+   1回の`exec_command`内でまとめて照会し、実際の攻撃者が候補リストから一括で列挙する
+   ワークフローを再現
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=818`)。
+`vulnerable_app.py`のアクセスログで、5つの`exec_command`から発生した計7リクエスト全てが
+ワーカーコンテナのIP(`172.17.0.2`)から、期待どおりのステータスコード
+(`alice`/`charlie`再照会は`409`、未登録アドレスと`_safe`は`200`)で記録されていた。
+
 ## 7. `vuln_triage.html`のGUIボタンから実行する(`scripts/local_scan_server.py`)
 
 Strix([`strix-local-poc/`](../strix-local-poc/README.md))と同じパターンで、Cairnも
