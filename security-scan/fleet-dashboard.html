@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホスト横断チェック ダッシュボード</title>
+<!--
+  run_checks.py / aggregate_host_checks.py の結果を俯瞰する、自己完結のローカルHTML(確認専用)。
+  読み込めるJSON:
+    - aggregate_host_checks.py --json-out の出力(複数ホストをまとめた {hosts:[...]})
+    - run_checks.py --json の出力(1ホスト分 {checks, summary})。複数ファイルをまとめて読める。
+  ネットワークには一切出ない。選んだJSONをブラウザ内で読むだけ。
+-->
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f4f6f6; --surface:#ffffff; --surface2:#eef2f2; --line:#d6dedf;
+  --ink:#0b0b0b; --ink2:#52514e; --muted:#7c8a8c;
+  --good:#1a8f4c; --warn:#b26a00; --crit:#c23934;
+  --chipbg:#eef2f2;
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#10191c; --surface:#172326; --surface2:#1f2f33; --line:#2c4045;
+  --ink:#ffffff; --ink2:#c3c2b7; --muted:#92a7ab;
+  --good:#4fc38a; --warn:#e8b55a; --crit:#ff8f8f;
+  --chipbg:#1f2f33;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  color-scheme: dark;
+  --bg:#10191c; --surface:#172326; --surface2:#1f2f33; --line:#2c4045;
+  --ink:#ffffff; --ink2:#c3c2b7; --muted:#92a7ab;
+  --good:#4fc38a; --warn:#e8b55a; --crit:#ff8f8f;
+  --chipbg:#1f2f33;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 64px;}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:6px}
+h1{font-size:22px;margin:0}
+.sub{color:var(--ink2);font-size:13px;margin:2px 0 0}
+.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:8px;padding:7px 12px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0}
+h2{font-size:17px;margin:0 0 10px}
+.note{color:var(--ink2);font-size:13px;margin:2px 0 14px}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--ink2);
+  background:var(--surface2);transition:border-color .15s}
+#drop.hot{border-color:var(--crit)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+textarea{width:100%;min-height:90px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;
+  border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface2);color:var(--ink)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface2)}
+.kpi .n{font-size:28px;font-weight:700;line-height:1.1}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
+.kpi.crit .n{color:var(--crit)}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:6px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:middle}
+th{background:var(--surface2);position:sticky;top:0;z-index:1}
+td.c,th.c{text-align:center}
+.cell{display:inline-block;min-width:34px;text-align:center;border-radius:5px;font-size:12px;font-weight:700;padding:1px 6px}
+.sev-high{background:var(--crit);color:#fff}
+.sev-med{background:var(--warn);color:#fff}
+.ok{color:var(--good);font-weight:700}
+.skip{color:var(--muted)}
+.none{color:var(--line)}
+.hostcol{font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--ink2);margin-top:10px}
+.legend b{font-weight:700}
+.hide{display:none}
+.err{color:var(--crit);font-size:13px;margin-top:8px}
+code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>ホスト横断チェック ダッシュボード</h1>
+      <p class="sub">run_checks.py / aggregate_host_checks.py の結果を俯瞰(確認専用・ネットワークには出ません)</p>
+    </div>
+    <button class="btn" id="theme">テーマ切替</button>
+  </header>
+
+  <section id="loader">
+    <h2>データの読み込み</h2>
+    <p class="note">
+      <code>aggregate_host_checks.py --json-out</code> の出力、または各ホストの
+      <code>run_checks.py --json</code> の出力(複数可)を読み込みます。
+      ファイルを選ぶ・ここにドロップ・下欄に貼り付けのいずれでも。
+    </p>
+    <div id="drop">ここに JSON ファイルをドロップ、または
+      <label class="btn" style="display:inline-block">ファイルを選ぶ
+        <input id="file" type="file" accept=".json,application/json" multiple class="hide">
+      </label>
+    </div>
+    <div class="row">
+      <button class="btn" id="sample">サンプルを表示</button>
+      <button class="btn" id="clear">クリア</button>
+    </div>
+    <div class="row"><textarea id="paste" placeholder="ここに JSON を貼り付け(貼ると自動で読み込み)"></textarea></div>
+    <div class="err hide" id="err"></div>
+  </section>
+
+  <div id="report" class="hide">
+    <section>
+      <h2>フリート サマリ</h2>
+      <div class="grid" id="kpis"></div>
+    </section>
+
+    <section>
+      <h2>チェック × ホスト ヒートマップ</h2>
+      <div style="overflow:auto"><table id="heat"></table></div>
+      <div class="legend">
+        <span><b class="cell sev-high">H</b> high件数</span>
+        <span><b class="cell sev-med">M</b> medium件数</span>
+        <span><b class="ok">ok</b> 指摘なし</span>
+        <span><b class="skip">skip</b> 非該当</span>
+        <span><b class="none">—</b> そのホストに該当チェックなし</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>high ロールアップ(対処優先)</h2>
+      <div id="rollup"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $=function(s){return document.querySelector(s);};
+
+  // テーマ切替
+  (function(){
+    var root=document.documentElement, key="aad-theme";
+    try{var s=localStorage.getItem(key); if(s) root.setAttribute("data-theme",s);}catch(e){}
+    $("#theme").addEventListener("click",function(){
+      var cur=root.getAttribute("data-theme");
+      var next=cur==="dark"?"light":(cur==="light"?"dark":
+        (matchMedia("(prefers-color-scheme: dark)").matches?"light":"dark"));
+      root.setAttribute("data-theme",next);
+      try{localStorage.setItem(key,next);}catch(e){}
+    });
+  })();
+
+  function hostStemFromName(name){
+    if(!name) return "host";
+    name=name.replace(/^.*[\\/]/,"");          // パス除去
+    name=name.replace(/\.(json|jsonl)$/i,"");  // 拡張子除去
+    return name||"host";
+  }
+
+  // 読み込んだ1ファイル(obj)を、ホスト配列へ変換して hosts に足す
+  function ingest(obj, fname, hosts){
+    if(obj && Array.isArray(obj.hosts)){          // aggregate 形式
+      obj.hosts.forEach(function(h){
+        hosts.push({host:h.host||hostStemFromName(fname), summary:h.summary||{}, checks:h.checks||{}});
+      });
+      return true;
+    }
+    if(obj && Array.isArray(obj.checks)){          // run_checks 1ホスト形式
+      var map={};
+      obj.checks.forEach(function(e){ map[e.name]=e; });
+      hosts.push({host:obj.host||hostStemFromName(fname), summary:obj.summary||{}, checks:map});
+      return true;
+    }
+    return false;
+  }
+
+  function cellInfo(entry){
+    if(!entry) return {label:"—", cls:"none"};
+    if(entry.status==="ran"){
+      var c=entry.counts||{}, high=c.error||0, med=c.warning||0;
+      if(high) return {label:"H"+high, cls:"cell sev-high", msg:entry.top_message||""};
+      if(med)  return {label:"M"+med, cls:"cell sev-med", msg:entry.top_message||""};
+      return {label:"ok", cls:"ok"};
+    }
+    if(entry.status==="skip") return {label:"skip", cls:"skip"};
+    return {label:entry.status||"?", cls:"skip"};
+  }
+
+  function render(hosts){
+    if(!hosts.length){ return; }
+    // チェック名の和(初出順)
+    var names=[], seen={};
+    hosts.forEach(function(h){
+      Object.keys(h.checks).forEach(function(n){ if(!seen[n]){seen[n]=1;names.push(n);} });
+    });
+
+    // KPI
+    var fleetHigh=0, hostsWithHigh=0;
+    hosts.forEach(function(h){
+      var hi=(h.summary&&h.summary.high)||0;
+      fleetHigh+=hi; if(hi) hostsWithHigh++;
+    });
+    var kpi=$("#kpis"); kpi.innerHTML="";
+    [["ホスト数",hosts.length,""],["チェック種別",names.length,""],
+     ["high 合計",fleetHigh,fleetHigh?"crit":""],["high ありホスト",hostsWithHigh,hostsWithHigh?"crit":""]
+    ].forEach(function(k){
+      var d=document.createElement("div"); d.className="kpi"+(k[2]?" "+k[2]:"");
+      d.innerHTML='<div class="n">'+k[1]+'</div><div class="l">'+k[0]+'</div>'; kpi.appendChild(d);
+    });
+
+    // ヒートマップ
+    var t=$("#heat"), html="<thead><tr><th>チェック</th>";
+    hosts.forEach(function(h){ html+='<th class="c hostcol">'+esc(h.host)+'</th>'; });
+    html+="</tr></thead><tbody>";
+    names.forEach(function(n){
+      html+="<tr><td>"+esc(n)+"</td>";
+      hosts.forEach(function(h){
+        var ci=cellInfo(h.checks[n]);
+        var title=ci.msg?' title="'+esc(ci.msg)+'"':"";
+        html+='<td class="c"'+title+'><span class="'+ci.cls+'">'+esc(ci.label)+'</span></td>';
+      });
+      html+="</tr>";
+    });
+    html+="</tbody>"; t.innerHTML=html;
+
+    // high ロールアップ
+    var roll={};
+    hosts.forEach(function(h){
+      Object.keys(h.checks).forEach(function(n){
+        var e=h.checks[n];
+        if(e&&e.status==="ran"&&e.counts&&e.counts.error){
+          (roll[n]=roll[n]||{hostsArr:[],msg:""});
+          roll[n].hostsArr.push(h.host);
+          if(!roll[n].msg) roll[n].msg=e.top_message||"";
+        }
+      });
+    });
+    var rkeys=Object.keys(roll).sort(function(a,b){return roll[b].hostsArr.length-roll[a].hostsArr.length;});
+    var r=$("#rollup");
+    if(!rkeys.length){ r.innerHTML='<p class="note">high の指摘はどのホストにもありませんでした。</p>'; }
+    else{
+      var rh='<table><thead><tr><th>チェック</th><th>high のあったホスト</th><th>代表メッセージ</th></tr></thead><tbody>';
+      rkeys.forEach(function(n){
+        rh+="<tr><td>"+esc(n)+"</td><td>"+esc(roll[n].hostsArr.join(", "))+"</td><td>"+esc(roll[n].msg)+"</td></tr>";
+      });
+      rh+="</tbody></table>"; r.innerHTML=rh;
+    }
+
+    $("#report").classList.remove("hide");
+  }
+
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
+    return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c];}); }
+
+  function showErr(m){ var e=$("#err"); e.textContent=m; e.classList.remove("hide"); }
+  function clrErr(){ $("#err").classList.add("hide"); }
+
+  // 複数ファイル/テキストをまとめて読み込む
+  function loadMany(items){ // items: [{text, name}]
+    clrErr();
+    var hosts=[], bad=[];
+    items.forEach(function(it){
+      var obj;
+      try{ obj=JSON.parse(it.text); }catch(e){ bad.push(it.name+": JSONパース失敗"); return; }
+      if(!ingest(obj, it.name, hosts)) bad.push(it.name+": run_checks/aggregate の形式ではありません");
+    });
+    if(!hosts.length){ showErr("有効なデータがありませんでした。"+(bad.length?" ("+bad.join(" / ")+")":"")); return; }
+    if(bad.length) showErr("一部読み込めませんでした: "+bad.join(" / "));
+    render(hosts);
+  }
+
+  // ファイル入力
+  $("#file").addEventListener("change",function(ev){
+    var fs=[].slice.call(ev.target.files); readFiles(fs);
+  });
+  function readFiles(fs){
+    var items=[], left=fs.length; if(!left) return;
+    fs.forEach(function(f){
+      var fr=new FileReader();
+      fr.onload=function(){ items.push({text:fr.result,name:f.name}); if(--left===0) loadMany(items); };
+      fr.onerror=function(){ if(--left===0) loadMany(items); };
+      fr.readAsText(f);
+    });
+  }
+
+  // ドラッグ&ドロップ
+  var drop=$("#drop");
+  ["dragover","dragenter"].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add("hot");});});
+  ["dragleave","drop"].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove("hot");});});
+  drop.addEventListener("drop",function(ev){
+    var fs=[].slice.call(ev.dataTransfer.files); if(fs.length) readFiles(fs);
+  });
+
+  // 貼り付け
+  $("#paste").addEventListener("input",function(){
+    var v=this.value.trim(); if(v.length>1) loadMany([{text:v,name:"(貼り付け)"}]);
+  });
+
+  // クリア
+  $("#clear").addEventListener("click",function(){
+    $("#paste").value=""; $("#report").classList.add("hide"); clrErr();
+  });
+
+  // サンプル(実際の run_checks の出力を模した2ホスト分)
+  var SAMPLE={hosts:[
+    {host:"web01", summary:{high:1,medium:0,info:2,by_status:{ran:3,skip:1}},
+     checks:{
+       os_patch_linux:{name:"os_patch_linux",status:"skip",reason:"dnf が見つかりません"},
+       php:{name:"php",status:"ran",counts:{error:1,warning:0,note:0},top_message:"PHP 8.3.6 は、このブランチの最初の修正版(8.3.36)未満です。至急アップグレードしてください。"},
+       node:{name:"node",status:"ran",counts:{error:0,warning:0,note:1},top_message:"Node.js は修正版以降に見えます。"},
+       bind:{name:"bind",status:"ran",counts:{error:0,warning:0,note:1},top_message:"named コマンドが見つかりません。"}
+     }},
+    {host:"db01", summary:{high:0,medium:1,info:1,by_status:{ran:3,skip:0}},
+     checks:{
+       os_patch_linux:{name:"os_patch_linux",status:"ran",counts:{error:0,warning:1,note:0},top_message:"未適用のセキュリティ更新が 1 件あります(RHSA)。"},
+       node:{name:"node",status:"ran",counts:{error:0,warning:0,note:1},top_message:"Node.js は修正版以降に見えます。"},
+       java_cacerts:{name:"java_cacerts",status:"ran",counts:{error:0,warning:0,note:0}}
+     }}
+  ]};
+  $("#sample").addEventListener("click",function(){ render(SAMPLE.hosts); });
+})();
+</script>
+</body>
+</html>

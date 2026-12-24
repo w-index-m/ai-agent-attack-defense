@@ -72,7 +72,14 @@ python3 scripts/aggregate_host_checks.py collected/ --out fleet.md --json-out fl
 - どれか1ホストでも high があれば終了コード 1(CI や通知のトリガに使える)。
 - 壊れた/形の違う入力は「読み込めなかった入力」としてまとめて報告し、全体は止めない。
 
-### 4. SARIF の集約・可視化
+### 4. 俯瞰する(ブラウザ)
+
+`security-scan/fleet-dashboard.html` をブラウザで開き、`aggregate_host_checks.py --json-out` の
+JSON(または各ホストの `run_checks.py --json` を複数)を読み込むと、チェック×ホストのヒートマップ・
+ホスト別サマリ・high ロールアップを俯瞰できる。ファイル選択・ドロップ・貼り付けのいずれでも読める。
+自己完結のローカルHTMLで、ネットワークには出ない(読み込んだJSONをブラウザ内で表示するだけ)。
+
+### 5. SARIF の集約・可視化
 
 - 集めた SARIF は `scripts/summarize.py` で Markdown / Elastic(ECS NDJSON)/ Datadog 形式に集計し、
   SIEM やダッシュボードへ流せる。
@@ -122,8 +129,9 @@ For company servers:
   Update directly for pending security updates. The runner runs whichever applies and skips the rest.
 - Collect results centrally with `--json` (pure JSON on stdout, human progress on stderr), e.g. over
   SSH/Ansible/cron. Merge the collected per-host JSON into one fleet view (per-host summary, check×host
-  matrix, high rollup) with `scripts/aggregate_host_checks.py`, and aggregate SARIF with
-  `scripts/summarize.py` into SIEM/dashboards.
+  matrix, high rollup) with `scripts/aggregate_host_checks.py`, or open `security-scan/fleet-dashboard.html`
+  in a browser and load that JSON for a heatmap view. Aggregate SARIF with `scripts/summarize.py` into
+  SIEM/dashboards.
 - `--include-network` (OSV lookup) sends your package names/versions to `api.osv.dev`; off by default.
   Mind your data-handling policy. Get sign-off/change-management even for your own servers.
 - Limits: not comprehensive; version/banner checks say "possibly affected", not "exploitable"; hosts
