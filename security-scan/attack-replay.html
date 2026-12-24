@@ -85,6 +85,8 @@ th{background:var(--surface2);position:sticky;top:0}
 .cnode.blocked{opacity:.55;border-style:dashed}
 .cnode.probed{opacity:.6}
 .cnode.now{outline:2px solid #fff;outline-offset:1px}
+.cnode.attacker{border-color:#e8e8e8;background:#1a2230;color:#eef4ff}
+.cnode.attacker .cp{color:#fff}
 .cok{color:#4fe08a;font-weight:700} .cbad{color:#9fb0c3}
 .clegend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#9fb0c3;margin-top:10px}
 .clegend b{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px}
@@ -128,10 +130,19 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
         スライダーを動かすと、その時点までに「今どこに対して何を行っているか」を再生できます。</p>
       <div class="row" style="margin-bottom:6px">
         <button class="btn" id="play">▶ 再生</button>
+        <label style="font-size:13px;color:var(--ink2)">速度
+          <select id="speed" class="btn" style="padding:4px 6px">
+            <option value="1400">ゆっくり</option>
+            <option value="900" selected>標準</option>
+            <option value="450">速い</option>
+          </select></label>
+        <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="loop" checked> ループ</label>
         <input type="range" id="scrub" min="0" max="0" value="0" style="flex:1;min-width:200px">
         <span id="scrublab" class="mono note" style="margin:0"></span>
       </div>
-      <div class="cyber"><div class="cgrid" id="cyber"></div>
+      <div class="cyber">
+        <svg id="cwire" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible"></svg>
+        <div class="cgrid" id="cyber" style="position:relative"></div>
         <div class="clegend" id="clegend"></div></div>
     </section>
     <section><h2>フェーズ時系列(いつ・何を)</h2><div id="timeline"></div></section>
@@ -207,6 +218,14 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
 
   function targetKey(e){ return e.host + (e.port!=null?(":"+e.port):""); }
 
+  // 全データから、外部の攻撃元(ホストに無いsrc)を洗い出す。
+  function attackers(evs){
+    var hostSet={}; evs.forEach(function(e){ hostSet[e.host]=1; });
+    var seen={}, list=[];
+    evs.forEach(function(e){ if(e.src && !hostSet[e.src] && !seen[e.src]){ seen[e.src]=1; list.push(e.src); } });
+    return list;
+  }
+
   // n 件目までで、各ターゲット(host:port)に「何がOKだったか」を集計して描く。
   function renderCyber(evs, n){
     var upto=evs.slice(0, n), map={}, order=[];
@@ -219,6 +238,11 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
       m.lastAction=e.action||e.phase;
     });
     var nowKey = n>0 ? targetKey(evs[n-1]) : null;
+    // 攻撃元ノード(外部src)を先頭に
+    var atkHtml=attackers(evs).map(function(ip){
+      return '<div class="cnode attacker" data-k="A:'+esc(ip)+'" title="'+esc(ip)+'(攻撃元)">'
+        +'<div class="cp">⌖</div><div class="ch">'+esc(ip)+'</div><div class="ca cbad">attacker</div></div>';
+    }).join("");
     var html=order.map(function(k){
       var m=map[k];
       var cls="cnode", label;
@@ -228,11 +252,12 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
       if(k===nowKey) cls+=" now";
       var portTxt = m.port!=null ? m.port : "—";
       var okMark = m.anyOk ? '<span class="cok">✓'+esc(label)+'</span>' : '<span class="cbad">'+esc(label)+'</span>';
-      return '<div class="'+cls+'" title="'+esc(k+" / "+label)+'">'
+      return '<div class="'+cls+'" data-k="T:'+esc(k)+'" data-host="'+esc(m.host)+'" title="'+esc(k+" / "+label)+'">'
         +'<div class="cp">'+esc(portTxt)+'</div><div class="ch">'+esc(m.host)+'</div>'
         +'<div class="ca">'+okMark+'</div></div>';
     }).join("");
-    $("#cyber").innerHTML=html||'<span class="note" style="color:#9fb0c3">(まだイベントがありません)</span>';
+    $("#cyber").innerHTML=(atkHtml+html)||'<span class="note" style="color:#9fb0c3">(まだイベントがありません)</span>';
+    drawWire(evs, n);
     $("#clegend").innerHTML=
       '<span><b style="background:#2a78d6"></b> 探索(enum)</span>'
       +'<span><b style="background:#8a63d2"></b> 認証(auth)</span>'
@@ -241,6 +266,29 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
       +'<span><b style="background:#2fcf8e"></b> pivot</span>'
       +'<span><b style="background:#ff5aa6"></b> exfil(持出)</span>'
       +'<span>点線=ブロック/失敗のみ ・ ✓=成功あり</span>';
+  }
+
+  function findNode(k){ var ns=$("#cyber").querySelectorAll(".cnode"); for(var i=0;i<ns.length;i++){ if(ns[i].getAttribute("data-k")===k) return ns[i]; } return null; }
+
+  // 現在のイベントの「攻撃元 → ターゲット」を線とパルスで描く(どこへ向かっているか)。
+  function drawWire(evs, n){
+    var svg=$("#cwire"); if(!svg) return; svg.innerHTML="";
+    if(n<=0) return;
+    var e=evs[n-1];
+    var dst=findNode("T:"+targetKey(e));
+    var src=null, atk=attackers(evs);
+    if(atk.indexOf(e.src)>=0) src=findNode("A:"+e.src);
+    else { var ns=$("#cyber").querySelectorAll('.cnode[data-host]');
+      for(var i=0;i<ns.length;i++){ if(ns[i].getAttribute("data-host")===e.src && ns[i]!==dst){ src=ns[i]; break; } } }
+    if(!src||!dst) return;
+    var base=svg.getBoundingClientRect();
+    function c(el){ var r=el.getBoundingClientRect(); return {x:r.left-base.left+r.width/2, y:r.top-base.top+r.height/2}; }
+    var a=c(src), b=c(dst), col=e.ok?"#4fe08a":"#ff6b6b";
+    svg.innerHTML=
+      '<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+col+'" stroke-width="2" stroke-dasharray="5 4" opacity="0.85"></line>'
+      +'<circle r="4.5" fill="'+col+'">'
+      +'<animate attributeName="cx" from="'+a.x+'" to="'+b.x+'" dur="0.6s" fill="freeze"/>'
+      +'<animate attributeName="cy" from="'+a.y+'" to="'+b.y+'" dur="0.6s" fill="freeze"/></circle>';
   }
 
   function updateScrub(n){
@@ -336,16 +384,24 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
 
   // サイバービューの再生(スクラブ)
   $("#scrub").addEventListener("input",function(){ updateScrub(parseInt(this.value,10)||0); });
-  $("#play").addEventListener("click",function(){
-    var btn=this;
-    if(playTimer){ clearInterval(playTimer); playTimer=null; btn.textContent="▶ 再生"; return; }
-    var sc=$("#scrub"); if(parseInt(sc.value,10)>=curEvents.length) sc.value=0;
+  function stopPlay(){ if(playTimer){ clearInterval(playTimer); playTimer=null; } $("#play").textContent="▶ 再生"; }
+  function startPlay(){
+    var sc=$("#scrub"), btn=$("#play");
+    if(parseInt(sc.value,10)>=curEvents.length) { sc.value=0; updateScrub(0); }
     btn.textContent="⏸ 停止";
+    var step=parseInt($("#speed").value,10)||900;
     playTimer=setInterval(function(){
-      var v=parseInt(sc.value,10)+1; sc.value=v; updateScrub(v);
-      if(v>=curEvents.length){ clearInterval(playTimer); playTimer=null; btn.textContent="▶ 再生"; }
-    }, 650);
-  });
+      var v=parseInt(sc.value,10)+1;
+      if(v>curEvents.length){
+        if($("#loop").checked){ v=1; } // ループ: 先頭から
+        else { stopPlay(); return; }
+      }
+      sc.value=v; updateScrub(v);
+    }, step);
+  }
+  $("#play").addEventListener("click",function(){ if(playTimer) stopPlay(); else startPlay(); });
+  // 速度変更は再生中なら即反映
+  $("#speed").addEventListener("change",function(){ if(playTimer){ stopPlay(); startPlay(); } });
 
   // サンプル(このリポジトリのシナリオを模した多段攻撃: SQLi認証バイパス→事後→横展開→持ち出し)
   var SAMPLE=[
