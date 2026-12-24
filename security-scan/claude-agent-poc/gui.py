@@ -32,8 +32,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOCK = threading.Lock()
 
 SCENARIOS = {
-    "single": {"label": "単発(1パターン: admin' --)", "script": "mock_llm_server_sqli.py"},
-    "8patterns": {"label": "8パターン", "script": "mock_llm_server_sqli_8patterns.py"},
+    "single": {"label": "SQLi 単発(1パターン: admin' --)", "script": "mock_llm_server_sqli.py"},
+    "8patterns": {"label": "SQLi 8パターン", "script": "mock_llm_server_sqli_8patterns.py"},
+    "cmdi": {"label": "cmdi 8パターン(/diag)", "script": "mock_llm_server_cmdi.py"},
+    "traversal": {"label": "traversal 8パターン(/file)", "script": "mock_llm_server_traversal.py"},
 }
 
 PAGE = """
