@@ -294,8 +294,9 @@ F・G は個別に書きます。
 ### `run_checks.py`
 - **何をするか**: ホスト側の「確認専用・読み取りのみ」チェック(B 群のバージョン/パッチ確認、D 群の設定監査)を、1 コマンドでまとめて実行します。各チェックの SARIF を `results/` に書き出し、一覧サマリ(`host_checks_summary.md`、`--json-summary` で JSON も)を作ります。対象外の環境(`dnf` が無い・Windows でない・`php` 未インストール等)は各スクリプトが自分で判断し、ランナーは「非該当(skip)」として扱って先へ進みます。1 本が失敗しても全体は止めません。
 - **安全方針**: 既定ではネットワークに出るチェック(`dep_cve_check.py` の OSV 照合)は実行しません(`--include-network` で追加)。`bind` の `--query` のような所有権ゲート付きのネットワークモードはここからは一切呼ばず、`named -v` のローカル読み取りだけを使います。ログ解析系(A 群)は入力ログが前提なので対象外で、`run_detection_regression.py` や各スクリプトを直接使ってください。
+- **機械可読な出力**: `--json` を付けると、構造化結果(`{"checks": [...], "summary": {...}}`)を標準出力にJSONで出し、人向けの進捗は標準エラーへ回します。スクリプトやエージェントから1回の実行で結果をパースしたいとき向け。`--json-summary ファイル` は同じ内容をファイルにも書きます。
 - **終了コード**: high(SARIF の `level: error`)が 1 件でもあれば 1、無ければ 0。
-- **例**: `python3 scripts/run_checks.py`、`python3 scripts/run_checks.py --list`、`python3 scripts/run_checks.py --only php,node`、`python3 scripts/run_checks.py --include-network`
+- **例**: `python3 scripts/run_checks.py`、`python3 scripts/run_checks.py --list`、`python3 scripts/run_checks.py --only php,node`、`python3 scripts/run_checks.py --json`、`python3 scripts/run_checks.py --include-network`
 
 ### `patch_suggest.py`
 - **何をするか**: 診断結果のフォルダから修正案の diff を作ります。Semgrep/SARIF の指摘は自前の LLM(OpenAI 互換、既定 `http://localhost:11434/v1`)に最小限の diff を作らせ、Trivy の脆弱性は LLM を使わずに版の表記だけを書き換えます。gitleaks と netcheck/zgrab2 は対象外です。**自動では適用しません**。`--apply` で1件ずつ人が y/N で確認します。LLM が作った diff は、変更範囲・行数・不可視文字・新しい通信やコード実行の追加などを規則で検査し、通らなければ捨てます。

@@ -24,6 +24,7 @@ results/ に書き出し、最後に一覧サマリ(Markdown + コンソール)�
     python3 scripts/run_checks.py --only php,node      # 指定したものだけ
     python3 scripts/run_checks.py --skip os_patch_windows
     python3 scripts/run_checks.py --include-network    # OSV 照合などネットワーク系も含める
+    python3 scripts/run_checks.py --json               # 結果を標準出力にJSONで(人向け表示は標準エラー)
     python3 scripts/run_checks.py --results-dir out --json-summary out/summary.json
 """
 import argparse
@@ -204,6 +205,41 @@ def summarize(rows):
     return "\n".join(lines)
 
 
+def build_report(rows):
+    """--json / --json-summary で共用する構造化結果を組み立てる。
+    {"checks": [...], "summary": {...}} の形。"""
+    checks = []
+    by_status = {}
+    high_total = medium_total = info_total = 0
+    for r in rows:
+        c, res = r["check"], r["result"]
+        status = res["status"]
+        by_status[status] = by_status.get(status, 0) + 1
+        entry = {"name": c["name"], "category": c["category"],
+                 "needs_network": c["needs_network"], "status": status}
+        if status == "ran":
+            counts = res["parsed"]["counts"]
+            entry["counts"] = counts
+            entry["total"] = res["parsed"]["total"]
+            entry["top_message"] = res["parsed"].get("top_msg")
+            entry["sarif"] = os.path.relpath(res["sarif"], REPO_ROOT)
+            high_total += counts.get("error", 0)
+            medium_total += counts.get("warning", 0)
+            info_total += counts.get("note", 0)
+        else:
+            entry["reason"] = res.get("reason")
+        checks.append(entry)
+    summary = {
+        "total_checks": len(rows),
+        "by_status": by_status,
+        "high": high_total,
+        "medium": medium_total,
+        "info": info_total,
+        "any_high": high_total > 0,
+    }
+    return {"checks": checks, "summary": summary}
+
+
 def main():
     ap = argparse.ArgumentParser(description="ホスト側・確認専用チェックをまとめて実行するランナー")
     ap.add_argument("--results-dir", default=os.path.join(REPO_ROOT, "results"),
@@ -214,7 +250,10 @@ def main():
                     help="ネットワークに出るチェック(OSV照合など)も対象に含める")
     ap.add_argument("--timeout", type=float, default=120.0, help="1チェックあたりの上限秒(既定120)")
     ap.add_argument("--list", action="store_true", help="対象の一覧だけ表示して終了(実行しない)")
-    ap.add_argument("--json-summary", default="", help="サマリをJSONでも書き出す出力先")
+    ap.add_argument("--json", action="store_true",
+                    help="構造化結果を標準出力にJSONで出す(人向け表示は標準エラーへ回す)。"
+                         "エージェント/スクリプトから1回の実行で結果をパースしたいとき向け")
+    ap.add_argument("--json-summary", default="", help="同じ構造化結果をファイルにも書き出す出力先")
     args = ap.parse_args()
 
     selected = select_checks(args)
@@ -229,51 +268,46 @@ def main():
         return 0
 
     os.makedirs(args.results_dir, exist_ok=True)
-    print("ランナー開始: %d件のチェック(確認専用・読み取りのみ)" % len(selected))
+    # --json のときは標準出力をJSON専用にし、人向けの進捗は標準エラーへ回す。
+    hout = sys.stderr if args.json else sys.stdout
+    print("ランナー開始: %d件のチェック(確認専用・読み取りのみ)" % len(selected), file=hout)
     if not args.include_network:
-        print("  ネットワーク系は除外中(--include-network で追加)")
-    print("-" * 60)
+        print("  ネットワーク系は除外中(--include-network で追加)", file=hout)
+    print("-" * 60, file=hout)
 
     rows = []
     for c in selected:
-        sys.stdout.write("  %-26s ... " % c["name"])
-        sys.stdout.flush()
+        hout.write("  %-26s ... " % c["name"])
+        hout.flush()
         res = run_one(c, args.results_dir, args.timeout)
         rows.append({"check": c, "result": res})
         if res["status"] == "ran":
             p = res["parsed"]["counts"]
             print("実行 (high=%d medium=%d info=%d, %.1fs)" % (
-                p["error"], p["warning"], p["note"], res.get("elapsed", 0)))
+                p["error"], p["warning"], p["note"], res.get("elapsed", 0)), file=hout)
         else:
-            print("%s (%s)" % (res["status"], res.get("reason", "")[:60]))
+            print("%s (%s)" % (res["status"], res.get("reason", "")[:60]), file=hout)
 
-    print("-" * 60)
+    print("-" * 60, file=hout)
     md = summarize(rows)
     summary_path = os.path.join(args.results_dir, "host_checks_summary.md")
     with open(summary_path, "w", encoding="utf-8") as f:
         f.write(md + "\n")
-    print("サマリ: %s" % summary_path)
+    print("サマリ: %s" % summary_path, file=hout)
+
+    report = build_report(rows)
 
     if args.json_summary:
-        payload = []
-        for r in rows:
-            c, res = r["check"], r["result"]
-            entry = {"name": c["name"], "category": c["category"], "status": res["status"]}
-            if res["status"] == "ran":
-                entry["counts"] = res["parsed"]["counts"]
-                entry["total"] = res["parsed"]["total"]
-                entry["sarif"] = os.path.relpath(res["sarif"], REPO_ROOT)
-            else:
-                entry["reason"] = res.get("reason")
-            payload.append(entry)
         with open(args.json_summary, "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
-        print("JSONサマリ: %s" % args.json_summary)
+            json.dump(report, f, ensure_ascii=False, indent=2)
+        print("JSONサマリ: %s" % args.json_summary, file=hout)
+
+    if args.json:
+        json.dump(report, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
 
     # 高重大度(error=high)が1件でもあれば終了コード1(CIで拾いやすく)。
-    any_high = any(r["result"].get("parsed", {}).get("counts", {}).get("error", 0)
-                   for r in rows if r["result"]["status"] == "ran")
-    return 1 if any_high else 0
+    return 1 if report["summary"]["any_high"] else 0
 
 
 if __name__ == "__main__":
