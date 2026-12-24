@@ -77,8 +77,10 @@ python3 scripts/aggregate_host_checks.py collected/ --out fleet.md --json-out fl
 `security-scan/fleet-dashboard.html` をブラウザで開く。2通りの使い方ができる。
 
 - **画面から実行(CLIほぼ不要)**: 同じPCで `python3 scripts/local_scan_server.py`(127.0.0.1 限定・
-  確認専用)を起動しておき、ダッシュボードの「このホストで今すぐ実行」ボタンを押すと、その場で
-  `run_checks.py` が走り、結果がヒートマップに出る。CLIで打つのはサーバー起動の1回だけ。
+  確認専用)を起動し、ブラウザで `http://127.0.0.1:8766/` を開く(サーバーがこのダッシュボードを
+  配る)。「このホストで今すぐ実行」ボタンを押すと、その場で `run_checks.py` が走り、結果が
+  ヒートマップに出る。CLIで打つのはサーバー起動の1回だけ。`fleet-dashboard.html` を file:// で
+  開いても同じボタンは使える(その場合は 127.0.0.1:8766 を直接呼ぶ)。
 - **結果を読み込む**: `aggregate_host_checks.py --json-out` の JSON、または各ホストの
   `run_checks.py --json` 出力(複数可)を、ファイル選択・ドロップ・貼り付けで読み込む。別PCの
   結果を集めて見るときはこちら。

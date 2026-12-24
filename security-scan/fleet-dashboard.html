@@ -105,6 +105,7 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     <p class="note" style="margin:0 0 10px">
       「このホストで今すぐ実行」には、同じPCでローカルサーバーの起動が必要:
       <code>python3 scripts/local_scan_server.py</code>(127.0.0.1 限定・確認専用)。
+      起動後は <code>http://127.0.0.1:8766/</code> を開けば、この画面がそのまま出てボタンも使えます。
       起動していない/別PCの結果を見たいときは、下のファイル読み込み・貼り付けを使ってください。
     </p>
     <div class="row">
@@ -316,7 +317,11 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
   });
 
   // このホストで実行(ローカルサーバー経由)
-  var SERVER="http://127.0.0.1:8766/scan/run_checks";
+  // サーバー自身が配ったページ(http://127.0.0.1:8766/)なら同一オリジンの相対パス、
+  // file:// で開いた場合は 127.0.0.1:8766 を直接叩く。
+  var SERVER=(location.protocol==="http:"||location.protocol==="https:")
+    ? "/scan/run_checks"
+    : "http://127.0.0.1:8766/scan/run_checks";
   $("#runlocal").addEventListener("click",function(){
     var st=$("#runstate"); st.textContent="実行中…(初回は1分ほどかかることがあります)"; clrErr();
     var inc=$("#netopt").checked;

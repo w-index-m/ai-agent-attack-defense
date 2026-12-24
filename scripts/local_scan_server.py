@@ -1290,6 +1290,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
                                     "platform": "windows" if os.name == "nt" else sys.platform,
                                     "strix_supported": os.name != "nt"
                                     or os.environ.get("STRIX_ALLOW_WINDOWS", "").strip() == "1"})
+        # ダッシュボードを同一オリジンで配る(ブラウザで http://127.0.0.1:8766/ を開くだけで
+        # 画面表示→「このホストで今すぐ実行」まで1画面で完結できる。file:// で開く必要が無くなる)。
+        if self.path in ("/", "/fleet-dashboard.html"):
+            html_path = os.path.join(REPO_ROOT, "security-scan", "fleet-dashboard.html")
+            try:
+                with open(html_path, "rb") as f:
+                    body = f.read()
+            except OSError as e:
+                return self._send(500, {"error": "fleet-dashboard.html を読めません: %s" % e})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            origin = self._cors_origin()
+            if origin:
+                self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
