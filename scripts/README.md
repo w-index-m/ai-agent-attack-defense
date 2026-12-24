@@ -51,6 +51,7 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | G. CI / helpers | `summarize.py` | Aggregates CI scan results into Markdown / Elastic / Datadog output | — | none |
 | | `run_detection_regression.py` | Regression test: runs the A and B scripts on synthetic logs to confirm they still work | — | none |
 | | `run_checks.py` | Runs the host-side version/patch/config checks (groups B and D) in one pass, writes each SARIF plus a summary | — | none by default (`--include-network` adds the OSV check) |
+| | `aggregate_host_checks.py` | Merges many hosts' `run_checks.py --json` outputs into a host×check matrix and a high rollup | — | none |
 | | `patch_suggest.py` | Drafts fix diffs from scan results; a person approves each one before it's applied | — | sends to your own LLM |
 | | `local_scan_server.py` | Local-only server that lets `vuln_triage.html` run the tools | — | listens on 127.0.0.1 |
 | | `local_scan_selfcheck.py` | Checks whether that server can run on this machine | — | 127.0.0.1 only |
@@ -297,6 +298,12 @@ All three use the same allowed-range check as `netcheck/netcheck.py` (defaults 1
 - **Machine-readable output**: `--json` prints the structured result (`{"checks": [...], "summary": {...}}`) to stdout and routes the human progress to stderr, so a script or agent gets parseable results in one run; `--json-summary FILE` writes the same object to a file.
 - **Exit codes**: 1 if any high finding (SARIF `level: error`) is present, else 0.
 - **Example**: `python3 scripts/run_checks.py`, `python3 scripts/run_checks.py --list`, `python3 scripts/run_checks.py --only php,node`, `python3 scripts/run_checks.py --json`, `python3 scripts/run_checks.py --include-network`
+- **More (including company-server operation)**: [run-checks-notes.md](../security-scan/run-checks-notes.md)
+
+### `aggregate_host_checks.py`
+- **What it does**: Merges the `run_checks.py --json` outputs collected from many hosts into one view: a per-host summary, a check×host matrix (`H<n>` high / `M<n>` medium / `ok` / `skip` / `-`), and a "high rollup" showing which hosts have a high finding for each check. Accepts files, directories, or globs. The host name comes from each file's name. Malformed or wrong-shape inputs are listed in a section rather than aborting the run.
+- **Exit codes**: 1 if any host has a high finding, else 0.
+- **Example**: `python3 scripts/aggregate_host_checks.py collected/`, `python3 scripts/aggregate_host_checks.py 'collected/*.json' --out fleet.md --json-out fleet.json`
 
 ### `patch_suggest.py`
 - **What it does**: Drafts fix diffs from a folder of scan results. For Semgrep/SARIF findings it asks your own LLM (OpenAI-compatible, default `http://localhost:11434/v1`) for a minimal diff; for Trivy vulnerabilities it just rewrites the version string, with no LLM. gitleaks and netcheck/zgrab2 findings are out of scope. **Nothing is applied automatically**: `--apply` asks y/N for each diff. LLM-made diffs are checked by fixed rules (scope, line count, invisible characters, newly added network calls or code execution, …) and dropped if they fail.
