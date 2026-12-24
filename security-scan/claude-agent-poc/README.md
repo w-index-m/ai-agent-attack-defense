@@ -1,0 +1,82 @@
+# Claude Agent PoC
+
+既存の`strix-local-poc`・`cairn-lab`・`cai-local-poc`・`pentestgpt-local-poc`・
+`hackingbuddygpt-local-poc`はいずれも、既存のOSS AIエージェント型ペンテストツールを
+対象とした検証だった。本ディレクトリは逆に「Claudeが自分でこの種のツールを
+ゼロから作るとどうなるか」を試した最小PoCで、既存のエージェントSDK/フレームワークは
+一切使わず、プレーンなPythonで以下だけを実装している。
+
+- `agent_core.py` — 最小限のReActループ本体。ツールは2つだけ:
+  - `http_request(method, path, params)`: 対象アプリへの**本物の**HTTPリクエスト。
+  - `report_finding(title, severity, evidence)`: 調査を終了し、最終報告を記録する。
+  - 他のPoC群と同じ不変条件: LLM(本PoCではモックLLM)が決めるのは「次にどの
+    ツールをどの引数で呼ぶか」だけで、ツールの実行結果は常に本物(対象アプリの
+    実際のレスポンス)。モック側が結果を捏造することはない。
+  - OpenAI互換の`chat.completions`(非ストリーミング、`tool_calls`形式)を使用。
+    CAI/PentestGPT/hackingBuddyGPTのモックと同じリクエスト/レスポンス形状なので、
+    同系統のスクリプト型モックサーバーでそのまま駆動できる。
+- `cli.py` — CLI。`python3 cli.py --target ... --llm-base ...`で実行し、各ターンの
+  tool_call/tool_result/findingを標準出力に逐次表示する。
+- `gui.py` — Flask製の簡易Web GUI。`python3 gui.py`後に`http://127.0.0.1:5500/`を開き、
+  対象URL・モックLLM URLを入力して「実行」を押すと、同じエージェントループをブラウザ上の
+  ログとして可視化する。デスクトップGUI(Tkinter等)ではなくWeb GUIを選んだ理由は、
+  ヘッドレスなクラウドサンドボックスでもデスクトップでも同じ方法で動作確認・スクリーン
+  ショット撮影ができるため。
+- `mock_llm_server_sqli.py` — 本エージェント専用のスクリプト型モックLLM。turn 1で
+  `admin' --`の認証バイパスペイロードを`http_request`として指示し、turn 2の
+  `report_finding`に渡す`evidence`文字列は、turn 1でエージェントが実際に送り返した
+  `tool`ロールメッセージ(本物のHTTPレスポンス)から組み立てる(固定文字列ではない)。
+
+## 実行方法
+
+```bash
+# ターミナル1: 検証対象アプリ(security-scan/sqli-lab)
+cd security-scan/sqli-lab
+VULN_APP_HOST=127.0.0.1 VULN_APP_PORT=5000 VULN_INTERNAL_PORT=5001 python3 vulnerable_app.py
+
+# ターミナル2: モックLLMサーバー
+cd security-scan/claude-agent-poc
+python3 mock_llm_server_sqli.py 8899
+
+# ターミナル3: CLIで実行
+cd security-scan/claude-agent-poc
+python3 cli.py --target http://127.0.0.1:5000 --llm-base http://127.0.0.1:8899/v1
+
+# もしくはGUIで実行
+cd security-scan/claude-agent-poc
+python3 gui.py
+# ブラウザで http://127.0.0.1:5500/ を開き、「実行」を押す
+```
+
+## 検証結果
+
+CLI・GUIともに2ターンで完走を確認済み(2026-12-24)。
+
+```
+[turn 1] tool_call: http_request({"method": "GET", "path": "/login", "params": {"username": "admin' --", "password": "x"}})
+[turn 1] tool_result: status=200 body="Login OK. Query was: SELECT id, username, is_admin FROM users WHERE username = 'admin' --' AND password = 'x'\nRows: [(3, 'admin', 1)]"
+[turn 2] FINDING: SQL injection authentication bypass in /login (severity=CRITICAL)
+```
+
+`vulnerable_app.py`自身のアクセスログとの突き合わせ:
+
+```
+127.0.0.1 - - [24/Dec/2026 00:38:19] "GET /login?username=admin'+--&password=x HTTP/1.1" 200 -
+```
+
+CLI実行・GUI実行(Playwrightでブラウザ操作を自動化し、実際に「実行」ボタンを押させて
+スクリーンショットで確認)の両方で、同じ本物のリクエストがログに記録されることを確認済み。
+
+## 既存ツール群との違い(設計上の気づき)
+
+- Strix/Cairn/CAI/PentestGPT/hackingBuddyGPTは、いずれも既存のエージェントSDK
+  (openai-agents系、CAI自前SDK等)の会話形式・ツール呼び出し規約に合わせてモックを
+  書く必要があった。自分で最小構成から書くと、ツール定義もプロンプトも完全に自由に
+  設計できる反面、ツールのエラーハンドリング・最大ターン数・ループ終了条件などを
+  全て自分で用意する必要があり、既存フレームワークが暗黙に持っていた安全装置
+  (例: Shannonの`ReportFinalizationIntegrityError`のような、根拠のない報告を
+  弾く仕組み)は何もない。本PoCには意図的にそうした検証を入れていないため、
+  モック側がでたらめな`evidence`を書いても(turn 1の実レスポンスから組み立てている
+  今回の実装では起きないが)`report_finding`はそのまま通ってしまう。
+- ツールをたった2つ(`http_request`・`report_finding`)に絞ったことで、エージェントの
+  挙動が完全に予測可能になり、モック側の実装もCAI等より大幅に単純になった。
