@@ -56,6 +56,7 @@ English: [`README.md`](README.md)
 | | `aggregate_host_checks.py` | 複数ホストの `run_checks.py --json` 出力を、ホスト×チェックのマトリクスとhighロールアップに集約 | — | なし |
 | | `scanlog_to_replay.py` | Webアクセスログ(auto_vuln_scanner/PoCの実行)を attack-replay.html 用のイベントJSONLに変換 | — | なし |
 | | `ids_signature_check.py` | 通信ログをIDS型シグネチャに照合し、相手への影響も出す | R3 R8 R10 R18 R29 R33 | なし |
+| | `threat_intel_lookup.py` | 検知IPをAbuseIPDB(公開の評判DB)に照会し、フィールドをそのまま転記 | — | 公開API |
 | | `patch_suggest.py` | 診断結果から修正案(diff)を作る。適用は1件ずつ人が確認 | — | 自前のLLMへ送信 |
 | | `local_scan_server.py` | `vuln_triage.html` / `fleet-dashboard.html` から各ツールを呼び出すためのローカル専用サーバー | — | 127.0.0.1 で待ち受け |
 | | `local_scan_selfcheck.py` | 上のサーバーがこの端末で動くかをまとめて確かめる | — | 127.0.0.1 のみ |

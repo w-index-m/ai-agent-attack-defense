@@ -26,3 +26,21 @@ python3 scripts/ids_signature_check.py --log-path proxy.jsonl
 - ログに出る文字列との照合なので、暗号化された中身、難読化、名前を変えた攻撃は見逃す。
 - 一致は「その振る舞いが見えた」ことを示すだけで、侵害の成功は意味しない。影響は成功した場合の想定。
 - JA3の1件は形式を示すための例で、脅威情報として使う前に差し替える。
+
+## 脅威情報での裏付け(AbuseIPDB、要APIキー)
+
+`scripts/threat_intel_lookup.py` は、`ids_signature_check.py` のSARIFから検知元IPを拾い、
+公開の評判データベース(AbuseIPDB)に照会して、フィールドをそのまま転記する(要約・解釈はしない)。
+
+```bash
+export ABUSEIPDB_API_KEY=...
+python3 scripts/threat_intel_lookup.py --from-sarif results/ids_signature.sarif --out report.md
+```
+
+**重要な方針**: 検知されたIPそのものには一切接続しない。問い合わせる先は常に第三者が運営する
+公開の評判データベース(`api.abuseipdb.com`)で、攻撃者のインフラへの能動的な接続
+(「反撃」「ハックバック」)は行わない。
+
+**検証状況(正直に)**: モックHTTPサーバーで、JSONパース・Markdown整形・接続失敗時の処理は
+確認済み。実際の AbuseIPDB API への接続は、このセッションでは API キーの登録が見送られたため
+**未検証**。使う前に、自分のAPIキーで一度動作を確認すること。
