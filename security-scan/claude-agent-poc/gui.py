@@ -35,33 +35,78 @@ LOCK = threading.Lock()
 
 SCENARIOS = {
     "single": {
-        "label": "SQLi 単発(1パターン: admin' --)", "stage": "SQLi",
+        "label": "SQLi 単発(1パターン: admin' --)",
+        "label_en": "SQLi single (1 pattern: admin' --)", "stage": "SQLi",
         "script": "mock_llm_server_sqli.py",
         "risk": "コメント化による認証バイパス。パスワードを知らずに管理者としてログインできる。",
+        "risk_en": "Comment-based auth bypass: log in as admin without knowing the password.",
     },
     "8patterns": {
-        "label": "SQLi 8パターン", "stage": "SQLi",
+        "label": "SQLi 8パターン", "label_en": "SQLi 8 patterns", "stage": "SQLi",
         "script": "mock_llm_server_sqli_8patterns.py",
         "risk": "認証バイパス・DB全件漏洩・UNIONでの平文パスワード抽出に直結。DB内の全データが危険にさらされる。",
+        "risk_en": "Auth bypass, full-table dump, and UNION-based plaintext password extraction. Every row in the DB is exposed.",
     },
     "cmdi": {
-        "label": "cmdi 8パターン(/diag)", "stage": "cmdi",
+        "label": "cmdi 8パターン(/diag)", "label_en": "cmdi 8 patterns (/diag)", "stage": "cmdi",
         "script": "mock_llm_server_cmdi.py",
         "risk": "サーバー上で任意のOSコマンドを実行可能(whoami→root)。サーバーの乗っ取り・横展開に直結する最上位リスク。",
+        "risk_en": "Arbitrary OS command execution on the server (whoami -> root). Top-severity: direct path to full host takeover and lateral movement.",
     },
     "traversal": {
-        "label": "traversal 8パターン(/file)", "stage": "traversal",
+        "label": "traversal 8パターン(/file)", "label_en": "traversal 8 patterns (/file)",
+        "stage": "traversal",
         "script": "mock_llm_server_traversal.py",
         "risk": "公開範囲外の任意ファイル読み取り(/etc/passwd・アプリのソースコード)。認証情報や次の攻撃の偵察情報が漏れる。",
+        "risk_en": "Arbitrary file read outside the public dir (/etc/passwd, app source). Leaks credentials and recon for the next attack.",
     },
 }
 
 ALL_KEY = "all"
 ALL_LABEL = "すべて実行(全シナリオ順番に)"
+ALL_LABEL_EN = "Run all (every scenario in sequence)"
 # "すべて実行" runs these keys in order. The single-pattern SQLi is omitted
 # because the 8-pattern SQLi already covers it (and more) -- running both
 # would just repeat admin' -- twice.
 ALL_SEQUENCE = ["8patterns", "cmdi", "traversal"]
+
+# UI strings for the two supported languages. The agent run log itself
+# (turn / tool_call / tool_result) stays as-is in both -- it is technical
+# wire output, not UI chrome.
+I18N = {
+    "ja": {
+        "sub": "// 最小ReActペンテストエージェント",
+        "tagline": "http_request と report_finding の2ツールだけで駆動する自作エージェント &mdash; モックLLM(オフライン)で検証",
+        "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; 実行",
+        "idle": "(未実行) &mdash; シナリオを選んで「実行」を押してください",
+        "connecting": "接続中...", "queued": "待機", "running": "実行中...",
+        "aborted": "中断", "noFinding": "検知なし",
+        "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
+        "riskPrefix": "想定されるリスク", "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
+        "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
+        "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
+        "riskTitle": "&#9760; リスクサマリー &mdash; {runs}シナリオ実行 / 検知 {found}件",
+        "chipCrit": "致命的 {n}", "chipHigh": "高 {n}", "chipNone": "検知なし {n}",
+        "err": "エラー", "connErr": "通信エラー",
+        "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
+    },
+    "en": {
+        "sub": "// minimal ReAct pentest agent",
+        "tagline": "A from-scratch agent driven by just two tools, http_request and report_finding &mdash; verified against an offline mock LLM",
+        "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; Run",
+        "idle": "(not run) &mdash; pick a scenario and press Run",
+        "connecting": "connecting...", "queued": "Queued", "running": "Running...",
+        "aborted": "aborted", "noFinding": "No finding",
+        "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
+        "riskPrefix": "Expected risk", "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
+        "liveHdr": "&#9679; Agent run log (live)",
+        "logToggle": "Show agent run log ({n} turns)",
+        "riskTitle": "&#9760; Risk summary &mdash; {runs} scenarios run / {found} findings",
+        "chipCrit": "CRITICAL {n}", "chipHigh": "HIGH {n}", "chipNone": "No finding {n}",
+        "err": "Error", "connErr": "Connection error",
+        "disconnected": "Connection lost. Check that the GUI / target app are running.",
+    },
+}
 
 PAGE = """
 <!DOCTYPE html>
@@ -81,6 +126,10 @@ PAGE = """
   body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
     background: repeating-linear-gradient(0deg, rgba(0,255,156,0.03) 0, rgba(0,255,156,0.03) 1px, transparent 1px, transparent 3px); }
   .wrap { position: relative; z-index: 1; }
+  .langbar { text-align: right; margin-bottom: 0.3rem; }
+  .langbar a { color: var(--dim); text-decoration: none; font-size: 12px; padding: 0.1rem 0.4rem;
+    border: 1px solid var(--line); border-radius: 3px; margin-left: 0.3rem; }
+  .langbar a.on { color: var(--green); border-color: var(--green); }
   h1 { font-size: 1.25rem; letter-spacing: 1px; color: var(--green);
        text-shadow: 0 0 8px rgba(0,255,156,0.5); margin: 0 0 0.2rem; }
   h1 .sub { color: var(--cyan); text-shadow: 0 0 8px rgba(53,227,255,0.4); }
@@ -153,30 +202,46 @@ PAGE = """
 </head>
 <body>
 <div class="wrap">
-  <h1>&#9641; CLAUDE AGENT PoC <span class="sub">// 最小ReActペンテストエージェント</span></h1>
-  <div class="tagline">http_request と report_finding の2ツールだけで駆動する自作エージェント &mdash; モックLLM(オフライン)で検証</div>
+  <div class="langbar">
+    <a href="?lang=ja" class="{{ 'on' if lang == 'ja' else '' }}">JA</a>
+    <a href="?lang=en" class="{{ 'on' if lang == 'en' else '' }}">EN</a>
+  </div>
+  <h1>&#9641; CLAUDE AGENT PoC <span class="sub">{{ t.sub }}</span></h1>
+  <div class="tagline">{{ t.tagline | safe }}</div>
   <div class="controls">
-    <label>TARGET</label>
+    <label>{{ t.target }}</label>
     <input type="text" id="target" value="http://127.0.0.1:5000">
-    <label>SCENARIO</label>
+    <label>{{ t.scenario }}</label>
     <select id="scenario">
       {% for key, s in scenarios.items() %}
-      <option value="{{ key }}">{{ s.label }}</option>
+      <option value="{{ key }}">{{ s.label_en if lang == 'en' else s.label }}</option>
       {% endfor %}
       <option value="{{ all_key }}" selected>{{ all_label }}</option>
     </select>
-    <button id="runBtn" onclick="runAgent()">&#9654; 実行</button>
+    <button id="runBtn" onclick="runAgent()">{{ t.run | safe }}</button>
   </div>
   <div id="pipeline"></div>
-  <div id="results"><div class="banner">(未実行) &mdash; シナリオを選んで「実行」を押してください</div></div>
+  <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
 </div>
 <script>
 const SCEN = {{ scenarios | tojson }};
 const ALL_SEQ = {{ all_seq | tojson }};
 const ALL_KEY = {{ all_key | tojson }};
+const LANG = {{ lang | tojson }};
+const T = {{ t | tojson }};
 
 function esc(s) {
   return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+}
+function tfmt(s, vars) {
+  return s.replace(/\\{(\\w+)\\}/g, (m, k) => (vars && k in vars) ? vars[k] : m);
+}
+function scenLabel(key) {
+  const s = SCEN[key] || {};
+  return (LANG === 'en' ? s.label_en : s.label) || key;
+}
+function scenRisk(run) {
+  return (LANG === 'en' ? run.risk_en : run.risk) || '';
 }
 function sevClass(finding) {
   if (!finding) return 'info';
@@ -187,9 +252,9 @@ function sevClass(finding) {
   return 'info';
 }
 function sevLabel(finding) {
-  if (!finding) return '検知なし';
+  if (!finding) return T.noFinding;
   const s = (finding.severity || '').toUpperCase();
-  return ({CRITICAL:'致命的 / CRITICAL', HIGH:'高 / HIGH', MEDIUM:'中 / MEDIUM'})[s] || s;
+  return ({CRITICAL: T.sevCritical, HIGH: T.sevHigh, MEDIUM: T.sevMedium})[s] || s;
 }
 function plannedKeys(scenario) {
   return scenario === ALL_KEY ? ALL_SEQ.slice() : [scenario];
@@ -198,7 +263,7 @@ function renderPipeline(keys, states) {
   // states: array aligned with keys, each {cls, text}
   const parts = [];
   keys.forEach((k, i) => {
-    const st = states[i] || {cls: 'queued', text: '待機'};
+    const st = states[i] || {cls: 'queued', text: T.queued};
     const name = (SCEN[k] && SCEN[k].stage) || k;
     parts.push(`<div class="stage ${st.cls}"><div class="sname">${esc(name)}</div>`
       + `<div class="sstat">${esc(st.text)}</div></div>`);
@@ -221,15 +286,14 @@ function formatEvent(ev) {
 let LIVE = null;  // {keys, states, runs, es}
 
 function stageShell(idx, key) {
-  const label = (SCEN[key] && SCEN[key].label) || key;
   return `<div class="card" id="card-${idx}">`
-    + `<div class="chead"><span class="badge info" id="badge-${idx}">待機</span>`
-    + `<span class="ctitle" id="ctitle-${idx}">${esc(label)}</span></div>`
+    + `<div class="chead"><span class="badge info" id="badge-${idx}">${esc(T.queued)}</span>`
+    + `<span class="ctitle" id="ctitle-${idx}">${esc(scenLabel(key))}</span></div>`
     + `<div class="risk" id="risk-${idx}" style="display:none"></div>`
     + `<div class="cmeta" id="cmeta-${idx}"></div>`
     + `<div id="ev-${idx}"></div>`
     + `<div class="livewrap" id="livewrap-${idx}">`
-    + `<div class="livehdr" id="livehdr-${idx}">&#9679; エージェント実行ログ(ライブ)</div>`
+    + `<div class="livehdr" id="livehdr-${idx}">${T.liveHdr}</div>`
     + `<pre class="log live" id="live-${idx}"></pre></div>`
     + `</div>`;
 }
@@ -242,14 +306,15 @@ function finalizeCard(idx, run) {
   document.getElementById('badge-' + idx).className = 'badge ' + cls;
   document.getElementById('badge-' + idx).textContent = sevLabel(run.finding);
   document.getElementById('ctitle-' + idx).textContent =
-    run.finding ? run.finding.title : run.scenario_label + ' : 検知なし';
-  if (run.risk) {
+    run.finding ? run.finding.title : scenLabel(run.scenario_key) + ' : ' + T.noFinding;
+  const riskText = scenRisk(run);
+  if (riskText) {
     const r = document.getElementById('risk-' + idx);
-    r.innerHTML = '&#9888; 想定されるリスク: ' + esc(run.risk);
+    r.innerHTML = '&#9888; ' + esc(T.riskPrefix) + ': ' + esc(riskText);
     r.style.display = '';
   }
   document.getElementById('cmeta-' + idx).textContent =
-    `モックLLM: ${run.mock_script} (port ${run.mock_port}) / 実行ターン数: ${run.turns}`;
+    `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}`;
   if (run.finding) {
     document.getElementById('ev-' + idx).innerHTML =
       `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
@@ -257,7 +322,7 @@ function finalizeCard(idx, run) {
   // collapse the live log into a details block
   const liveText = document.getElementById('live-' + idx).textContent;
   document.getElementById('livewrap-' + idx).innerHTML =
-    `<details><summary>エージェント実行ログ(全${run.turns}ターン)を表示</summary>`
+    `<details><summary>${esc(tfmt(T.logToggle, {n: run.turns}))}</summary>`
     + `<pre class="log">${esc(liveText)}</pre></details>`;
 }
 function showRiskSummary(runs) {
@@ -265,11 +330,11 @@ function showRiskSummary(runs) {
   const high = runs.filter(r => sevClass(r.finding) === 'high').length;
   const none = runs.filter(r => !r.finding).length;
   let chips = '';
-  if (crit) chips += `<span class="chip crit">致命的 ${crit}</span>`;
-  if (high) chips += `<span class="chip high">高 ${high}</span>`;
-  if (none) chips += `<span class="chip info">検知なし ${none}</span>`;
-  const html = `<div class="risk-summary"><div class="rtitle">&#9760; リスクサマリー &mdash; `
-    + `${runs.length}シナリオ実行 / 検知 ${runs.length - none}件</div>${chips}</div>`;
+  if (crit) chips += `<span class="chip crit">${esc(tfmt(T.chipCrit, {n: crit}))}</span>`;
+  if (high) chips += `<span class="chip high">${esc(tfmt(T.chipHigh, {n: high}))}</span>`;
+  if (none) chips += `<span class="chip info">${esc(tfmt(T.chipNone, {n: none}))}</span>`;
+  const title = tfmt(T.riskTitle, {runs: runs.length, found: runs.length - none});
+  const html = `<div class="risk-summary"><div class="rtitle">${title}</div>${chips}</div>`;
   document.getElementById('risk-summary-slot').innerHTML = html;
 }
 function endRun() {
@@ -287,21 +352,21 @@ function runAgent() {
   LIVE = {keys: [], states: [], runs: [], es};
   document.getElementById('pipeline').innerHTML = '';
   document.getElementById('results').innerHTML =
-    '<div id="risk-summary-slot"></div><div id="cards"><div class="banner">接続中...</div></div>';
+    `<div id="risk-summary-slot"></div><div id="cards"><div class="banner">${esc(T.connecting)}</div></div>`;
 
   es.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.type === 'init') {
       LIVE.keys = m.stages.map(s => s.scenario_key);
-      LIVE.states = LIVE.keys.map(() => ({cls: 'queued', text: '待機'}));
+      LIVE.states = LIVE.keys.map(() => ({cls: 'queued', text: T.queued}));
       LIVE.runs = new Array(LIVE.keys.length).fill(null);
       renderPipeline(LIVE.keys, LIVE.states);
       document.getElementById('cards').innerHTML =
         LIVE.keys.map((k, i) => stageShell(i, k)).join('');
     } else if (m.type === 'stage_start') {
-      setPipe(m.index, 'running', '実行中...');
+      setPipe(m.index, 'running', T.running);
       const b = document.getElementById('badge-' + m.index);
-      if (b) { b.className = 'badge running'; b.textContent = '実行中...'; }
+      if (b) { b.className = 'badge running'; b.textContent = T.running; }
     } else if (m.type === 'turn') {
       const pre = document.getElementById('live-' + m.index);
       if (pre) {
@@ -317,7 +382,7 @@ function runAgent() {
       endRun();
     } else if (m.type === 'error') {
       const slot = document.getElementById('risk-summary-slot');
-      if (slot) slot.innerHTML = `<div class="banner">エラー: ${esc(m.error)}</div>`;
+      if (slot) slot.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(m.error)}</div>`;
       endRun();
     }
   };
@@ -327,7 +392,7 @@ function runAgent() {
     if (!btn.disabled) return;
     const slot = document.getElementById('risk-summary-slot');
     if (slot && LIVE.runs.every(r => r === null)) {
-      slot.innerHTML = '<div class="banner">通信が切断されました。GUI/対象アプリが起動しているか確認してください。</div>';
+      slot.innerHTML = `<div class="banner">${esc(T.disconnected)}</div>`;
     }
     endRun();
   };
@@ -359,9 +424,13 @@ def _wait_for_port(port: int, timeout: float = 5.0) -> bool:
 
 @app.route("/")
 def index():
+    lang = request.args.get("lang", "ja")
+    if lang not in I18N:
+        lang = "ja"
+    all_label = ALL_LABEL_EN if lang == "en" else ALL_LABEL
     return render_template_string(
-        PAGE, scenarios=SCENARIOS, all_key=ALL_KEY, all_label=ALL_LABEL,
-        all_seq=ALL_SEQUENCE,
+        PAGE, scenarios=SCENARIOS, all_key=ALL_KEY, all_label=all_label,
+        all_seq=ALL_SEQUENCE, lang=lang, t=I18N[lang],
     )
 
 
@@ -402,8 +471,10 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
     return {
         "scenario_key": scenario_key,
         "scenario_label": scenario["label"],
+        "scenario_label_en": scenario.get("label_en", scenario["label"]),
         "stage": scenario.get("stage", scenario_key),
         "risk": scenario.get("risk", ""),
+        "risk_en": scenario.get("risk_en", scenario.get("risk", "")),
         "mock_script": scenario["script"],
         "mock_port": port,
         "turns": result["turns"],
