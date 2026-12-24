@@ -43,6 +43,8 @@ English: [`README.md`](README.md)
 | | `crosscheck_osv_ghsa.py` | OSV と GHSA の「修正版」が一致するかを突き合わせる | — | 公開API |
 | D. 手元の設定・コードの点検 | `ai_tool_config_secret_check.py` | AI開発ツールの設定ファイルに平文の秘密情報が無いか | — | なし |
 | | `llm_instruction_in_code_check.py` | コードや文書に埋め込まれた「LLM宛の指示」を探す | — | なし |
+| | `cloud_posture_check.py` | エクスポート済みクラウド棚卸し(JSONL)から設定ミス(公開ストレージ・IAM過剰付与・0.0.0.0/0開放SG)を洗い出す | —(own ID) | なし |
+| | `network_device_config_check.py` | 機器のrunning-configから設定不備(telnet・既定SNMP・vtyのACL欠如・弱いenable)を洗い出す | —(own ID) | なし |
 | E. 能動スキャンの補助 | `zgrab2_guard.py` | zgrab2 に渡す対象を、許可した範囲だけに絞る | — | なし(名前解決のみ) |
 | | `http_lite_banner.py` | HTTP/HTTPS のステータスと応答ヘッダを取る(zgrab2 の軽量な代替) | — | 能動 |
 | | `multi_proto_lite.py` | SSH・SMTP・Redis・TLS など21種のバナー取得/接続確認 | — | 能動 |

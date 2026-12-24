@@ -43,6 +43,8 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `crosscheck_osv_ghsa.py` | Checks whether OSV's and GHSA's "fixed version" agree | — | public API |
 | D. Local config / code review | `ai_tool_config_secret_check.py` | Are there plain-text secrets in AI dev tools' config files? | — | none |
 | | `llm_instruction_in_code_check.py` | Finds "instructions to an LLM" hidden in code and documents | — | none |
+| | `cloud_posture_check.py` | Flags CSPM misconfigs (public storage, IAM wildcard, security groups open to 0.0.0.0/0) in an exported cloud inventory (JSONL) | — (own IDs) | none |
+| | `network_device_config_check.py` | Flags misconfigs (telnet, default SNMP community, no vty ACL, weak enable) in an exported device running-config | — (own IDs) | none |
 | E. Active-scan helpers | `zgrab2_guard.py` | Narrows the targets fed to zgrab2 to the allowed ranges | — | none (DNS lookups only) |
 | | `http_lite_banner.py` | Grabs HTTP/HTTPS status and response headers (a lightweight zgrab2 stand-in) | — | active |
 | | `multi_proto_lite.py` | Banner grab / connection check for 21 protocols such as SSH, SMTP, Redis and TLS | — | active |
