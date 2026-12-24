@@ -72,7 +72,31 @@ python3 scripts/aggregate_host_checks.py collected/ --out fleet.md --json-out fl
 - どれか1ホストでも high があれば終了コード 1(CI や通知のトリガに使える)。
 - 壊れた/形の違う入力は「読み込めなかった入力」としてまとめて報告し、全体は止めない。
 
-### 4. SARIF の集約・可視化
+### 4. 俯瞰する / 画面から実行する(ブラウザ)
+
+`security-scan/fleet-dashboard.html` をブラウザで開く。2通りの使い方ができる。
+
+- **画面から実行(CLIほぼ不要)**: 同じPCで `python3 scripts/local_scan_server.py`(127.0.0.1 限定・
+  確認専用)を起動し、ブラウザで `http://127.0.0.1:8766/` を開く(サーバーがこのダッシュボードを
+  配る)。「このホストで今すぐ実行」ボタンを押すと、その場で `run_checks.py` が走り、結果が
+  ヒートマップに出る。CLIで打つのはサーバー起動の1回だけ。`fleet-dashboard.html` を file:// で
+  開いても同じボタンは使える(その場合は 127.0.0.1:8766 を直接呼ぶ)。
+- **結果を読み込む**: `aggregate_host_checks.py --json-out` の JSON、または各ホストの
+  `run_checks.py --json` 出力(複数可)を、ファイル選択・ドロップ・貼り付けで読み込む。別PCの
+  結果を集めて見るときはこちら。
+
+チェック×ホストのヒートマップ・ホスト別サマリに加え、次の2つが同じ画面で使える。
+
+- **トリアージ(例外管理)**: high の各指摘に「受容/緩和済み/誤検知」を理由メモ付きで記録できる
+  (この端末のブラウザに保存)。記録したものは「未対応 high」から除外され、推奨対処も表示される。
+  トリアージ内容は JSON でエクスポートできる。
+- **再スキャン差分**: 現在の結果を「ベースライン」として保存し、後日の再スキャンと比べて
+  「新規に出た high(再発・新規)」「直った high」を一覧できる。
+
+自己完結のローカルHTMLで、画面自体はネットワークに出ない(ボタン実行はローカルサーバー経由。
+サーバーも既定では外部送信しない。トリアージ/ベースラインはブラウザの localStorage に保存)。
+
+### 5. SARIF の集約・可視化
 
 - 集めた SARIF は `scripts/summarize.py` で Markdown / Elastic(ECS NDJSON)/ Datadog 形式に集計し、
   SIEM やダッシュボードへ流せる。
@@ -122,8 +146,9 @@ For company servers:
   Update directly for pending security updates. The runner runs whichever applies and skips the rest.
 - Collect results centrally with `--json` (pure JSON on stdout, human progress on stderr), e.g. over
   SSH/Ansible/cron. Merge the collected per-host JSON into one fleet view (per-host summary, check×host
-  matrix, high rollup) with `scripts/aggregate_host_checks.py`, and aggregate SARIF with
-  `scripts/summarize.py` into SIEM/dashboards.
+  matrix, high rollup) with `scripts/aggregate_host_checks.py`, or open `security-scan/fleet-dashboard.html`
+  in a browser and load that JSON for a heatmap view. Aggregate SARIF with `scripts/summarize.py` into
+  SIEM/dashboards.
 - `--include-network` (OSV lookup) sends your package names/versions to `api.osv.dev`; off by default.
   Mind your data-handling policy. Get sign-off/change-management even for your own servers.
 - Limits: not comprehensive; version/banner checks say "possibly affected", not "exploitable"; hosts

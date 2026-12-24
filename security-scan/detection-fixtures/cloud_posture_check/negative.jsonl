@@ -1,0 +1,4 @@
+{"type":"s3_bucket","name":"private-logs","public":false,"encrypted":true}
+{"type":"iam_policy","name":"read-only","actions":["s3:GetObject"],"resources":["arn:aws:s3:::x/*"]}
+{"type":"security_group","name":"web-sg","ingress":[{"cidr":"10.0.0.0/8","port":22},{"cidr":"0.0.0.0/0","port":443}]}
+{"type":"rds","name":"prod-db","public":false}
