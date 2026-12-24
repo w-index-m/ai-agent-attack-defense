@@ -72,6 +72,12 @@ td.c,th.c{text-align:center}
 .legend b{font-weight:700}
 .hide{display:none}
 .err{color:var(--crit);font-size:13px;margin-top:8px}
+tr.handled{opacity:.5}
+select.triage{font:inherit;font-size:12px;padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+input.tnote{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--ink);width:160px}
+.badge{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;color:#fff}
+.b-new{background:var(--crit)} .b-fixed{background:var(--good)} .b-same{background:var(--muted)}
+.rem{font-size:12px;color:var(--ink2)}
 code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}
 </style>
 </head>
@@ -135,8 +141,26 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     </section>
 
     <section>
-      <h2>high ロールアップ(対処優先)</h2>
+      <h2>トリアージ(対応が必要な high)</h2>
+      <p class="note">各指摘に「受容/緩和済み/誤検知」を記録できます(この端末のブラウザに保存)。
+        受容・緩和済み・誤検知にしたものは「未対応 high」から除外されます。</p>
+      <div class="row" style="margin-bottom:8px">
+        <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="hidehandled"> 対応済み/除外を隠す</label>
+        <button class="btn" id="exporttriage">トリアージをエクスポート(JSON)</button>
+      </div>
       <div id="rollup"></div>
+    </section>
+
+    <section>
+      <h2>再スキャン差分(ベースライン比較)</h2>
+      <p class="note">現在の結果を「ベースライン」として保存し、後日の再スキャン結果と比べて
+        「新規に出た high」「直った high」を確認します(この端末のブラウザに保存)。</p>
+      <div class="row">
+        <button class="btn" id="savebase">現在をベースラインに保存</button>
+        <button class="btn" id="cmpbase">ベースラインと比較</button>
+        <span id="basestate" class="note" style="margin:0"></span>
+      </div>
+      <div id="diff"></div>
     </section>
   </div>
 </div>
@@ -206,6 +230,53 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     return {label:entry.status||"?", cls:"skip"};
   }
 
+  // 推奨対処(チェック名ごと)。指摘の横に短い対処方針を出す。
+  var REMEDIATION={
+    os_patch_linux:"dnf update でRHSA(未適用のセキュリティ更新)を適用する。",
+    os_patch_windows:"Windows Update で未適用の更新を適用する。",
+    php:"PHP を修正版(例 8.3.36 以降)へアップグレードする。",
+    node:"Node.js を修正版へアップグレードする。",
+    bind:"BIND 9 を2026-10-21リリースの修正版へ更新する。",
+    python_brotli:"brotli / brotlicffi パッケージを修正版へ更新する。",
+    linux_kernel_syn:"カーネルを更新し再起動する(CVE-2026-98432)。",
+    linux_kernel_infinitycore:"カーネルを更新し再起動する(Infinity Core)。",
+    nemesiis_iis:".NET Framework / IIS の更新を適用する(NemesIIS)。",
+    f5_bigip_apm:"BIG-IP を修正版へ更新し、侵害痕跡も確認する。",
+    java_cacerts:"該当するルートCAを Java 信頼ストアから削除する。",
+    ai_tool_config_secret:"設定ファイルから平文の秘密情報を除去し、鍵をローテーションする。",
+    llm_instruction_in_code:"埋め込まれた『LLM宛の指示』を除去し、取り込み経路を見直す。"
+  };
+  function remediationFor(name){ return REMEDIATION[name]||"該当CVE/設定の修正版適用・設定見直しを行う。"; }
+
+  // トリアージ(受容・緩和・誤検知)の保存。キーは host|check。
+  var TKEY="aad-fleet-triage";
+  function loadTriage(){ try{return JSON.parse(localStorage.getItem(TKEY)||"{}");}catch(e){return {};} }
+  function saveTriage(t){ try{localStorage.setItem(TKEY,JSON.stringify(t));}catch(e){} }
+  function triageOf(host,check){ var t=loadTriage(); return t[host+"|"+check]||{status:"open",note:""}; }
+  function setTriage(host,check,status,note){
+    var t=loadTriage(); t[host+"|"+check]={status:status,note:note||""}; saveTriage(t);
+  }
+  var HANDLED={accepted:1,mitigated:1,false_positive:1};
+  var STATUS_LABEL={open:"未対応",accepted:"受容",mitigated:"緩和済み",false_positive:"誤検知"};
+
+  // high の指摘を (host, check, msg) のフラットな配列にする。
+  function highFindings(hosts){
+    var out=[];
+    hosts.forEach(function(h){
+      Object.keys(h.checks).forEach(function(n){
+        var e=h.checks[n];
+        if(e&&e.status==="ran"&&e.counts&&e.counts.error){
+          out.push({host:h.host,check:n,msg:e.top_message||""});
+        }
+      });
+    });
+    return out;
+  }
+
+  // ベースライン(high の集合)。再スキャン差分に使う。
+  var BKEY="aad-fleet-baseline";
+  function highKeySet(hosts){ var s={}; highFindings(hosts).forEach(function(f){ s[f.host+"|"+f.check]=f.msg; }); return s; }
+
   function render(hosts){
     if(!hosts.length){ return; }
     // チェック名の和(初出順)
@@ -220,9 +291,12 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
       var hi=(h.summary&&h.summary.high)||0;
       fleetHigh+=hi; if(hi) hostsWithHigh++;
     });
+    var findings=highFindings(hosts);
+    var openHigh=findings.filter(function(f){ return !HANDLED[triageOf(f.host,f.check).status]; }).length;
     var kpi=$("#kpis"); kpi.innerHTML="";
     [["ホスト数",hosts.length,""],["チェック種別",names.length,""],
-     ["high 合計",fleetHigh,fleetHigh?"crit":""],["high ありホスト",hostsWithHigh,hostsWithHigh?"crit":""]
+     ["未対応 high",openHigh,openHigh?"crit":""],
+     ["high 合計",fleetHigh,""],["high ありホスト",hostsWithHigh,""]
     ].forEach(function(k){
       var d=document.createElement("div"); d.className="kpi"+(k[2]?" "+k[2]:"");
       d.innerHTML='<div class="n">'+k[1]+'</div><div class="l">'+k[0]+'</div>'; kpi.appendChild(d);
@@ -243,30 +317,57 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     });
     html+="</tbody>"; t.innerHTML=html;
 
-    // high ロールアップ
-    var roll={};
-    hosts.forEach(function(h){
-      Object.keys(h.checks).forEach(function(n){
-        var e=h.checks[n];
-        if(e&&e.status==="ran"&&e.counts&&e.counts.error){
-          (roll[n]=roll[n]||{hostsArr:[],msg:""});
-          roll[n].hostsArr.push(h.host);
-          if(!roll[n].msg) roll[n].msg=e.top_message||"";
-        }
-      });
-    });
-    var rkeys=Object.keys(roll).sort(function(a,b){return roll[b].hostsArr.length-roll[a].hostsArr.length;});
-    var r=$("#rollup");
-    if(!rkeys.length){ r.innerHTML='<p class="note">high の指摘はどのホストにもありませんでした。</p>'; }
-    else{
-      var rh='<table><thead><tr><th>チェック</th><th>high のあったホスト</th><th>代表メッセージ</th></tr></thead><tbody>';
-      rkeys.forEach(function(n){
-        rh+="<tr><td>"+esc(n)+"</td><td>"+esc(roll[n].hostsArr.join(", "))+"</td><td>"+esc(roll[n].msg)+"</td></tr>";
-      });
-      rh+="</tbody></table>"; r.innerHTML=rh;
-    }
+    // トリアージ表(1指摘=1行。host×check の high)
+    renderTriage(findings);
 
     $("#report").classList.remove("hide");
+  }
+
+  function renderTriage(findings){
+    var r=$("#rollup");
+    if(!findings.length){ r.innerHTML='<p class="note">high の指摘はどのホストにもありませんでした。</p>'; return; }
+    var hideHandled=$("#hidehandled").checked;
+    // 未対応を上に、ホスト数の多いチェックを上に
+    findings.sort(function(a,b){
+      var ha=HANDLED[triageOf(a.host,a.check).status]?1:0, hb=HANDLED[triageOf(b.host,b.check).status]?1:0;
+      if(ha!==hb) return ha-hb;
+      return a.check<b.check?-1:(a.check>b.check?1:0);
+    });
+    var rows=0;
+    var rh='<table><thead><tr><th>ホスト</th><th>チェック</th><th>推奨対処</th><th>状態</th><th>メモ</th></tr></thead><tbody>';
+    findings.forEach(function(f){
+      var tr=triageOf(f.host,f.check), handled=!!HANDLED[tr.status];
+      if(hideHandled && handled) return;
+      rows++;
+      var key=esc(f.host)+"||"+esc(f.check);
+      var opts=["open","accepted","mitigated","false_positive"].map(function(s){
+        return '<option value="'+s+'"'+(tr.status===s?" selected":"")+'>'+STATUS_LABEL[s]+'</option>';
+      }).join("");
+      rh+='<tr class="'+(handled?"handled":"")+'" data-key="'+key+'">'
+        +'<td>'+esc(f.host)+'</td><td>'+esc(f.check)+'</td>'
+        +'<td class="rem" title="'+esc(f.msg)+'">'+esc(remediationFor(f.check))+'</td>'
+        +'<td><select class="triage" data-host="'+esc(f.host)+'" data-check="'+esc(f.check)+'">'+opts+'</select></td>'
+        +'<td><input class="tnote" data-host="'+esc(f.host)+'" data-check="'+esc(f.check)+'" value="'+esc(tr.note)+'" placeholder="受容理由・対応予定など"></td>'
+        +'</tr>';
+    });
+    rh+="</tbody></table>";
+    if(!rows) rh='<p class="note">(すべて対応済み/除外として隠れています)</p>'+rh;
+    r.innerHTML=rh;
+    // トリアージ変更ハンドラ
+    [].slice.call(r.querySelectorAll("select.triage")).forEach(function(sel){
+      sel.addEventListener("change",function(){
+        var host=sel.getAttribute("data-host"), check=sel.getAttribute("data-check");
+        var note=r.querySelector('input.tnote[data-host="'+CSS.escape(host)+'"][data-check="'+CSS.escape(check)+'"]');
+        setTriage(host,check,sel.value,note?note.value:"");
+        render(loaded);  // KPI(未対応high)と並び替えを更新
+      });
+    });
+    [].slice.call(r.querySelectorAll("input.tnote")).forEach(function(inp){
+      inp.addEventListener("change",function(){
+        var host=inp.getAttribute("data-host"), check=inp.getAttribute("data-check");
+        setTriage(host,check,triageOf(host,check).status,inp.value);
+      });
+    });
   }
 
   function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
@@ -346,6 +447,45 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
   // クリア
   $("#clear").addEventListener("click",function(){
     $("#paste").value=""; loaded=[]; $("#report").classList.add("hide"); clrErr(); $("#runstate").textContent="";
+  });
+
+  // トリアージ: 対応済みを隠す / エクスポート
+  $("#hidehandled").addEventListener("change",function(){ if(loaded.length) render(loaded); });
+  $("#exporttriage").addEventListener("click",function(){
+    var blob=new Blob([JSON.stringify(loadTriage(),null,2)],{type:"application/json"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download="fleet-triage.json"; a.click(); URL.revokeObjectURL(a.href);
+  });
+
+  // 再スキャン差分(ベースライン)
+  $("#savebase").addEventListener("click",function(){
+    if(!loaded.length){ $("#basestate").textContent="先に結果を読み込んでください。"; return; }
+    var base={ts:new Date().toISOString(), keys:highKeySet(loaded)};
+    try{ localStorage.setItem(BKEY,JSON.stringify(base)); }catch(e){}
+    $("#basestate").textContent="ベースライン保存: "+base.ts+"(high "+Object.keys(base.keys).length+"件)";
+    $("#diff").innerHTML="";
+  });
+  $("#cmpbase").addEventListener("click",function(){
+    var raw; try{ raw=JSON.parse(localStorage.getItem(BKEY)||"null"); }catch(e){ raw=null; }
+    if(!raw){ $("#diff").innerHTML='<p class="note">ベースラインがありません。先に「現在をベースラインに保存」を押してください。</p>'; return; }
+    if(!loaded.length){ $("#diff").innerHTML='<p class="note">比較する現在の結果がありません。</p>'; return; }
+    var now=highKeySet(loaded), base=raw.keys||{};
+    var added=[], fixed=[], same=[];
+    Object.keys(now).forEach(function(k){ if(base[k]==null) added.push(k); else same.push(k); });
+    Object.keys(base).forEach(function(k){ if(now[k]==null) fixed.push(k); });
+    function keyCell(k){ var p=k.split("|"); return esc(p[0])+" / "+esc(p[1]); }
+    var h='<p class="note">ベースライン('+esc(raw.ts||"")+')との比較: '
+      +'<span class="badge b-new">新規 '+added.length+'</span> '
+      +'<span class="badge b-fixed">直った '+fixed.length+'</span> '
+      +'<span class="badge b-same">継続 '+same.length+'</span></p>';
+    function list(title,arr,cls){
+      if(!arr.length) return "";
+      var s='<p style="margin:8px 0 2px"><b>'+title+'</b></p><table><thead><tr><th>ホスト</th><th>チェック</th></tr></thead><tbody>';
+      arr.forEach(function(k){ var p=k.split("|"); s+="<tr><td>"+esc(p[0])+"</td><td>"+esc(p[1])+"</td></tr>"; });
+      return s+"</tbody></table>";
+    }
+    h+=list("新規に出た high(再発・新規)",added)+list("直った high(ベースラインにあり今回なし)",fixed);
+    $("#diff").innerHTML=h;
   });
 
   // サンプル(実際の run_checks の出力を模した2ホスト分)
