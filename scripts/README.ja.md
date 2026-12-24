@@ -297,6 +297,7 @@ F・G は個別に書きます。
 - **機械可読な出力**: `--json` を付けると、構造化結果(`{"checks": [...], "summary": {...}}`)を標準出力にJSONで出し、人向けの進捗は標準エラーへ回します。スクリプトやエージェントから1回の実行で結果をパースしたいとき向け。`--json-summary ファイル` は同じ内容をファイルにも書きます。
 - **終了コード**: high(SARIF の `level: error`)が 1 件でもあれば 1、無ければ 0。
 - **例**: `python3 scripts/run_checks.py`、`python3 scripts/run_checks.py --list`、`python3 scripts/run_checks.py --only php,node`、`python3 scripts/run_checks.py --json`、`python3 scripts/run_checks.py --include-network`
+- **詳しい説明(会社サーバー運用向けの手順を含む)**: [run-checks-notes.md](../security-scan/run-checks-notes.md)
 
 ### `patch_suggest.py`
 - **何をするか**: 診断結果のフォルダから修正案の diff を作ります。Semgrep/SARIF の指摘は自前の LLM(OpenAI 互換、既定 `http://localhost:11434/v1`)に最小限の diff を作らせ、Trivy の脆弱性は LLM を使わずに版の表記だけを書き換えます。gitleaks と netcheck/zgrab2 は対象外です。**自動では適用しません**。`--apply` で1件ずつ人が y/N で確認します。LLM が作った diff は、変更範囲・行数・不可視文字・新しい通信やコード実行の追加などを規則で検査し、通らなければ捨てます。

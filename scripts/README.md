@@ -297,6 +297,7 @@ All three use the same allowed-range check as `netcheck/netcheck.py` (defaults 1
 - **Machine-readable output**: `--json` prints the structured result (`{"checks": [...], "summary": {...}}`) to stdout and routes the human progress to stderr, so a script or agent gets parseable results in one run; `--json-summary FILE` writes the same object to a file.
 - **Exit codes**: 1 if any high finding (SARIF `level: error`) is present, else 0.
 - **Example**: `python3 scripts/run_checks.py`, `python3 scripts/run_checks.py --list`, `python3 scripts/run_checks.py --only php,node`, `python3 scripts/run_checks.py --json`, `python3 scripts/run_checks.py --include-network`
+- **More (including company-server operation)**: [run-checks-notes.md](../security-scan/run-checks-notes.md)
 
 ### `patch_suggest.py`
 - **What it does**: Drafts fix diffs from a folder of scan results. For Semgrep/SARIF findings it asks your own LLM (OpenAI-compatible, default `http://localhost:11434/v1`) for a minimal diff; for Trivy vulnerabilities it just rewrites the version string, with no LLM. gitleaks and netcheck/zgrab2 findings are out of scope. **Nothing is applied automatically**: `--apply` asks y/N for each diff. LLM-made diffs are checked by fixed rules (scope, line count, invisible characters, newly added network calls or code execution, …) and dropped if they fail.
