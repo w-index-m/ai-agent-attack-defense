@@ -78,6 +78,9 @@ input.tnote{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--l
 .badge{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;color:#fff}
 .b-new{background:var(--crit)} .b-fixed{background:var(--good)} .b-same{background:var(--muted)}
 .rem{font-size:12px;color:var(--ink2)}
+.pri{display:inline-block;min-width:34px;text-align:center;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;color:#fff}
+.pri-high{background:var(--crit)} .pri-mid{background:var(--warn)} .pri-low{background:var(--muted)}
+#crit label{display:inline-flex;align-items:center;gap:6px;margin:0 14px 8px 0;font-size:13px;color:var(--ink2)}
 code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}
 </style>
 </head>
@@ -141,12 +144,21 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     </section>
 
     <section>
+      <h2>ホスト重要度(優先度に反映)</h2>
+      <p class="note">各ホストの業務重要度を設定すると、トリアージの「優先度」に反映されます
+        (重要度 × 影響ホスト数。この端末のブラウザに保存)。</p>
+      <div id="crit"></div>
+    </section>
+
+    <section>
       <h2>トリアージ(対応が必要な high)</h2>
       <p class="note">各指摘に「受容/緩和済み/誤検知」を記録できます(この端末のブラウザに保存)。
         受容・緩和済み・誤検知にしたものは「未対応 high」から除外されます。</p>
       <div class="row" style="margin-bottom:8px">
         <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="hidehandled"> 対応済み/除外を隠す</label>
+        <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="highonly"> 高優先のみ</label>
         <button class="btn" id="exporttriage">トリアージをエクスポート(JSON)</button>
+        <button class="btn" id="exportticket">未対応をチケット用に(Markdown)</button>
       </div>
       <div id="rollup"></div>
     </section>
@@ -277,6 +289,39 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
   var BKEY="aad-fleet-baseline";
   function highKeySet(hosts){ var s={}; highFindings(hosts).forEach(function(f){ s[f.host+"|"+f.check]=f.msg; }); return s; }
 
+  // ホスト重要度(業務上の重要度)。優先度の算出に使う。
+  var CKEY="aad-fleet-criticality";
+  var CRIT_WEIGHT={high:3,mid:2,low:1}, CRIT_LABEL={high:"高",mid:"中",low:"低"};
+  function loadCrit(){ try{return JSON.parse(localStorage.getItem(CKEY)||"{}");}catch(e){return {};} }
+  function critOf(host){ var c=loadCrit(); return c[host]||"mid"; }
+  function setCrit(host,level){ var c=loadCrit(); c[host]=level; try{localStorage.setItem(CKEY,JSON.stringify(c));}catch(e){} }
+
+  // 優先度 = 重要度(高3/中2/低1)×2 + 影響ホスト数(最大3)。高>=6 / 中>=4 / 低。
+  function priorityOf(host, exposure){
+    var score=CRIT_WEIGHT[critOf(host)]*2 + Math.min(exposure||1,3);
+    var bucket = score>=6 ? "high" : (score>=4 ? "mid" : "low");
+    return {score:score, bucket:bucket};
+  }
+  // チェックごとの影響ホスト数(high)
+  function exposureMap(findings){
+    var m={}; findings.forEach(function(f){ m[f.check]=(m[f.check]||0)+1; }); return m;
+  }
+
+  function renderCrit(hosts){
+    var c=$("#crit"), html="";
+    hosts.forEach(function(h){
+      var cur=critOf(h.host);
+      var opts=["high","mid","low"].map(function(l){
+        return '<option value="'+l+'"'+(cur===l?" selected":"")+'>'+CRIT_LABEL[l]+'</option>';
+      }).join("");
+      html+='<label>'+esc(h.host)+' <select class="triage critsel" data-host="'+esc(h.host)+'">'+opts+'</select></label>';
+    });
+    c.innerHTML=html;
+    [].slice.call(c.querySelectorAll("select.critsel")).forEach(function(sel){
+      sel.addEventListener("change",function(){ setCrit(sel.getAttribute("data-host"),sel.value); render(loaded); });
+    });
+  }
+
   function render(hosts){
     if(!hosts.length){ return; }
     // チェック名の和(初出順)
@@ -317,33 +362,39 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     });
     html+="</tbody>"; t.innerHTML=html;
 
-    // トリアージ表(1指摘=1行。host×check の high)
+    // ホスト重要度UI + トリアージ表(1指摘=1行。host×check の high)
+    renderCrit(hosts);
     renderTriage(findings);
 
     $("#report").classList.remove("hide");
   }
 
+  var PRI_LABEL={high:"高",mid:"中",low:"低"};
   function renderTriage(findings){
     var r=$("#rollup");
     if(!findings.length){ r.innerHTML='<p class="note">high の指摘はどのホストにもありませんでした。</p>'; return; }
-    var hideHandled=$("#hidehandled").checked;
-    // 未対応を上に、ホスト数の多いチェックを上に
+    var hideHandled=$("#hidehandled").checked, highOnly=$("#highonly").checked;
+    var exp=exposureMap(findings);
+    findings.forEach(function(f){ f._pri=priorityOf(f.host, exp[f.check]); });
+    // 未対応を上に、優先度スコアの高い順、次にチェック名
     findings.sort(function(a,b){
       var ha=HANDLED[triageOf(a.host,a.check).status]?1:0, hb=HANDLED[triageOf(b.host,b.check).status]?1:0;
       if(ha!==hb) return ha-hb;
+      if(b._pri.score!==a._pri.score) return b._pri.score-a._pri.score;
       return a.check<b.check?-1:(a.check>b.check?1:0);
     });
     var rows=0;
-    var rh='<table><thead><tr><th>ホスト</th><th>チェック</th><th>推奨対処</th><th>状態</th><th>メモ</th></tr></thead><tbody>';
+    var rh='<table><thead><tr><th>優先度</th><th>ホスト</th><th>チェック</th><th>推奨対処</th><th>状態</th><th>メモ</th></tr></thead><tbody>';
     findings.forEach(function(f){
       var tr=triageOf(f.host,f.check), handled=!!HANDLED[tr.status];
       if(hideHandled && handled) return;
+      if(highOnly && f._pri.bucket!=="high") return;
       rows++;
-      var key=esc(f.host)+"||"+esc(f.check);
       var opts=["open","accepted","mitigated","false_positive"].map(function(s){
         return '<option value="'+s+'"'+(tr.status===s?" selected":"")+'>'+STATUS_LABEL[s]+'</option>';
       }).join("");
-      rh+='<tr class="'+(handled?"handled":"")+'" data-key="'+key+'">'
+      rh+='<tr class="'+(handled?"handled":"")+'">'
+        +'<td><span class="pri pri-'+f._pri.bucket+'">'+PRI_LABEL[f._pri.bucket]+'</span></td>'
         +'<td>'+esc(f.host)+'</td><td>'+esc(f.check)+'</td>'
         +'<td class="rem" title="'+esc(f.msg)+'">'+esc(remediationFor(f.check))+'</td>'
         +'<td><select class="triage" data-host="'+esc(f.host)+'" data-check="'+esc(f.check)+'">'+opts+'</select></td>'
@@ -449,12 +500,34 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     $("#paste").value=""; loaded=[]; $("#report").classList.add("hide"); clrErr(); $("#runstate").textContent="";
   });
 
-  // トリアージ: 対応済みを隠す / エクスポート
+  // トリアージ: 対応済みを隠す / 高優先のみ / エクスポート
   $("#hidehandled").addEventListener("change",function(){ if(loaded.length) render(loaded); });
+  $("#highonly").addEventListener("change",function(){ if(loaded.length) render(loaded); });
   $("#exporttriage").addEventListener("click",function(){
     var blob=new Blob([JSON.stringify(loadTriage(),null,2)],{type:"application/json"});
     var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
     a.download="fleet-triage.json"; a.click(); URL.revokeObjectURL(a.href);
+  });
+  // 未対応の high を、チケットに貼れる Markdown として書き出す(優先度順)。
+  $("#exportticket").addEventListener("click",function(){
+    if(!loaded.length){ showErr("先に結果を読み込んでください。"); return; }
+    var findings=highFindings(loaded).filter(function(f){ return !HANDLED[triageOf(f.host,f.check).status]; });
+    var exp=exposureMap(highFindings(loaded));
+    findings.forEach(function(f){ f._pri=priorityOf(f.host, exp[f.check]); });
+    findings.sort(function(a,b){ return b._pri.score-a._pri.score; });
+    var md="# 脆弱性トリアージ: 未対応の high ("+findings.length+"件)\n\n";
+    if(!findings.length){ md+="未対応の high はありません。\n"; }
+    findings.forEach(function(f){
+      var tr=triageOf(f.host,f.check);
+      md+="## [優先度 "+PRI_LABEL[f._pri.bucket]+"] "+f.host+" / "+f.check+"\n";
+      md+="- 推奨対処: "+remediationFor(f.check)+"\n";
+      if(f.msg) md+="- 内容: "+String(f.msg).replace(/\n/g," ")+"\n";
+      if(tr.note) md+="- メモ: "+tr.note+"\n";
+      md+="\n";
+    });
+    var blob=new Blob([md],{type:"text/markdown"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download="fleet-tickets.md"; a.click(); URL.revokeObjectURL(a.href);
   });
 
   // 再スキャン差分(ベースライン)

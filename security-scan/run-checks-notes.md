@@ -59,6 +59,23 @@ done
 - `collected/<host>.json` に構造化結果、`.log` に人向けの進捗(標準エラー)が分かれて残る。
 - 各ホストに SARIF も残したい場合は `--results-dir /var/log/host-checks` 等を指定する。
 
+#### 定期再スキャン(スケジュール)
+
+「直ったか・再発していないか」を見るには、各ホストで定期実行して結果を貯める。確認専用なので
+cron 等に載せて問題ない(攻撃も外部送信もしない)。ダッシュボードの「再スキャン差分」と
+組み合わせると、前回との差分(新規/直った high)が追える。
+
+```bash
+# Linux: 毎朝6時に実行(crontab -e)。確認専用。
+0 6 * * * cd /opt/ai-agent-attack-defense && python3 scripts/run_checks.py --json > "/var/log/host-checks/$(hostname)-$(date +\%F).json" 2>/dev/null
+```
+
+```text
+# systemd timer を使う場合は run_checks.py を ExecStart にした .service + .timer を置く。
+# Windows: タスクスケジューラで "python scripts\run_checks.py --json" を毎日実行し、
+#          出力を共有フォルダに保存する。
+```
+
 ### 3. ホスト横断で集約
 
 集めた `collected/*.json` は `scripts/aggregate_host_checks.py` で1つにまとめられる。ホスト別
@@ -89,7 +106,9 @@ python3 scripts/aggregate_host_checks.py collected/ --out fleet.md --json-out fl
 
 - **トリアージ(例外管理)**: high の各指摘に「受容/緩和済み/誤検知」を理由メモ付きで記録できる
   (この端末のブラウザに保存)。記録したものは「未対応 high」から除外され、推奨対処も表示される。
-  トリアージ内容は JSON でエクスポートできる。
+  各ホストに業務重要度(高/中/低)を設定すると、重要度 × 影響ホスト数で「優先度」が付き、
+  高優先だけに絞り込める。未対応の high は、チケットに貼れる Markdown として書き出せる。
+  トリアージ内容は JSON でもエクスポートできる。
 - **再スキャン差分**: 現在の結果を「ベースライン」として保存し、後日の再スキャンと比べて
   「新規に出た high(再発・新規)」「直った high」を一覧できる。
 
