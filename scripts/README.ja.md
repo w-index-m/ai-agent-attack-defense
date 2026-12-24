@@ -51,6 +51,7 @@ English: [`README.md`](README.md)
 | G. CI・補助 | `summarize.py` | CI の診断結果を集計し、Markdown / Elastic / Datadog 形式で出す | — | なし |
 | | `run_detection_regression.py` | A・B のスクリプトが壊れていないかを合成ログで確かめる回帰テスト | — | なし |
 | | `run_checks.py` | ホスト側のバージョン/パッチ/設定チェック(B・D群)を1回でまとめて実行し、各SARIFとサマリを出す | — | 既定はなし(`--include-network`でOSV照合を追加) |
+| | `aggregate_host_checks.py` | 複数ホストの `run_checks.py --json` 出力を、ホスト×チェックのマトリクスとhighロールアップに集約 | — | なし |
 | | `patch_suggest.py` | 診断結果から修正案(diff)を作る。適用は1件ずつ人が確認 | — | 自前のLLMへ送信 |
 | | `local_scan_server.py` | `vuln_triage.html` から各ツールを呼び出すためのローカル専用サーバー | — | 127.0.0.1 で待ち受け |
 | | `local_scan_selfcheck.py` | 上のサーバーがこの端末で動くかをまとめて確かめる | — | 127.0.0.1 のみ |
@@ -298,6 +299,11 @@ F・G は個別に書きます。
 - **終了コード**: high(SARIF の `level: error`)が 1 件でもあれば 1、無ければ 0。
 - **例**: `python3 scripts/run_checks.py`、`python3 scripts/run_checks.py --list`、`python3 scripts/run_checks.py --only php,node`、`python3 scripts/run_checks.py --json`、`python3 scripts/run_checks.py --include-network`
 - **詳しい説明(会社サーバー運用向けの手順を含む)**: [run-checks-notes.md](../security-scan/run-checks-notes.md)
+
+### `aggregate_host_checks.py`
+- **何をするか**: 複数ホストから集めた `run_checks.py --json` 出力を1つにまとめます。ホスト別サマリ、チェック×ホストのマトリクス(`H<n>`=high / `M<n>`=medium / `ok` / `skip` / `-`=非該当チェック)、どのホストのどのチェックに high があるかの「high ロールアップ」を出します。ファイル・ディレクトリ・glob を受け付け、ホスト名は各ファイル名から取ります。壊れた/形の違う入力は節にまとめて報告し、全体は止めません。
+- **終了コード**: どれか1ホストでも high があれば 1、無ければ 0。
+- **例**: `python3 scripts/aggregate_host_checks.py collected/`、`python3 scripts/aggregate_host_checks.py 'collected/*.json' --out fleet.md --json-out fleet.json`
 
 ### `patch_suggest.py`
 - **何をするか**: 診断結果のフォルダから修正案の diff を作ります。Semgrep/SARIF の指摘は自前の LLM(OpenAI 互換、既定 `http://localhost:11434/v1`)に最小限の diff を作らせ、Trivy の脆弱性は LLM を使わずに版の表記だけを書き換えます。gitleaks と netcheck/zgrab2 は対象外です。**自動では適用しません**。`--apply` で1件ずつ人が y/N で確認します。LLM が作った diff は、変更範囲・行数・不可視文字・新しい通信やコード実行の追加などを規則で検査し、通らなければ捨てます。

@@ -59,7 +59,20 @@ done
 - `collected/<host>.json` に構造化結果、`.log` に人向けの進捗(標準エラー)が分かれて残る。
 - 各ホストに SARIF も残したい場合は `--results-dir /var/log/host-checks` 等を指定する。
 
-### 3. 集約・可視化
+### 3. ホスト横断で集約
+
+集めた `collected/*.json` は `scripts/aggregate_host_checks.py` で1つにまとめられる。ホスト別
+サマリ・チェック×ホストのマトリクス・「high ロールアップ(どのホストのどのチェックに high が
+あるか)」を Markdown で出し、`--json-out` で機械可読な集約も出す。
+
+```bash
+python3 scripts/aggregate_host_checks.py collected/ --out fleet.md --json-out fleet.json
+```
+
+- どれか1ホストでも high があれば終了コード 1(CI や通知のトリガに使える)。
+- 壊れた/形の違う入力は「読み込めなかった入力」としてまとめて報告し、全体は止めない。
+
+### 4. SARIF の集約・可視化
 
 - 集めた SARIF は `scripts/summarize.py` で Markdown / Elastic(ECS NDJSON)/ Datadog 形式に集計し、
   SIEM やダッシュボードへ流せる。
@@ -108,7 +121,9 @@ For company servers:
   `os_patch_check_windows.py --windows-pending` for Windows) — it asks the package manager / Windows
   Update directly for pending security updates. The runner runs whichever applies and skips the rest.
 - Collect results centrally with `--json` (pure JSON on stdout, human progress on stderr), e.g. over
-  SSH/Ansible/cron, then aggregate SARIF with `scripts/summarize.py` into SIEM/dashboards.
+  SSH/Ansible/cron. Merge the collected per-host JSON into one fleet view (per-host summary, check×host
+  matrix, high rollup) with `scripts/aggregate_host_checks.py`, and aggregate SARIF with
+  `scripts/summarize.py` into SIEM/dashboards.
 - `--include-network` (OSV lookup) sends your package names/versions to `api.osv.dev`; off by default.
   Mind your data-handling policy. Get sign-off/change-management even for your own servers.
 - Limits: not comprehensive; version/banner checks say "possibly affected", not "exploitable"; hosts
