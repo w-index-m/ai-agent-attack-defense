@@ -54,6 +54,7 @@ English: [`README.md`](README.md)
 | | `run_detection_regression.py` | A・B のスクリプトが壊れていないかを合成ログで確かめる回帰テスト | — | なし |
 | | `run_checks.py` | ホスト側のバージョン/パッチ/設定チェック(B・D群)を1回でまとめて実行し、各SARIFとサマリを出す | — | 既定はなし(`--include-network`でOSV照合を追加) |
 | | `aggregate_host_checks.py` | 複数ホストの `run_checks.py --json` 出力を、ホスト×チェックのマトリクスとhighロールアップに集約 | — | なし |
+| | `scanlog_to_replay.py` | Webアクセスログ(auto_vuln_scanner/PoCの実行)を attack-replay.html 用のイベントJSONLに変換 | — | なし |
 | | `patch_suggest.py` | 診断結果から修正案(diff)を作る。適用は1件ずつ人が確認 | — | 自前のLLMへ送信 |
 | | `local_scan_server.py` | `vuln_triage.html` / `fleet-dashboard.html` から各ツールを呼び出すためのローカル専用サーバー | — | 127.0.0.1 で待ち受け |
 | | `local_scan_selfcheck.py` | 上のサーバーがこの端末で動くかをまとめて確かめる | — | 127.0.0.1 のみ |
