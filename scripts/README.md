@@ -50,6 +50,7 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `audit_log.py` | Verifies a tamper-evident audit log (hash chain) | — | none |
 | G. CI / helpers | `summarize.py` | Aggregates CI scan results into Markdown / Elastic / Datadog output | — | none |
 | | `run_detection_regression.py` | Regression test: runs the A and B scripts on synthetic logs to confirm they still work | — | none |
+| | `run_checks.py` | Runs the host-side version/patch/config checks (groups B and D) in one pass, writes each SARIF plus a summary | — | none by default (`--include-network` adds the OSV check) |
 | | `patch_suggest.py` | Drafts fix diffs from scan results; a person approves each one before it's applied | — | sends to your own LLM |
 | | `local_scan_server.py` | Local-only server that lets `vuln_triage.html` run the tools | — | listens on 127.0.0.1 |
 | | `local_scan_selfcheck.py` | Checks whether that server can run on this machine | — | 127.0.0.1 only |
@@ -289,6 +290,13 @@ All three use the same allowed-range check as `netcheck/netcheck.py` (defaults 1
 - **What it does**: Uses the synthetic logs in `security-scan/detection-fixtures/<script>/` (positive / negative). For the 12 A scripts it checks exit codes (1 for positive, 0 for negative); for 8 B scripts (including `f5_bigip_apm_check.py`) it checks the SARIF contents. It runs in CI. The active tools in E and G, the OS patch checks and `patch_suggest.py` are out of scope.
 - **Exit codes**: 0 = everything as expected / 1 = something is broken.
 - **Example**: `python3 scripts/run_detection_regression.py --out regression.json`
+
+### `run_checks.py`
+- **What it does**: Runs the host-side, check-only scripts (the B-group version/patch checks and the D-group config audits) in a single pass. Each check's SARIF is written to `results/`, plus a summary (`host_checks_summary.md`, and JSON with `--json-summary`). Checks that don't apply to this host (no `dnf`, not Windows, no `php`, …) are reported as `skip` and the runner moves on; one failing check never stops the whole run.
+- **Safety**: by default it does not run network checks (`dep_cve_check.py`'s OSV lookup) — add them with `--include-network`. It never invokes ownership-gated network modes such as `bind`'s `--query`; it uses only the local `named -v` read. The A-group log-analysis scripts need log input and are out of scope here (use `run_detection_regression.py` or each script directly).
+- **Machine-readable output**: `--json` prints the structured result (`{"checks": [...], "summary": {...}}`) to stdout and routes the human progress to stderr, so a script or agent gets parseable results in one run; `--json-summary FILE` writes the same object to a file.
+- **Exit codes**: 1 if any high finding (SARIF `level: error`) is present, else 0.
+- **Example**: `python3 scripts/run_checks.py`, `python3 scripts/run_checks.py --list`, `python3 scripts/run_checks.py --only php,node`, `python3 scripts/run_checks.py --json`, `python3 scripts/run_checks.py --include-network`
 
 ### `patch_suggest.py`
 - **What it does**: Drafts fix diffs from a folder of scan results. For Semgrep/SARIF findings it asks your own LLM (OpenAI-compatible, default `http://localhost:11434/v1`) for a minimal diff; for Trivy vulnerabilities it just rewrites the version string, with no LLM. gitleaks and netcheck/zgrab2 findings are out of scope. **Nothing is applied automatically**: `--apply` asks y/N for each diff. LLM-made diffs are checked by fixed rules (scope, line count, invisible characters, newly added network calls or code execution, …) and dropped if they fail.
