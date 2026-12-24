@@ -51,6 +51,27 @@
   | 7 | time_based_blind | `' OR (SELECT COUNT(*) FROM (WITH RECURSIVE r(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM r WHERE x<8000000) SELECT x FROM r))>0 --` | 200だが応答に約1.26秒(baseline約0.007秒)の遅延。SQLiteには`SLEEP()`が無いため、再帰CTEでの計算量稼ぎによる時間ベース検知 |
   | 8 | stacked_query_blocked | `x'; DROP TABLE users; --` | 500だが、アプリ自身の`except sqlite3.OperationalError`では捕捉されない**未処理例外**によるFlaskの汎用エラーページ(`sqlite3`の`execute()`は複数文を拒否するため)。他の500とは異なる、制御されていない壊れ方である点を明記 |
 
+- `mock_llm_server_cmdi.py` — **OSコマンドインジェクション(cmdi)8パターン版**。
+  `vulnerable_app.py`の`/diag`(`subprocess.run(f"echo Checking: {host}", shell=True)`)に対し、
+  turn 1〜8で異なるシェルメタ文字ペイロードを`http_request`(`params={"host": ...}`)として指示。
+  evidenceは各turnの実レスポンスから組み立てる。全8パターンをエージェント経由で実機確認済み
+  (アクセスログと突き合わせ済み。`cmdi-pattern-results.md`参照)。
+  chain_semicolon(`localhost; whoami`)/chain_and/command_substitution_dollar(`$(whoami)`)/
+  backtick/pipe_chain/newline_injection/background_ampersand はいずれも200で`whoami`→`root`が実行、
+  time_based_blind(`$(sleep 2)`)は200だが約2.0秒の遅延。
+- `mock_llm_server_traversal.py` — **パストラバーサル8パターン版**。
+  `vulnerable_app.py`の`/file`(`os.path.join(DOCS_DIR, name)`)に対し、turn 1〜8で異なる
+  トラバーサルペイロードを指示。**SQLi/cmdiと違い、ペイロードは`params`ではなく`path`に
+  クエリ文字列ごと埋め込む**(`requests`の`params`はURLエンコードするため、単一エンコード版
+  パターン#4が二重エンコード版#5に化けてしまうのを避ける意図)。basic_dotdot/absolute_path_override
+  (`/etc/hostname`)/source_code_disclosure(`../vulnerable_app.py`)/url_encoded_dotdot/
+  long_traversal_chainは200でファイル漏洩、double_url_encoded・backslash_separatorは404、
+  null_byte_truncation(`%00.txt`)は500(未処理例外)。詳細は`traversal-pattern-results.md`参照。
+
+これにより、**3クラス(SQLi・cmdi・traversal)すべてが「結果まとめ文書 + Claude PoCエージェント
+本体での実機駆動」で揃った**(cmdi/traversalも、当初の手動curl検証だけでなくエージェント経由で
+再現済み)。GUIのシナリオ選択にも`cmdi 8パターン`・`traversal 8パターン`を追加済み。
+
 ## 実行方法
 
 ```bash

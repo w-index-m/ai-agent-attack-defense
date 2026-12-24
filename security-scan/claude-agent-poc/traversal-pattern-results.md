@@ -9,6 +9,12 @@ SQLi・cmdiと同じ形式(8パターン)でまとめる。`sqli-pattern-results
 実際に`curl`を送って手動確認済み(2026-12-24)。対象は本リポジトリ所有の
 意図的に脆弱なデモアプリのみ。
 
+> **2026-12-24 追記**: 上記8パターンは、`security-scan/claude-agent-poc/`の
+> Claude自作ReActエージェント本体でも実機駆動して確認済み
+> (専用モック`mock_llm_server_traversal.py`経由で`/file`へ送信、
+> エージェントの各ターンの実レスポンス=`vulnerable_app.py`のアクセスログと一致)。
+> 当初の手動`curl`検証に加え、エージェント経由でも同じ結果を再現した。
+
 ## お客様向けのリスク(ビジネス影響)
 
 traversalの最大の懸念は**機密ファイル・ソースコードの持ち出し**。`/etc/passwd`のような
