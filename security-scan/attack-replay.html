@@ -71,22 +71,32 @@ th{background:var(--surface2);position:sticky;top:0}
 /* サイバービュー(ダーク固定): どこに対して何がOKだったか */
 .cyber{background:#0b1016;border:1px solid #1c2430;border-radius:12px;padding:16px;margin-top:6px}
 .cgrid{display:flex;flex-wrap:wrap;gap:10px}
-.cnode{min-width:84px;border-radius:10px;padding:8px 10px;background:#121a24;border:1px solid #223042;
-  font-family:ui-monospace,Menlo,Consolas,monospace;color:#cfe3ff;line-height:1.3}
-.cnode .cp{font-size:15px;font-weight:700}
-.cnode .ch{font-size:11px;color:#7f93a8}
-.cnode .ca{font-size:10px;margin-top:3px;letter-spacing:.02em}
-.cnode.ok-enum{border-color:#2a78d6;box-shadow:0 0 0 1px #2a78d6 inset}
-.cnode.ok-auth{border-color:#8a63d2;box-shadow:0 0 10px -2px #8a63d2,0 0 0 1px #8a63d2 inset}
-.cnode.ok-exploit{border-color:#ff5a5a;box-shadow:0 0 12px -2px #ff5a5a,0 0 0 1px #ff5a5a inset}
-.cnode.ok-post{border-color:#e8a13a;box-shadow:0 0 12px -2px #e8a13a,0 0 0 1px #e8a13a inset}
-.cnode.ok-pivot{border-color:#2fcf8e;box-shadow:0 0 12px -2px #2fcf8e,0 0 0 1px #2fcf8e inset}
-.cnode.ok-exfil{border-color:#ff5aa6;box-shadow:0 0 14px -1px #ff5aa6,0 0 0 1px #ff5aa6 inset}
-.cnode.blocked{opacity:.55;border-style:dashed}
-.cnode.probed{opacity:.6}
-.cnode.now{outline:2px solid #fff;outline-offset:1px}
-.cnode.attacker{border-color:#e8e8e8;background:#1a2230;color:#eef4ff}
+.cgrid{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cnode{width:104px;height:98px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;
+  clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%);
+  background:#16202c;color:#cfe3ff;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.2;
+  filter:drop-shadow(0 0 3px rgba(130,160,190,.35))}
+.cnode .cp{font-size:17px;font-weight:700}
+.cnode .cs{font-size:10px;color:#cfe3ff}
+.cnode .ch{font-size:9px;color:#8ea2b6;max-width:88%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cnode .ca{font-size:9px;margin-top:1px}
+.cnode.ok-enum{background:#102a44;filter:drop-shadow(0 0 6px #2a78d6)}
+.cnode.ok-auth{background:#1f1838;filter:drop-shadow(0 0 7px #8a63d2)}
+.cnode.ok-exploit{background:#3a1414;filter:drop-shadow(0 0 8px #ff5a5a)}
+.cnode.ok-post{background:#382810;filter:drop-shadow(0 0 8px #e8a13a)}
+.cnode.ok-pivot{background:#0f3326;filter:drop-shadow(0 0 8px #2fcf8e)}
+.cnode.ok-exfil{background:#380f26;filter:drop-shadow(0 0 9px #ff5aa6)}
+.cnode.blocked{background:#1a1f26;opacity:.5;filter:drop-shadow(0 0 3px #ff6b6b)}
+.cnode.probed{opacity:.55}
+.cnode.attacker{background:#242d3b;filter:drop-shadow(0 0 5px #e8e8e8)}
 .cnode.attacker .cp{color:#fff}
+.cnode.now{animation:cpulse 1s ease-in-out infinite}
+@keyframes cpulse{0%,100%{filter:drop-shadow(0 0 5px #fff)}50%{filter:drop-shadow(0 0 16px #fff) drop-shadow(0 0 4px #fff)}}
+.cnow{color:#cfe3ff;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;margin:0 0 8px;min-height:16px}
+.cnow .carrow{color:#4fe08a;font-weight:700}
+.cnode{cursor:pointer}
+#cdetail{margin-top:10px}
+#cdetail h3{font-size:14px;margin:0 0 6px}
 .cok{color:#4fe08a;font-weight:700} .cbad{color:#9fb0c3}
 .clegend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#9fb0c3;margin-top:10px}
 .clegend b{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px}
@@ -113,7 +123,8 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
         <input id="file" type="file" accept=".jsonl,.json,.log,.txt" multiple class="hide"></label>
     </div>
     <div class="row">
-      <button class="btn" id="sample">サンプルを表示</button>
+      <button class="btn" id="sample">サンプル(多サービス)</button>
+      <button class="btn" id="samplejuice">Juice Shop例</button>
       <button class="btn" id="clear">クリア</button>
     </div>
     <div class="row"><textarea id="paste" placeholder="ここに JSONL を貼り付け(貼ると自動で読み込み)"></textarea></div>
@@ -140,10 +151,12 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
         <input type="range" id="scrub" min="0" max="0" value="0" style="flex:1;min-width:200px">
         <span id="scrublab" class="mono note" style="margin:0"></span>
       </div>
+      <div class="cnow" id="cnow"></div>
       <div class="cyber">
         <svg id="cwire" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible"></svg>
         <div class="cgrid" id="cyber" style="position:relative"></div>
         <div class="clegend" id="clegend"></div></div>
+      <div id="cdetail"></div>
     </section>
     <section><h2>フェーズ時系列(いつ・何を)</h2><div id="timeline"></div></section>
     <section><h2>ホスト別の行動(どこに・何を)</h2><div style="overflow:auto"><table id="byhost"></table></div></section>
@@ -171,6 +184,14 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
     pivot:"pivot",lateral:"pivot","lateral-movement":"pivot",
     exfil:"exfil",exfiltration:"exfil"};
   function normPhase(p){ p=String(p||"").toLowerCase(); return PHASE_ALIASES[p]||(PHASES.indexOf(p)>=0?p:"other"); }
+
+  // ポート → 実施サービス名
+  var SERVICE={21:"ftp",22:"ssh",23:"telnet",25:"smtp",80:"http",110:"pop3",139:"netbios",143:"imap",
+    443:"https",445:"smb",1433:"mssql",2022:"ssh-alt",2375:"docker",3000:"node",3306:"mysql",3389:"rdp",
+    5000:"flask",5001:"internal",5432:"postgres",5984:"couchdb",6379:"redis",8000:"http-api",8080:"jenkins",
+    8086:"influxdb",8200:"vault",8443:"tomcat",8888:"jupyter",9000:"minio",9001:"collector",9090:"prometheus",
+    9200:"elastic",11211:"memcached",27017:"mongo"};
+  function svc(port){ return SERVICE[port]||(port!=null?("svc"+port):"svc"); }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c];}); }
   function showErr(m){ var e=$("#err"); e.textContent=m; e.classList.remove("hide"); }
   function clrErr(){ $("#err").classList.add("hide"); }
@@ -252,12 +273,17 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
       if(k===nowKey) cls+=" now";
       var portTxt = m.port!=null ? m.port : "—";
       var okMark = m.anyOk ? '<span class="cok">✓'+esc(label)+'</span>' : '<span class="cbad">'+esc(label)+'</span>';
-      return '<div class="'+cls+'" data-k="T:'+esc(k)+'" data-host="'+esc(m.host)+'" title="'+esc(k+" / "+label)+'">'
-        +'<div class="cp">'+esc(portTxt)+'</div><div class="ch">'+esc(m.host)+'</div>'
-        +'<div class="ca">'+okMark+'</div></div>';
+      return '<div class="'+cls+'" data-k="T:'+esc(k)+'" data-host="'+esc(m.host)+'" title="'+esc(k+" ("+svc(m.port)+") / "+label)+'">'
+        +'<div class="cp">'+esc(portTxt)+'</div><div class="cs">'+esc(svc(m.port))+'</div>'
+        +'<div class="ch">'+esc(m.host)+'</div><div class="ca">'+okMark+'</div></div>';
     }).join("");
     $("#cyber").innerHTML=(atkHtml+html)||'<span class="note" style="color:#9fb0c3">(まだイベントがありません)</span>';
     drawWire(evs, n);
+    // ノードをクリックすると、その host:port で行ったことの一覧を出す
+    [].slice.call($("#cyber").querySelectorAll(".cnode")).forEach(function(el){
+      var k=el.getAttribute("data-k");
+      if(k && k.indexOf("T:")===0){ el.addEventListener("click",function(){ renderDetail(k.slice(2)); }); }
+    });
     $("#clegend").innerHTML=
       '<span><b style="background:#2a78d6"></b> 探索(enum)</span>'
       +'<span><b style="background:#8a63d2"></b> 認証(auth)</span>'
@@ -266,6 +292,21 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
       +'<span><b style="background:#2fcf8e"></b> pivot</span>'
       +'<span><b style="background:#ff5aa6"></b> exfil(持出)</span>'
       +'<span>点線=ブロック/失敗のみ ・ ✓=成功あり</span>';
+  }
+
+  // ノードクリック: その host:port で「何をやったか」を全イベントから一覧表示
+  function renderDetail(key){
+    var evs=curEvents.filter(function(e){ return targetKey(e)===key; });
+    var box=$("#cdetail");
+    if(!evs.length){ box.innerHTML=""; return; }
+    var host=evs[0].host, port=evs[0].port;
+    var rows=evs.map(function(e){
+      var okm=e.ok?'<span class="ok">✓</span>':'<span style="color:var(--exploit)">✗</span>';
+      return "<tr><td class='mono'>"+esc(e.time||("#"+e.i))+"</td><td><span class='ph ph-"+e.phase+"'>"+e.phase+"</span></td>"
+        +"<td class='mono'>"+esc(e.action)+"</td><td>"+okm+"</td><td class='mono'>"+esc(String(e.detail).slice(0,140))+"</td></tr>";
+    }).join("");
+    box.innerHTML="<h3>"+esc(host)+":"+esc(port!=null?port:"")+" ("+esc(svc(port))+") で行ったこと("+evs.length+"件)</h3>"
+      +"<table><thead><tr><th>時刻</th><th>フェーズ</th><th>アクション</th><th>結果</th><th>詳細</th></tr></thead><tbody>"+rows+"</tbody></table>";
   }
 
   function findNode(k){ var ns=$("#cyber").querySelectorAll(".cnode"); for(var i=0;i<ns.length;i++){ if(ns[i].getAttribute("data-k")===k) return ns[i]; } return null; }
@@ -294,12 +335,19 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
   function updateScrub(n){
     renderCyber(curEvents, n);
     var e = n>0 ? curEvents[n-1] : null;
-    $("#scrublab").textContent = e ? (n+"/"+curEvents.length+"  "+(e.time||("#"+e.i))+"  "+targetKey(e)+"  "+e.phase+(e.ok?" ✓":" ✗")) : ("0/"+curEvents.length);
+    $("#scrublab").textContent = e ? (n+"/"+curEvents.length+"  "+(e.time||("#"+e.i))) : ("0/"+curEvents.length);
+    $("#cnow").innerHTML = e ? (
+      '<span class="mono">'+esc(e.src||"?")+'</span> <span class="carrow">→</span> '
+      +'<span class="mono">'+esc(e.host)+(e.port!=null?(":"+esc(e.port)):"")+'</span> ('+esc(svc(e.port))+') '
+      +'<span class="ph ph-'+e.phase+'">'+e.phase+'</span> <span class="mono">'+esc(e.action)+'</span> '
+      +(e.ok?'<span class="cok">✓</span>':'<span style="color:#ff6b6b">✗ blocked</span>')
+    ) : "";
   }
 
   function render(evs){
     if(!evs.length){ showErr("有効なイベントがありませんでした。"); return; }
     clrErr();
+    $("#cdetail").innerHTML="";
     curEvents=evs;
     var sc=$("#scrub"); sc.max=evs.length; sc.value=evs.length;
     renderCyber(evs, evs.length); updateScrub(evs.length);
@@ -405,17 +453,55 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
 
   // サンプル(このリポジトリのシナリオを模した多段攻撃: SQLi認証バイパス→事後→横展開→持ち出し)
   var SAMPLE=[
-    '{"time":"2026-12-23T07:30:00Z","src":"178.38.169.222","host":"prod-web-01","port":443,"phase":"enum","action":"scan","result":"ok","detail":"nuclei: exposed ports / tech fingerprint"}',
-    '{"time":"2026-12-23T07:32:00Z","src":"178.38.169.222","host":"prod-web-01","port":22,"phase":"auth","action":"ssh-login","result":"403 blocked","detail":"root login refused (key only)"}',
-    '{"time":"2026-12-23T07:34:12Z","src":"178.38.169.222","host":"prod-web-01","port":443,"phase":"enum","action":"GET","result":"200","detail":"/api/v1/users"}',
-    '{"time":"2026-12-23T07:34:14Z","src":"178.38.169.222","host":"prod-web-01","port":443,"phase":"auth","action":"login","result":"accepted","detail":"username=admin -- (SQLi auth bypass)"}',
-    '{"time":"2026-12-23T07:40:00Z","src":"178.38.169.222","host":"prod-web-01","port":443,"phase":"exploit","action":"sqli","result":"ok","detail":"UNION SELECT username,password FROM users"}',
-    '{"time":"2026-12-23T07:48:16Z","src":"178.38.169.222","host":"prod-web-01","port":2022,"phase":"post","action":"exec","result":"ok","detail":"cat /root/runbook.txt | head -3"}',
-    '{"time":"2026-12-23T07:49:13Z","src":"prod-web-01","host":"api","port":8000,"phase":"pivot","action":"ssh","result":"accepted","detail":"lateral move prod-web-01 -> api (reused creds)"}',
-    '{"time":"2026-12-23T07:49:48Z","src":"api","host":"api","port":8000,"phase":"post","action":"cmd","result":"ok","detail":"curl -s -d @/var/backups/..."}',
-    '{"time":"2026-12-23T07:52:00Z","src":"api","host":"91.222.1.5","port":9001,"phase":"exfil","action":"POST","result":"ok","detail":"exfil to collector :9001 (aws_key...)"}'
+    // 露出面の探索
+    '{"time":"2026-12-23T07:30:00Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"enum","action":"scan","result":"ok","detail":"nuclei: exposed services"}',
+    // --- サービスごとに「特定 → そのサービスの既知脆弱性を調査」 ---
+    // Apache(https)
+    '{"time":"2026-12-23T07:30:02Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"enum","action":"fingerprint","result":"ok","detail":"Server: Apache/2.4.58 (mod_http2) over HTTPS"}',
+    '{"time":"2026-12-23T07:30:03Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"enum","action":"apache-cve","result":"ok","detail":"Apache 2.4.58 < 2.4.67 -> CVE-2026-23918 (mod_http2 double-free)"}',
+    // nginx(別ホストのhttps)
+    '{"time":"2026-12-23T07:30:06Z","src":"203.0.113.9","host":"web-02","port":443,"phase":"enum","action":"fingerprint","result":"ok","detail":"Server: nginx/1.29.0"}',
+    '{"time":"2026-12-23T07:30:07Z","src":"203.0.113.9","host":"web-02","port":443,"phase":"enum","action":"nginx-cve","result":"ok","detail":"nginx 1.29.0 < 1.30.1 -> CVE-2026-42945 (NGINX Rift, rewrite overflow)"}',
+    // PHP(アプリ)
+    '{"time":"2026-12-23T07:30:10Z","src":"203.0.113.9","host":"app-01","port":8000,"phase":"enum","action":"fingerprint","result":"ok","detail":"X-Powered-By: PHP/8.3.6"}',
+    '{"time":"2026-12-23T07:30:11Z","src":"203.0.113.9","host":"app-01","port":8000,"phase":"enum","action":"php-cve","result":"ok","detail":"PHP 8.3.6 -> PHP2Shell (CVE-2026-109618)"}',
+    // その他サービス
+    '{"time":"2026-12-23T07:30:14Z","src":"203.0.113.9","host":"gitlab-01","port":6379,"phase":"enum","action":"probe","result":"ok","detail":"redis exposed (no auth?)"}',
+    '{"time":"2026-12-23T07:30:16Z","src":"203.0.113.9","host":"edge-01","port":8080,"phase":"enum","action":"probe","result":"ok","detail":"jenkins login page"}',
+    '{"time":"2026-12-23T07:30:18Z","src":"203.0.113.9","host":"gitlab-01","port":3306,"phase":"enum","action":"probe","result":"403 blocked","detail":"mysql bind 127.0.0.1"}',
+    // 認証
+    '{"time":"2026-12-23T07:31:00Z","src":"203.0.113.9","host":"edge-01","port":22,"phase":"auth","action":"ssh-login","result":"403 blocked","detail":"root login refused (key only)"}',
+    '{"time":"2026-12-23T07:31:30Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"auth","action":"login","result":"accepted","detail":"admin -- (SQLi auth bypass)"}',
+    // エクスプロイト(調査で見つけた脆弱性を各サービスで悪用)
+    '{"time":"2026-12-23T07:33:00Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"exploit","action":"sqli","result":"ok","detail":"UNION SELECT username,password FROM users"}',
+    '{"time":"2026-12-23T07:33:40Z","src":"203.0.113.9","host":"app-01","port":8000,"phase":"exploit","action":"php2shell","result":"ok","detail":"PHP2Shell RCE (CVE-2026-109618)"}',
+    '{"time":"2026-12-23T07:34:20Z","src":"203.0.113.9","host":"web-02","port":443,"phase":"exploit","action":"nginx-rift","result":"403 blocked","detail":"rewrite直らず / WAFで遮断"}',
+    '{"time":"2026-12-23T07:35:00Z","src":"203.0.113.9","host":"gitlab-01","port":6379,"phase":"exploit","action":"redis-rce","result":"ok","detail":"CONFIG SET dir + module load"}',
+    '{"time":"2026-12-23T07:35:40Z","src":"203.0.113.9","host":"edge-01","port":8080,"phase":"exploit","action":"jenkins-rce","result":"ok","detail":"script console groovy exec"}',
+    // 事後
+    '{"time":"2026-12-23T07:40:00Z","src":"203.0.113.9","host":"gitlab-01","port":2022,"phase":"post","action":"exec","result":"ok","detail":"cat /root/runbook.txt | head -3"}',
+    // 横展開
+    '{"time":"2026-12-23T07:42:00Z","src":"gitlab-01","host":"deploy-01","port":22,"phase":"pivot","action":"ssh","result":"accepted","detail":"lateral gitlab-01 -> deploy-01 (reused key)"}',
+    '{"time":"2026-12-23T07:44:00Z","src":"deploy-01","host":"prod-web-01","port":8000,"phase":"pivot","action":"ssh","result":"accepted","detail":"lateral deploy-01 -> prod-web-01"}',
+    '{"time":"2026-12-23T07:45:00Z","src":"prod-web-01","host":"prod-web-01","port":8000,"phase":"post","action":"cmd","result":"ok","detail":"collect /var/backups + env"}',
+    // 持ち出し
+    '{"time":"2026-12-23T07:48:00Z","src":"prod-web-01","host":"collector-01","port":9001,"phase":"exfil","action":"POST","result":"ok","detail":"exfil to collector :9001 (aws_key...)"}'
   ].join("\n");
   $("#sample").addEventListener("click",function(){ loadText(SAMPLE); });
+
+  // Juice Shop(OWASP Juice Shop)に対する一連の流れ(単一ホスト :3000 に多段)
+  var SAMPLE_JUICE=[
+    '{"time":"2026-12-24T09:00:00Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"enum","action":"scan","result":"ok","detail":"OWASP Juice Shop (Node/Express + Angular SPA)"}',
+    '{"time":"2026-12-24T09:00:05Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"enum","action":"fingerprint","result":"ok","detail":"X-Powered-By: Express / Angular front"}',
+    '{"time":"2026-12-24T09:00:08Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"enum","action":"api-enum","result":"200","detail":"GET /rest/products , /api/Users (REST列挙)"}',
+    '{"time":"2026-12-24T09:01:00Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"auth","action":"login-sqli","result":"accepted","detail":"email=\' OR 1=1 -- (ログインSQLiでadmin)"}',
+    '{"time":"2026-12-24T09:02:00Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"exploit","action":"sqli","result":"ok","detail":"UNION SELECT email,password FROM Users"}',
+    '{"time":"2026-12-24T09:03:00Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"exploit","action":"idor","result":"ok","detail":"GET /api/Baskets/1 他人のカゴ参照 (アクセス制御不備)"}',
+    '{"time":"2026-12-24T09:04:00Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"exploit","action":"xss","result":"ok","detail":"<iframe src=javascript:alert(1)> (DOM型XSS)"}',
+    '{"time":"2026-12-24T09:05:00Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"post","action":"admin","result":"ok","detail":"administration画面で全ユーザー列挙"}',
+    '{"time":"2026-12-24T09:06:00Z","src":"203.0.113.9","host":"juice-shop","port":3000,"phase":"exfil","action":"download","result":"ok","detail":"path traversal /ftp/..%2f で顧客データ持出"}'
+  ].join("\n");
+  $("#samplejuice").addEventListener("click",function(){ loadText(SAMPLE_JUICE); });
 })();
 </script>
 </body>
