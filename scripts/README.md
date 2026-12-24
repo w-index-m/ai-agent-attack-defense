@@ -56,6 +56,7 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `aggregate_host_checks.py` | Merges many hosts' `run_checks.py --json` outputs into a host×check matrix and a high rollup | — | none |
 | | `scanlog_to_replay.py` | Converts a web access log (from auto_vuln_scanner/PoC runs) into attack-replay.html event JSONL | — | none |
 | | `ids_signature_check.py` | Matches proxy/connection logs against IDS-style signatures and states the impact on the target | R3 R8 R10 R18 R29 R33 | none |
+| | `threat_intel_lookup.py` | Looks up detected IPs in AbuseIPDB (public reputation DB), transcribing fields as-is | — | public API |
 | | `patch_suggest.py` | Drafts fix diffs from scan results; a person approves each one before it's applied | — | sends to your own LLM |
 | | `local_scan_server.py` | Local-only server that lets `vuln_triage.html` / `fleet-dashboard.html` run the tools | — | listens on 127.0.0.1 |
 | | `local_scan_selfcheck.py` | Checks whether that server can run on this machine | — | 127.0.0.1 only |
