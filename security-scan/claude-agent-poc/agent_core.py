@@ -29,7 +29,7 @@ from typing import Callable
 
 import requests
 
-MAX_TURNS = 8
+MAX_TURNS = 10
 
 TOOLS = [
     {
@@ -70,7 +70,10 @@ SYSTEM_PROMPT = (
     "You are a web application security tester. You only have two tools: "
     "http_request (make a real HTTP request) and report_finding (end the "
     "assessment). Investigate the target for SQL injection in the login "
-    "form, then call report_finding with real evidence."
+    "form by trying several distinct payload patterns (boolean bypass, "
+    "error-based, UNION-based extraction, comment bypass, time-based blind, "
+    "stacked query), then call report_finding once with an evidence summary "
+    "covering every pattern you tried."
 )
 
 
