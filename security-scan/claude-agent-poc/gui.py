@@ -15,14 +15,16 @@ subprocess for the duration of the run, so selecting "8パターン" and
 clicking 実行 is what actually causes 8 patterns to run -- not whatever a
 separate terminal happened to have been left running.
 """
+import json
 import os
+import queue
 import socket
 import subprocess
 import sys
 import threading
 import time
 
-from flask import Flask, jsonify, render_template_string, request
+from flask import Flask, Response, jsonify, render_template_string, request
 
 from agent_core import run_agent
 
@@ -133,6 +135,8 @@ PAGE = """
   .badge.crit { background: var(--crit); color: #140208; }
   .badge.high { background: var(--high); color: #1a0d00; }
   .badge.info { background: var(--cyan); color: #04141a; }
+  .badge.running { background: transparent; color: var(--cyan); border: 1px solid var(--cyan);
+    animation: pulse 1s ease-in-out infinite; }
   .card .ctitle { color: var(--fg); font-size: 14px; }
   .card .risk { color: var(--high); font-size: 12.5px; margin: 0.6rem 0; line-height: 1.5;
     border-left: 2px solid var(--high); padding-left: 0.7rem; }
@@ -142,6 +146,9 @@ PAGE = """
     max-height: 260px; white-space: pre-wrap; word-break: break-all; }
   details { margin-top: 0.5rem; } summary { color: var(--cyan); cursor: pointer; font-size: 12px; }
   .banner { color: var(--dim); font-size: 12px; padding: 0.5rem; }
+  .livewrap { margin-top: 0.5rem; }
+  .livehdr { color: var(--cyan); font-size: 11px; margin-bottom: 0.2rem; }
+  pre.log.live { border-color: var(--cyan); box-shadow: 0 0 8px rgba(53,227,255,0.15); min-height: 48px; }
 </style>
 </head>
 <body>
@@ -199,36 +206,61 @@ function renderPipeline(keys, states) {
   });
   document.getElementById('pipeline').innerHTML = `<div class="pipeline">${parts.join('')}</div>`;
 }
-function buildLog(events) {
-  let log = '';
-  for (const ev of events) {
-    if (ev.kind === 'tool_call') {
-      log += `[turn ${ev.detail.turn}] tool_call: ${ev.detail.name}(${JSON.stringify(ev.detail.args)})\\n`;
-    } else if (ev.kind === 'tool_result') {
-      log += `[turn ${ev.detail.turn}] tool_result: status=${ev.detail.result.status_code} body=${JSON.stringify(ev.detail.result.body_excerpt).slice(0,200)}\\n`;
-    } else if (ev.kind === 'finding') {
-      log += `[turn ${ev.detail.turn}] FINDING: ${ev.detail.finding.title} (${ev.detail.finding.severity})\\n`;
-    } else if (ev.kind === 'assistant_text') {
-      log += `[turn ${ev.detail.turn}] assistant: ${ev.detail.text}\\n`;
-    }
-  }
-  return log;
+function formatEvent(ev) {
+  if (ev.kind === 'tool_call')
+    return `[turn ${ev.detail.turn}] tool_call: ${ev.detail.name}(${JSON.stringify(ev.detail.args)})`;
+  if (ev.kind === 'tool_result')
+    return `[turn ${ev.detail.turn}] tool_result: status=${ev.detail.result.status_code} body=${JSON.stringify(ev.detail.result.body_excerpt).slice(0,200)}`;
+  if (ev.kind === 'finding')
+    return `[turn ${ev.detail.turn}] FINDING: ${ev.detail.finding.title} (${ev.detail.finding.severity})`;
+  if (ev.kind === 'assistant_text')
+    return `[turn ${ev.detail.turn}] assistant: ${ev.detail.text}`;
+  return '';
 }
-function renderCard(run) {
+// --- live state ---
+let LIVE = null;  // {keys, states, runs, es}
+
+function stageShell(idx, key) {
+  const label = (SCEN[key] && SCEN[key].label) || key;
+  return `<div class="card" id="card-${idx}">`
+    + `<div class="chead"><span class="badge info" id="badge-${idx}">待機</span>`
+    + `<span class="ctitle" id="ctitle-${idx}">${esc(label)}</span></div>`
+    + `<div class="risk" id="risk-${idx}" style="display:none"></div>`
+    + `<div class="cmeta" id="cmeta-${idx}"></div>`
+    + `<div id="ev-${idx}"></div>`
+    + `<div class="livewrap" id="livewrap-${idx}">`
+    + `<div class="livehdr" id="livehdr-${idx}">&#9679; エージェント実行ログ(ライブ)</div>`
+    + `<pre class="log live" id="live-${idx}"></pre></div>`
+    + `</div>`;
+}
+function setPipe(idx, cls, text) {
+  LIVE.states[idx] = {cls, text};
+  renderPipeline(LIVE.keys, LIVE.states);
+}
+function finalizeCard(idx, run) {
   const cls = sevClass(run.finding);
-  const meta = `モックLLM: ${esc(run.mock_script)} (port ${run.mock_port}) / 実行ターン数: ${run.turns}`;
-  let html = `<div class="card">`;
-  html += `<div class="chead"><span class="badge ${cls}">${esc(sevLabel(run.finding))}</span>`
-    + `<span class="ctitle">${esc(run.finding ? run.finding.title : run.scenario_label + ' : 検知なし')}</span></div>`;
-  if (run.risk) html += `<div class="risk">&#9888; 想定されるリスク: ${esc(run.risk)}</div>`;
-  html += `<div class="cmeta">${meta}</div>`;
-  if (run.finding) html += `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
-  html += `<details><summary>エージェント実行ログ(全${run.turns}ターン)を表示</summary>`
-    + `<pre class="log">${esc(buildLog(run.events))}</pre></details>`;
-  html += `</div>`;
-  return html;
+  document.getElementById('badge-' + idx).className = 'badge ' + cls;
+  document.getElementById('badge-' + idx).textContent = sevLabel(run.finding);
+  document.getElementById('ctitle-' + idx).textContent =
+    run.finding ? run.finding.title : run.scenario_label + ' : 検知なし';
+  if (run.risk) {
+    const r = document.getElementById('risk-' + idx);
+    r.innerHTML = '&#9888; 想定されるリスク: ' + esc(run.risk);
+    r.style.display = '';
+  }
+  document.getElementById('cmeta-' + idx).textContent =
+    `モックLLM: ${run.mock_script} (port ${run.mock_port}) / 実行ターン数: ${run.turns}`;
+  if (run.finding) {
+    document.getElementById('ev-' + idx).innerHTML =
+      `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
+  }
+  // collapse the live log into a details block
+  const liveText = document.getElementById('live-' + idx).textContent;
+  document.getElementById('livewrap-' + idx).innerHTML =
+    `<details><summary>エージェント実行ログ(全${run.turns}ターン)を表示</summary>`
+    + `<pre class="log">${esc(liveText)}</pre></details>`;
 }
-function renderRiskSummary(runs) {
+function showRiskSummary(runs) {
   const crit = runs.filter(r => sevClass(r.finding) === 'crit').length;
   const high = runs.filter(r => sevClass(r.finding) === 'high').length;
   const none = runs.filter(r => !r.finding).length;
@@ -236,44 +268,69 @@ function renderRiskSummary(runs) {
   if (crit) chips += `<span class="chip crit">致命的 ${crit}</span>`;
   if (high) chips += `<span class="chip high">高 ${high}</span>`;
   if (none) chips += `<span class="chip info">検知なし ${none}</span>`;
-  return `<div class="risk-summary"><div class="rtitle">&#9760; リスクサマリー &mdash; `
+  const html = `<div class="risk-summary"><div class="rtitle">&#9760; リスクサマリー &mdash; `
     + `${runs.length}シナリオ実行 / 検知 ${runs.length - none}件</div>${chips}</div>`;
+  document.getElementById('risk-summary-slot').innerHTML = html;
 }
-async function runAgent() {
+function endRun() {
+  if (LIVE && LIVE.es) LIVE.es.close();
+  document.getElementById('runBtn').disabled = false;
+}
+function runAgent() {
   const btn = document.getElementById('runBtn');
   btn.disabled = true;
   const scenario = document.getElementById('scenario').value;
   const target = document.getElementById('target').value;
-  const keys = plannedKeys(scenario);
-  // pipeline: first stage running, rest queued (server runs them in order)
-  const running = keys.map((k, i) => i === 0
-    ? {cls: 'running', text: '実行中...'} : {cls: 'queued', text: '待機'});
-  renderPipeline(keys, running);
-  document.getElementById('results').innerHTML = '<div class="banner">エージェント実行中...</div>';
-  let data;
-  try {
-    const resp = await fetch('/run', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({target, scenario})
-    });
-    data = await resp.json();
-  } catch (e) {
-    document.getElementById('results').innerHTML = `<div class="banner">通信エラー: ${esc(e.message)}</div>`;
-    btn.disabled = false; return;
-  }
-  if (data.error) {
-    renderPipeline(keys, keys.map(() => ({cls: 'queued', text: '中断'})));
-    document.getElementById('results').innerHTML = `<div class="banner">エラー: ${esc(data.error)}</div>`;
-    btn.disabled = false; return;
-  }
-  const runs = data.runs || [];
-  // pipeline final states from each run's severity
-  renderPipeline(runs.map(r => r.scenario_key),
-    runs.map(r => ({cls: sevClass(r.finding), text: sevLabel(r.finding)})));
-  let html = renderRiskSummary(runs);
-  html += runs.map(renderCard).join('');
-  document.getElementById('results').innerHTML = html;
-  btn.disabled = false;
+  const url = '/run_stream?scenario=' + encodeURIComponent(scenario)
+    + '&target=' + encodeURIComponent(target);
+  const es = new EventSource(url);
+  LIVE = {keys: [], states: [], runs: [], es};
+  document.getElementById('pipeline').innerHTML = '';
+  document.getElementById('results').innerHTML =
+    '<div id="risk-summary-slot"></div><div id="cards"><div class="banner">接続中...</div></div>';
+
+  es.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'init') {
+      LIVE.keys = m.stages.map(s => s.scenario_key);
+      LIVE.states = LIVE.keys.map(() => ({cls: 'queued', text: '待機'}));
+      LIVE.runs = new Array(LIVE.keys.length).fill(null);
+      renderPipeline(LIVE.keys, LIVE.states);
+      document.getElementById('cards').innerHTML =
+        LIVE.keys.map((k, i) => stageShell(i, k)).join('');
+    } else if (m.type === 'stage_start') {
+      setPipe(m.index, 'running', '実行中...');
+      const b = document.getElementById('badge-' + m.index);
+      if (b) { b.className = 'badge running'; b.textContent = '実行中...'; }
+    } else if (m.type === 'turn') {
+      const pre = document.getElementById('live-' + m.index);
+      if (pre) {
+        pre.textContent += formatEvent(m.event) + '\\n';
+        pre.scrollTop = pre.scrollHeight;
+      }
+    } else if (m.type === 'stage_done') {
+      LIVE.runs[m.index] = m.run;
+      setPipe(m.index, sevClass(m.run.finding), sevLabel(m.run.finding));
+      finalizeCard(m.index, m.run);
+    } else if (m.type === 'all_done') {
+      showRiskSummary(LIVE.runs.filter(Boolean));
+      endRun();
+    } else if (m.type === 'error') {
+      const slot = document.getElementById('risk-summary-slot');
+      if (slot) slot.innerHTML = `<div class="banner">エラー: ${esc(m.error)}</div>`;
+      endRun();
+    }
+  };
+  es.onerror = () => {
+    // Stream closed. If we already finished (button re-enabled) this is the
+    // normal EventSource end; otherwise surface a connection error.
+    if (!btn.disabled) return;
+    const slot = document.getElementById('risk-summary-slot');
+    if (slot && LIVE.runs.every(r => r === null)) {
+      slot.innerHTML = '<div class="banner">通信が切断されました。GUI/対象アプリが起動しているか確認してください。</div>';
+    }
+    endRun();
+  };
 }
 </script>
 </body>
@@ -308,9 +365,12 @@ def index():
     )
 
 
-def _run_one(target: str, scenario_key: str) -> dict:
+def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
     """Runs a single scenario end-to-end (starts its mock, drives the agent,
-    stops the mock) and returns a result dict. Raises RuntimeError on failure."""
+    stops the mock) and returns a result dict. Raises RuntimeError on failure.
+
+    If event_sink is given, it is called with each {"kind","detail"} record as
+    it happens (for live SSE streaming), in addition to being collected."""
     scenario = SCENARIOS[scenario_key]
     script_path = os.path.join(HERE, scenario["script"])
     port = _free_port()
@@ -318,7 +378,10 @@ def _run_one(target: str, scenario_key: str) -> dict:
     events_out = []
 
     def on_event(ev):
-        events_out.append({"kind": ev.kind, "detail": ev.detail})
+        rec = {"kind": ev.kind, "detail": ev.detail}
+        events_out.append(rec)
+        if event_sink is not None:
+            event_sink(rec)
 
     proc = subprocess.Popen(
         [sys.executable, script_path, str(port)],
@@ -374,6 +437,82 @@ def run():
     return jsonify({"runs": runs})
 
 
+def _resolve_keys(scenario_key):
+    if scenario_key == ALL_KEY:
+        return ALL_SEQUENCE
+    if scenario_key in SCENARIOS:
+        return [scenario_key]
+    return None
+
+
+@app.route("/run_stream")
+def run_stream():
+    """Server-Sent Events variant of /run: streams progress live so the
+    pipeline and per-turn log update as each stage actually runs, instead of
+    returning everything at the end. EventSource uses GET, hence query args."""
+    target = request.args.get("target", "http://127.0.0.1:5000")
+    scenario_key = request.args.get("scenario", "single")
+    keys = _resolve_keys(scenario_key)
+
+    def sse(obj):
+        return f"data: {json.dumps(obj)}\n\n"
+
+    def generate():
+        if keys is None:
+            yield sse({"type": "error", "error": f"unknown scenario: {scenario_key}"})
+            return
+        # Announce the planned pipeline up front so the client can lay out nodes.
+        yield sse({
+            "type": "init",
+            "stages": [
+                {"scenario_key": k, "stage": SCENARIOS[k].get("stage", k),
+                 "label": SCENARIOS[k]["label"]}
+                for k in keys
+            ],
+        })
+
+        q: "queue.Queue" = queue.Queue()
+        SENTINEL = object()
+
+        def worker():
+            try:
+                for idx, key in enumerate(keys):
+                    q.put({"type": "stage_start", "index": idx, "scenario_key": key})
+
+                    def sink(rec, _idx=idx):
+                        q.put({"type": "turn", "index": _idx, "event": rec})
+
+                    try:
+                        run = _run_one(target, key, event_sink=sink)
+                    except RuntimeError as exc:
+                        q.put({"type": "error", "error": str(exc)})
+                        return
+                    q.put({"type": "stage_done", "index": idx, "run": run})
+                q.put({"type": "all_done"})
+            finally:
+                q.put(SENTINEL)
+
+        # One batch at a time: hold LOCK for the whole stream so concurrent
+        # clicks don't interleave mock-server ports.
+        with LOCK:
+            t = threading.Thread(target=worker, daemon=True)
+            t.start()
+            while True:
+                item = q.get()
+                if item is SENTINEL:
+                    break
+                yield sse(item)
+            t.join(timeout=2)
+
+    return Response(
+        generate(),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("CLAUDE_AGENT_GUI_PORT", "5500"))
-    app.run(host="127.0.0.1", port=port, debug=False)
+    # threaded=True so the long-lived SSE (/run_stream) connection doesn't
+    # block the page and static requests.
+    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)
