@@ -98,6 +98,16 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
       </label>
     </div>
     <div class="row">
+      <button class="btn" id="runlocal">このホストで今すぐ実行</button>
+      <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="netopt"> ネットワーク系も含める(OSV照合・外部送信あり)</label>
+      <span id="runstate" class="note" style="margin:0"></span>
+    </div>
+    <p class="note" style="margin:0 0 10px">
+      「このホストで今すぐ実行」には、同じPCでローカルサーバーの起動が必要:
+      <code>python3 scripts/local_scan_server.py</code>(127.0.0.1 限定・確認専用)。
+      起動していない/別PCの結果を見たいときは、下のファイル読み込み・貼り付けを使ってください。
+    </p>
+    <div class="row">
       <button class="btn" id="sample">サンプルを表示</button>
       <button class="btn" id="clear">クリア</button>
     </div>
@@ -170,6 +180,17 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
       return true;
     }
     return false;
+  }
+
+  // 読み込んだホストを蓄積する(ボタン実行・ファイル読み込みの両方がここへ足す)。
+  // 同名ホストは新しい結果で置き換える。
+  var loaded=[];
+  function addHosts(newHosts){
+    newHosts.forEach(function(h){
+      loaded=loaded.filter(function(x){return x.host!==h.host;});
+      loaded.push(h);
+    });
+    render(loaded);
   }
 
   function cellInfo(entry){
@@ -264,7 +285,7 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     });
     if(!hosts.length){ showErr("有効なデータがありませんでした。"+(bad.length?" ("+bad.join(" / ")+")":"")); return; }
     if(bad.length) showErr("一部読み込めませんでした: "+bad.join(" / "));
-    render(hosts);
+    addHosts(hosts);
   }
 
   // ファイル入力
@@ -294,9 +315,32 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
     var v=this.value.trim(); if(v.length>1) loadMany([{text:v,name:"(貼り付け)"}]);
   });
 
+  // このホストで実行(ローカルサーバー経由)
+  var SERVER="http://127.0.0.1:8766/scan/run_checks";
+  $("#runlocal").addEventListener("click",function(){
+    var st=$("#runstate"); st.textContent="実行中…(初回は1分ほどかかることがあります)"; clrErr();
+    var inc=$("#netopt").checked;
+    fetch(SERVER,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({include_network:inc})})
+      .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+      .then(function(data){
+        if(data && data.error){ st.textContent=""; showErr("実行エラー: "+data.error); return; }
+        var hosts=[];
+        if(!ingest(data, data.host||"this-host", hosts)){ st.textContent=""; showErr("結果の形式が想定と違います。"); return; }
+        st.textContent="完了: "+(data.host||"this-host");
+        addHosts(hosts);
+      })
+      .catch(function(e){
+        st.textContent="";
+        showErr("ローカルサーバーに接続できませんでした("+e.message+")。"
+          +"同じPCで `python3 scripts/local_scan_server.py` を起動してから再実行してください。"
+          +"別PCの結果は、そのPCで run_checks.py --json を実行し、その出力をファイル/貼り付けで読み込んでください。");
+      });
+  });
+
   // クリア
   $("#clear").addEventListener("click",function(){
-    $("#paste").value=""; $("#report").classList.add("hide"); clrErr();
+    $("#paste").value=""; loaded=[]; $("#report").classList.add("hide"); clrErr(); $("#runstate").textContent="";
   });
 
   // サンプル(実際の run_checks の出力を模した2ホスト分)
@@ -315,7 +359,7 @@ code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;pad
        java_cacerts:{name:"java_cacerts",status:"ran",counts:{error:0,warning:0,note:0}}
      }}
   ]};
-  $("#sample").addEventListener("click",function(){ render(SAMPLE.hosts); });
+  $("#sample").addEventListener("click",function(){ loaded=SAMPLE.hosts.slice(); render(loaded); });
 })();
 </script>
 </body>

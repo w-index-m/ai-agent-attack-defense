@@ -53,7 +53,7 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `run_checks.py` | Runs the host-side version/patch/config checks (groups B and D) in one pass, writes each SARIF plus a summary | — | none by default (`--include-network` adds the OSV check) |
 | | `aggregate_host_checks.py` | Merges many hosts' `run_checks.py --json` outputs into a host×check matrix and a high rollup | — | none |
 | | `patch_suggest.py` | Drafts fix diffs from scan results; a person approves each one before it's applied | — | sends to your own LLM |
-| | `local_scan_server.py` | Local-only server that lets `vuln_triage.html` run the tools | — | listens on 127.0.0.1 |
+| | `local_scan_server.py` | Local-only server that lets `vuln_triage.html` / `fleet-dashboard.html` run the tools | — | listens on 127.0.0.1 |
 | | `local_scan_selfcheck.py` | Checks whether that server can run on this machine | — | 127.0.0.1 only |
 
 ## Exit codes

@@ -1180,8 +1180,30 @@ def scan_auto_vuln_scanner(body):
     }
 
 
+def scan_run_checks(body):
+    """このホスト自身に対して run_checks.py --json を実行し、ホスト側チェック
+    (OSパッチ・各ソフトのバージョン・設定監査)をまとめて走らせた構造化結果
+    ({checks, summary})を返す。fleet-dashboard.html の「このホストで実行」ボタンが呼ぶ。
+    body に {"include_network": true} があれば --include-network を付ける(既定は付けない
+    =外部送信なし)。run_checks.py は --json のとき標準出力が純粋なJSON、進捗は標準エラー。"""
+    out_dir = os.path.join(RESULTS_DIR, "run_checks")
+    cmd = [sys.executable, "-I", os.path.join(HERE, "run_checks.py"),
+           "--json", "--results-dir", out_dir]
+    if body and body.get("include_network"):
+        cmd.append("--include-network")
+    rc, out, err = _run(cmd, cwd=REPO_ROOT)
+    try:
+        data = json.loads((out or b"").decode("utf-8", "replace"))
+    except ValueError:
+        return {"error": "run_checks.py --json の結果を解釈できませんでした。",
+                "returncode": rc, "stderr": (err or "")[-2000:]}
+    data["host"] = platform.node() or "localhost"
+    return data
+
+
 ROUTES = {
     "/scan/semgrep": lambda body: scan_semgrep(),
+    "/scan/run_checks": lambda body: scan_run_checks(body),
     "/scan/trivy": lambda body: scan_trivy(),
     "/scan/gitleaks": lambda body: scan_gitleaks(),
     "/scan/dep_cve": lambda body: scan_dep_cve(),

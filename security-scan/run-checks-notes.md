@@ -72,12 +72,20 @@ python3 scripts/aggregate_host_checks.py collected/ --out fleet.md --json-out fl
 - どれか1ホストでも high があれば終了コード 1(CI や通知のトリガに使える)。
 - 壊れた/形の違う入力は「読み込めなかった入力」としてまとめて報告し、全体は止めない。
 
-### 4. 俯瞰する(ブラウザ)
+### 4. 俯瞰する / 画面から実行する(ブラウザ)
 
-`security-scan/fleet-dashboard.html` をブラウザで開き、`aggregate_host_checks.py --json-out` の
-JSON(または各ホストの `run_checks.py --json` を複数)を読み込むと、チェック×ホストのヒートマップ・
-ホスト別サマリ・high ロールアップを俯瞰できる。ファイル選択・ドロップ・貼り付けのいずれでも読める。
-自己完結のローカルHTMLで、ネットワークには出ない(読み込んだJSONをブラウザ内で表示するだけ)。
+`security-scan/fleet-dashboard.html` をブラウザで開く。2通りの使い方ができる。
+
+- **画面から実行(CLIほぼ不要)**: 同じPCで `python3 scripts/local_scan_server.py`(127.0.0.1 限定・
+  確認専用)を起動しておき、ダッシュボードの「このホストで今すぐ実行」ボタンを押すと、その場で
+  `run_checks.py` が走り、結果がヒートマップに出る。CLIで打つのはサーバー起動の1回だけ。
+- **結果を読み込む**: `aggregate_host_checks.py --json-out` の JSON、または各ホストの
+  `run_checks.py --json` 出力(複数可)を、ファイル選択・ドロップ・貼り付けで読み込む。別PCの
+  結果を集めて見るときはこちら。
+
+チェック×ホストのヒートマップ・ホスト別サマリ・high ロールアップを俯瞰できる。自己完結の
+ローカルHTMLで、画面自体はネットワークに出ない(ボタン実行はローカルサーバー経由。サーバーも
+既定では外部送信しない)。
 
 ### 5. SARIF の集約・可視化
 
