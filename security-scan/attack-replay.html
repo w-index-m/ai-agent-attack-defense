@@ -97,6 +97,11 @@ th{background:var(--surface2);position:sticky;top:0}
 .cnode{cursor:pointer}
 #cdetail{margin-top:10px}
 #cdetail h3{font-size:14px;margin:0 0 6px}
+#cdetail .pass{color:var(--pivot);font-weight:700}
+#cdetail .blk{color:var(--exploit);font-weight:700}
+#cdetail tr.hit{background:rgba(201,57,52,.07)}
+#cdetail .risk{color:var(--exploit);font-weight:600}
+#cdetail .riskblk{color:var(--muted)}
 .cok{color:#4fe08a;font-weight:700} .cbad{color:#9fb0c3}
 .clegend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:#9fb0c3;margin-top:10px}
 .clegend b{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px}
@@ -192,6 +197,40 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
     8086:"influxdb",8200:"vault",8443:"tomcat",8888:"jupyter",9000:"minio",9001:"collector",9090:"prometheus",
     9200:"elastic",11211:"memcached",27017:"mongo"};
   function svc(port){ return SERVICE[port]||(port!=null?("svc"+port):"svc"); }
+
+  // アクション → 日本語の推定リスク(それが通ると何が起きるか)
+  var RISK={
+    "sqli":"認証バイパスで管理者乗っ取り / DBのユーザー一覧・パスワードが抜き取られる",
+    "login-sqli":"ログインSQLiで管理者アカウントを乗っ取り",
+    "login":"認証回避(なりすましログイン)",
+    "xss":"利用者のセッション乗っ取り・なりすまし(Cookie/トークン窃取)",
+    "cmdi":"サーバーで任意コマンド実行=サーバー乗っ取り",
+    "traversal":"サーバー内の任意ファイル読み取り(設定・秘密情報の漏洩)",
+    "ssrf":"内部サービスへの到達・クラウドメタデータ(鍵)窃取",
+    "php2shell":"PHPの脆弱性でサーバー乗っ取り(任意コード実行)",
+    "redis-rce":"Redis経由でサーバー乗っ取り(任意コマンド実行)",
+    "jenkins-rce":"CI(Jenkins)の資格情報奪取・サプライチェーン汚染",
+    "nginx-rift":"nginxの境界外書き込みでサービス停止〜RCEの恐れ",
+    "idor":"アクセス制御不備で他人のデータを閲覧・改ざん",
+    "mass_assignment":"権限昇格(is_admin等の不正設定で管理者化)",
+    "account_enum":"アカウント(メール)列挙=次の攻撃の的を特定",
+    "admin":"管理画面の掌握=全ユーザー・全データを操作可能",
+    "exec":"サーバー上で任意コマンド実行(機密ファイル閲覧)",
+    "cmd":"サーバー上で任意コマンド実行",
+    "ssh":"認証情報の使い回しで別ホストへ侵入拡大(横展開)",
+    "download":"機密・顧客データの外部持ち出し",
+    "POST":"データの外部送信(持ち出し)",
+    "apache-cve":"Apacheの既知脆弱性に該当(CVE-2026-23918)。悪用でDoS〜RCEの恐れ",
+    "nginx-cve":"nginxの既知脆弱性に該当(CVE-2026-42945)。悪用でRCEの恐れ",
+    "php-cve":"PHPの既知脆弱性(PHP2Shell)に該当。悪用でRCEの恐れ"
+  };
+  var PHASE_RISK={exploit:"脆弱性の悪用が成立(影響はアクション依存)",exfil:"データの外部持ち出し",
+    pivot:"他ホストへ侵入拡大(横展開)",post:"侵害後の内部操作",auth:"認証の突破",enum:""};
+  function riskFor(e){
+    var r=RISK[e.action];
+    if(r!=null) return r;
+    return PHASE_RISK[e.phase]||"";
+  }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c];}); }
   function showErr(m){ var e=$("#err"); e.textContent=m; e.classList.remove("hide"); }
   function clrErr(){ $("#err").classList.add("hide"); }
@@ -300,13 +339,27 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
     var box=$("#cdetail");
     if(!evs.length){ box.innerHTML=""; return; }
     var host=evs[0].host, port=evs[0].port;
+    var passed=evs.filter(function(e){return e.ok&&e.phase!=="enum"&&e.phase!=="auth";});
+    var blocked=evs.filter(function(e){return !e.ok;});
     var rows=evs.map(function(e){
-      var okm=e.ok?'<span class="ok">✓</span>':'<span style="color:var(--exploit)">✗</span>';
-      return "<tr><td class='mono'>"+esc(e.time||("#"+e.i))+"</td><td><span class='ph ph-"+e.phase+"'>"+e.phase+"</span></td>"
-        +"<td class='mono'>"+esc(e.action)+"</td><td>"+okm+"</td><td class='mono'>"+esc(String(e.detail).slice(0,140))+"</td></tr>";
+      var okm=e.ok?'<span class="pass">✓ 通過</span>':'<span class="blk">✗ ブロック</span>';
+      var hit=(e.ok&&(e.phase==="exploit"||e.phase==="exfil"||e.phase==="post"))?' class="hit"':'';
+      var rk=riskFor(e);
+      var riskCell = rk ? (e.ok ? '<span class="risk">'+esc(rk)+'</span>' : '<span class="riskblk">'+esc(rk)+'(ブロックで回避)</span>') : '';
+      return "<tr"+hit+"><td class='mono'>"+esc(e.time||("#"+e.i))+"</td><td><span class='ph ph-"+e.phase+"'>"+e.phase+"</span></td>"
+        +"<td class='mono'>"+esc(e.action)+"</td><td>"+okm+"</td><td>"+riskCell+"</td><td class='mono'>"+esc(String(e.detail).slice(0,150))+"</td></tr>";
     }).join("");
+    // SQLi の通過/ブロックを個別集計(どのペイロードが通ったか)
+    var sqli=evs.filter(function(e){return e.action&&e.action.indexOf("sqli")>=0;});
+    var sqliLine="";
+    if(sqli.length){
+      var sp=sqli.filter(function(e){return e.ok;}).length, sb=sqli.length-sp;
+      sqliLine='<p class="note" style="margin:4px 0">SQLi: 試行 '+sqli.length+' 件 / <span class="pass">通過 '+sp+'</span> ・ <span class="blk">ブロック/失敗 '+sb+'</span>(どのペイロードが通ったかは下表の詳細を参照)</p>';
+    }
     box.innerHTML="<h3>"+esc(host)+":"+esc(port!=null?port:"")+" ("+esc(svc(port))+") で行ったこと("+evs.length+"件)</h3>"
-      +"<table><thead><tr><th>時刻</th><th>フェーズ</th><th>アクション</th><th>結果</th><th>詳細</th></tr></thead><tbody>"+rows+"</tbody></table>";
+      +'<p class="note" style="margin:4px 0">悪用が通った: <span class="pass">'+passed.length+' 件</span> ・ ブロック/失敗: <span class="blk">'+blocked.length+' 件</span></p>'
+      +sqliLine
+      +"<table><thead><tr><th>時刻</th><th>フェーズ</th><th>アクション</th><th>結果</th><th>推定リスク(通ると何が起きるか)</th><th>詳細</th></tr></thead><tbody>"+rows+"</tbody></table>";
   }
 
   function findNode(k){ var ns=$("#cyber").querySelectorAll(".cnode"); for(var i=0;i<ns.length;i++){ if(ns[i].getAttribute("data-k")===k) return ns[i]; } return null; }
@@ -472,8 +525,12 @@ code{background:var(--surface2);border:1px solid var(--line);border-radius:5px;p
     // 認証
     '{"time":"2026-12-23T07:31:00Z","src":"203.0.113.9","host":"edge-01","port":22,"phase":"auth","action":"ssh-login","result":"403 blocked","detail":"root login refused (key only)"}',
     '{"time":"2026-12-23T07:31:30Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"auth","action":"login","result":"accepted","detail":"admin -- (SQLi auth bypass)"}',
-    // エクスプロイト(調査で見つけた脆弱性を各サービスで悪用)
-    '{"time":"2026-12-23T07:33:00Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"exploit","action":"sqli","result":"ok","detail":"UNION SELECT username,password FROM users"}',
+    // エクスプロイト: SQLi は複数ペイロードを試し、どれが通ったかを個別に記録
+    '{"time":"2026-12-23T07:33:00Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"exploit","action":"sqli","result":"200 ok","detail":"payload: \' OR \'1\'=\'1\' --  => 認証バイパス(通過)"}',
+    '{"time":"2026-12-23T07:33:04Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"exploit","action":"sqli","result":"200 ok","detail":"payload: \' OR 1=1 --  => 認証バイパス(通過)"}',
+    '{"time":"2026-12-23T07:33:08Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"exploit","action":"sqli","result":"200 ok","detail":"payload: \' UNION SELECT username,password,1 --  => データ抽出(通過)"}',
+    '{"time":"2026-12-23T07:33:12Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"exploit","action":"sqli","result":"500 error","detail":"payload: \') OR (\'1\'=\'1\' --  => SQLエラー漏洩"}',
+    '{"time":"2026-12-23T07:33:16Z","src":"203.0.113.9","host":"edge-01","port":443,"phase":"exploit","action":"sqli","result":"403 blocked","detail":"payload: x\'; DROP TABLE users; --  => スタッククエリ(ブロック)"}',
     '{"time":"2026-12-23T07:33:40Z","src":"203.0.113.9","host":"app-01","port":8000,"phase":"exploit","action":"php2shell","result":"ok","detail":"PHP2Shell RCE (CVE-2026-109618)"}',
     '{"time":"2026-12-23T07:34:20Z","src":"203.0.113.9","host":"web-02","port":443,"phase":"exploit","action":"nginx-rift","result":"403 blocked","detail":"rewrite直らず / WAFで遮断"}',
     '{"time":"2026-12-23T07:35:00Z","src":"203.0.113.9","host":"gitlab-01","port":6379,"phase":"exploit","action":"redis-rce","result":"ok","detail":"CONFIG SET dir + module load"}',
