@@ -346,10 +346,10 @@ PAGE = """
     box-shadow: 0 0 8px var(--high); transition: width 0.15s ease-out; }
   /* attack-route overlay (from -> to) on the 3D scene */
   .recroutes { position: absolute; top: 8px; left: 10px; z-index: 2; pointer-events: none;
-    background: rgba(8,6,4,0.72); border: 1px solid var(--line); border-radius: 5px;
-    padding: 0.4rem 0.6rem; font-size: 11px; max-width: 60%; }
-  .recroutes .rr-title { color: var(--high); letter-spacing: 1px; margin-bottom: 0.25rem; }
-  .recroutes .rr-row { color: var(--fg); line-height: 1.6; white-space: nowrap; }
+    background: rgba(8,6,4,0.82); border: 1px solid var(--high); border-radius: 5px;
+    padding: 0.5rem 0.7rem; font-size: 13px; max-width: 66%; }
+  .recroutes .rr-title { color: var(--high); letter-spacing: 1px; margin-bottom: 0.3rem; font-size: 12px; }
+  .recroutes .rr-row { color: var(--fg); line-height: 1.75; white-space: nowrap; font-weight: bold; }
   .recroutes .rr-row .src { color: var(--crit); }
   .recroutes .rr-row .dst.crit { color: var(--crit); } .recroutes .rr-row .dst.high { color: var(--high); }
   .recroutes .rr-row .dst.med { color: var(--med); } .recroutes .rr-row .dst.info { color: var(--cyan); }
@@ -552,17 +552,17 @@ function buildReconScene(container, run) {
   if (typeof THREE === 'undefined') return;  // vendor script missing -> skip
   const W = container.clientWidth || 840, H = 320;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x080604, 0.012);
-  const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 400);
-  camera.position.set(6, 70, 124);
-  camera.lookAt(0, 10, -4);
+  scene.fog = new THREE.FogExp2(0x080604, 0.005);  // lighter fog -> clearer colors
+  const camera = new THREE.PerspectiveCamera(54, W / H, 0.1, 400);
+  camera.position.set(-10, 72, 132);
+  camera.lookAt(-22, 9, -4);
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(W, H);
   container.innerHTML = '';
   container.appendChild(renderer.domElement);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
-  const key = new THREE.PointLight(0xff8a2a, 1.1, 300); key.position.set(0, 60, 40); scene.add(key);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+  const key = new THREE.PointLight(0xffb060, 1.4, 320); key.position.set(0, 64, 48); scene.add(key);
   const group = new THREE.Group(); scene.add(group);
   // grid plane
   const grid = new THREE.GridHelper(120, 24, 0xff6a00, 0x5a3410);
@@ -599,30 +599,32 @@ function buildReconScene(container, run) {
   const C = 5;
   const targets = [];  // open-port tops, for attack arcs
   const hexByPort = {};  // port -> {mat, baseEmissive, pos}
+  const chost = run.host || '127.0.0.1';
   ports.forEach((p, i) => {
     const col = i % C, row = Math.floor(i / C);
-    const x = (col - (C - 1) / 2) * 22;
-    const z = 34 - row * 24;
+    const x = (col - (C - 1) / 2) * 30;   // wider spacing so labels don't overlap
+    const z = 30 - row * 28;
     const lvl = p.open ? p.level : 'closed';
     const col3 = HEXCOL[lvl];
     const hgt = p.open ? (lvl === 'crit' ? 20 : lvl === 'high' ? 15 : 10) : 1.2;
     const geo = new THREE.CylinderGeometry(7, 7, hgt, 6);
-    const emissiveBase = p.open ? 0.75 : 0.05;
+    const emissiveBase = p.open ? 1.0 : 0.06;
     const mat = new THREE.MeshStandardMaterial({
       color: col3, emissive: col3,
       emissiveIntensity: emissiveBase,
-      transparent: true, opacity: p.open ? 0.92 : 0.35,
-      metalness: 0.3, roughness: 0.4,
+      transparent: true, opacity: p.open ? 1.0 : 0.4,
+      metalness: 0.15, roughness: 0.25,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, hgt / 2, z);
     group.add(mesh);
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geo),
-      new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: p.open ? 0.9 : 0.3}));
+      new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: p.open ? 1.0 : 0.3}));
     edges.position.copy(mesh.position); group.add(edges);
     if (p.open) {
-      group.add(makeLabel(':' + p.port + ' ' + p.service, x, hgt + 7, z, col3));
+      // show the full address (host:port) above the pillar for clarity
+      group.add(makeLabel(chost + ':' + p.port, x, hgt + 9, z, col3));
       targets.push({pos: new THREE.Vector3(x, hgt, z), color: col3, port: p.port});
       hexByPort[p.port] = {mat, baseEmissive: emissiveBase, pos: new THREE.Vector3(x, hgt, z)};
     }
@@ -632,7 +634,7 @@ function buildReconScene(container, run) {
   // Attacker source uses a documentation IP (RFC 5737, non-routable) for the demo.
   const ATTACKER_ADDR = '203.0.113.66';
   const host = run.host || '127.0.0.1';
-  const attacker = new THREE.Vector3(-56, 4, 54);
+  const attacker = new THREE.Vector3(-78, 4, 56);
   const am = new THREE.Mesh(
     new THREE.OctahedronGeometry(4),
     new THREE.MeshStandardMaterial({color: 0xff2d2d, emissive: 0xff2d2d, emissiveIntensity: 0.9}));
@@ -832,7 +834,7 @@ function makeLabel(text, x, y, z, color) {
   tex.anisotropy = 4;
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true, depthTest: false}));
   spr.renderOrder = 10;
-  spr.position.set(x, y, z); spr.scale.set(30, 6.6, 1);
+  spr.position.set(x, y, z); spr.scale.set(22, 4.8, 1);
   return spr;
 }
 function finalizeRecon(idx, run) {
