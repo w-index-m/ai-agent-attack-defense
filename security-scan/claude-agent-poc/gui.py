@@ -192,12 +192,21 @@ PAGE = """
     --bg: #080604; --panel: #120b06; --panel2: #170d07; --line: #43280f;
     --fg: #ffd9a8; --dim: #9a7549; --green: #ff6a00; --cyan: #ffb020;
     --crit: #ff2d2d; --high: #ff7a1a; --med: #ffc23b;
+    --mx: 50%; --my: 28%; --par-x: 0px; --par-y: 0px;
   }
   * { box-sizing: border-box; }
   body { font-family: "DejaVu Sans Mono", "Courier New", monospace; background: var(--bg);
          color: var(--fg); max-width: 1000px; margin: 0 auto; padding: 1.5rem; }
   body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background: repeating-linear-gradient(0deg, rgba(255,106,0,0.03) 0, rgba(255,106,0,0.03) 1px, transparent 1px, transparent 3px); }
+    background:
+      repeating-linear-gradient(0deg, rgba(255,106,0,0.03) 0 1px, transparent 1px 3px),
+      linear-gradient(rgba(255,106,0,0.035) 1px, transparent 1px) var(--par-x) var(--par-y) / 44px 44px,
+      linear-gradient(90deg, rgba(255,106,0,0.035) 1px, transparent 1px) var(--par-x) var(--par-y) / 44px 44px;
+    transition: background-position 0.12s ease-out; }
+  #spotlight { position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(280px circle at var(--mx) var(--my),
+      rgba(255,106,0,0.12), rgba(255,45,45,0.05) 45%, transparent 72%);
+    transition: background 0.08s linear; }
   .wrap { position: relative; z-index: 1; }
   .langbar { text-align: right; margin-bottom: 0.3rem; }
   .langbar a { color: var(--dim); text-decoration: none; font-size: 12px; padding: 0.1rem 0.4rem;
@@ -207,8 +216,20 @@ PAGE = """
        text-shadow: 0 0 10px rgba(255,106,0,0.6); margin: 0 0 0.2rem; }
   h1 .hex { color: var(--crit); text-shadow: 0 0 10px rgba(255,45,45,0.7); }
   h1 .sub { color: var(--cyan); text-shadow: 0 0 8px rgba(255,176,32,0.4); }
+  .reticle { vertical-align: middle; fill: none; }
+  .reticle .rspin { stroke: var(--crit); stroke-width: 2; transform-origin: 20px 20px;
+    animation: spin 9s linear infinite; }
+  .reticle .rspin2 { stroke: var(--high); stroke-width: 1.4; transform-origin: 20px 20px;
+    animation: spin 6s linear infinite reverse; }
+  .reticle .rtick { stroke: var(--high); stroke-width: 1.6; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes scan { 0% { top: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; }
+    100% { top: 100%; opacity: 0; } }
+  @keyframes xpulse { 0%,100% { opacity: 0.35; } 50% { opacity: 1; } }
   .hazard { height: 7px; margin: 0.4rem 0 1rem; border-radius: 2px;
-    background: repeating-linear-gradient(45deg, var(--high) 0 10px, #140a03 10px 20px); }
+    background: repeating-linear-gradient(45deg, var(--high) 0 10px, #140a03 10px 20px);
+    animation: haz 1.1s linear infinite; }
+  @keyframes haz { to { background-position: 28px 0; } }
   .tagline { color: var(--dim); font-size: 12px; margin-bottom: 0.4rem; }
   .controls { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;
     background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.8rem; }
@@ -314,8 +335,17 @@ PAGE = """
   .ptile.appear { animation: tilein 0.35s ease-out; }
   @keyframes tilein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   /* Fact-Intent knowledge graph (absorbed from Cairn) */
-  .graphwrap { background: var(--panel); border: 1px solid var(--line);
+  .graphwrap { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line);
     border-left: 3px solid var(--green); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
+  .gscan { position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--high), transparent);
+    box-shadow: 0 0 12px var(--high); animation: scan 4.5s ease-in-out infinite; }
+  .kgraph .gx { animation: xpulse 5s ease-in-out infinite; }
+  .graphwrap::before, .graphwrap::after { content: ""; position: absolute; width: 18px; height: 18px;
+    pointer-events: none; }
+  .graphwrap::before { top: 5px; right: 5px; border-top: 2px solid var(--high); border-right: 2px solid var(--high); }
+  .graphwrap::after { bottom: 5px; left: 5px; border-bottom: 2px solid var(--high); border-left: 2px solid var(--high); }
+  .kgraph .gx { stroke: rgba(255,106,0,0.20); stroke-width: 1; }
   .ghdr { color: var(--green); font-size: 12px; letter-spacing: 1px; margin-bottom: 0.5rem;
     text-shadow: 0 0 6px rgba(255,106,0,0.4); }
   svg.kgraph { display: block; }
@@ -333,12 +363,17 @@ PAGE = """
 </style>
 </head>
 <body>
+<div id="spotlight"></div>
 <div class="wrap">
   <div class="langbar">
     <a href="?lang=ja" class="{{ 'on' if lang == 'ja' else '' }}">JA</a>
     <a href="?lang=en" class="{{ 'on' if lang == 'en' else '' }}">EN</a>
   </div>
-  <h1><span class="hex">&#11043;</span> CLAUDE AGENT PoC <span class="sub">{{ t.sub }}</span></h1>
+  <h1><svg class="reticle" viewBox="0 0 40 40" width="26" height="26" aria-hidden="true">
+    <polygon class="rspin" points="20,4 33,11.5 33,28.5 20,36 7,28.5 7,11.5"/>
+    <circle class="rspin2" cx="20" cy="20" r="6.5"/>
+    <path class="rtick" d="M20,0 v5 M20,35 v5 M0,20 h5 M35,20 h5"/>
+  </svg> CLAUDE AGENT PoC <span class="sub">{{ t.sub }}</span></h1>
   <div class="tagline">{{ t.tagline | safe }}</div>
   <div class="hazard"></div>
   <div class="controls">
@@ -366,6 +401,26 @@ const LANG = {{ lang | tojson }};
 const T = {{ t | tojson }};
 // recon is a pseudo-scenario (not an agent mock); give it display meta.
 SCEN[RECON_KEY] = {{ recon_meta | tojson }};
+
+// Mouse-driven background: an orange spotlight follows the cursor and the grid
+// shifts with a slight parallax (NERV console feel).
+(function () {
+  const root = document.documentElement.style;
+  let raf = 0, mx = 50, my = 28, px = 0, py = 0;
+  function apply() {
+    raf = 0;
+    root.setProperty('--mx', mx + '%');
+    root.setProperty('--my', my + '%');
+    root.setProperty('--par-x', px.toFixed(1) + 'px');
+    root.setProperty('--par-y', py.toFixed(1) + 'px');
+  }
+  window.addEventListener('mousemove', (e) => {
+    const fx = e.clientX / window.innerWidth, fy = e.clientY / window.innerHeight;
+    mx = fx * 100; my = fy * 100;
+    px = (fx - 0.5) * 18; py = (fy - 0.5) * 18;
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+})();
 
 function esc(s) {
   return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -564,6 +619,12 @@ function renderGraph(g) {
   const portY = ports.map((_, i) => 12 + i * rowH);
   const findY = findings.map((_, i) => 12 + i * rowH);
   let svg = '';
+  // NERV-style crosshair "+" backdrop
+  for (let gx = 40; gx < 820; gx += 88) {
+    for (let gy = 22; gy < H; gy += 44) {
+      svg += `<path class="gx" d="M${gx - 3},${gy} h6 M${gx},${gy - 3} v6"/>`;
+    }
+  }
   // edges first (under nodes)
   ports.forEach((p, i) => { svg += edge(colX[0] + boxW, hostY + boxH / 2, colX[1], portY[i] + boxH / 2, p.level); });
   findings.forEach((fd, i) => {
@@ -582,7 +643,7 @@ function renderGraph(g) {
   });
   const hdr = tfmt(T.graphHdr, {runs: g.runs, facts: g.fact_count});
   document.getElementById('graph-slot').innerHTML =
-    `<div class="graphwrap"><div class="ghdr">${hdr}</div>`
+    `<div class="graphwrap"><div class="gscan"></div><div class="ghdr">${hdr}</div>`
     + `<svg viewBox="0 0 840 ${H}" class="kgraph" width="100%" height="${H}">${svg}</svg></div>`;
 }
 function endRun() {
