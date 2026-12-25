@@ -204,6 +204,17 @@ REAL_CLASSES = [
     "mail_header_injection", "mass_assignment", "account_enum", "clickjacking",
 ]
 
+# Map each real-scanner class to a SCENARIOS entry so the real-scan result can
+# show the same "想定される影響(impact)/リスク/結末" as the mock cards.
+REAL_TO_SCENARIO = {
+    "sqli": "8patterns", "sqli_union": "8patterns", "sqli_inline": "8patterns",
+    "sqli_blind_boolean": "8patterns", "sqli_blind_time": "8patterns",
+    "xss": "xss", "cmdi": "cmdi", "traversal": "traversal", "ssrf": "ssrf",
+    "open_redirect": "open_redirect", "header_injection": "header_injection",
+    "mail_header_injection": "mail_header_injection", "mass_assignment": "mass_assignment",
+    "account_enum": "account_enum", "clickjacking": "clickjacking",
+}
+
 ALL_KEY = "all"
 ALL_LABEL = "クイックスキャン(主要クラス: recon→SQLi→cmdi→traversal)"
 ALL_LABEL_EN = "Quick scan (core: recon -> SQLi -> cmdi -> traversal)"
@@ -521,6 +532,12 @@ PAGE = """
   .rscmd { color: var(--dim); font-size: 11px; margin-bottom: 0.4rem; word-break: break-all; }
   .rsf { font-size: 12px; color: #ffcf9a; border-top: 1px dashed var(--line); padding: 0.3rem 0; }
   .rsf b { color: var(--fg); }
+  .rsfw { font-size: 10px; color: var(--dim); font-weight: normal; }
+  .rsout { font-size: 11px; font-weight: bold; color: var(--crit); margin: 0.2rem 0; }
+  .rsrisk { font-size: 12px; color: var(--high); border-left: 2px solid var(--high);
+    padding-left: 0.6rem; margin: 0.3rem 0; line-height: 1.5; }
+  .rsimp { font-size: 12px; color: #ffb3c4; border-left: 2px solid var(--crit);
+    padding-left: 0.6rem; margin: 0.3rem 0 0.5rem; line-height: 1.55; }
   /* pipeline */
   .pipeline { display: flex; align-items: stretch; gap: 0; margin: 1.3rem 0 0.6rem; flex-wrap: wrap; }
   .stage { flex: 1 1 0; min-width: 120px; background: var(--panel2); border: 1px solid var(--line);
@@ -1477,7 +1494,17 @@ function runRealScan() {
     if (m.error) { out.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(m.error)}</div>`; return; }
     const vuln = m.vulnerable;
     let h = `<div class="rscard ${vuln ? 'vuln' : 'safe'}">`;
-    h += `<div class="rshdr">${vuln ? '&#9888; ' + esc(T.rsVuln) : '&#10003; ' + esc(T.rsSafe)} &mdash; ${esc(m.class)} @ ${esc(m.url)}</div>`;
+    const fw = (m.owasp || m.cwe) ? `  <span class="rsfw">${esc(m.owasp)} / ${esc(m.cwe)}</span>` : '';
+    h += `<div class="rshdr">${vuln ? '&#9888; ' + esc(T.rsVuln) : '&#10003; ' + esc(T.rsSafe)} &mdash; ${esc(m.class)} @ ${esc(m.url)}${fw}</div>`;
+    // when vulnerable, show the expected risk / outcome / impact for this class
+    if (vuln) {
+      const outcome = (LANG === 'en' ? m.outcome_en : m.outcome) || '';
+      const risk = (LANG === 'en' ? m.risk_en : m.risk) || '';
+      const impact = (LANG === 'en' ? m.impact_en : m.impact) || '';
+      if (outcome) h += `<div class="rsout">&#8627; ${esc(outcome)}</div>`;
+      if (risk) h += `<div class="rsrisk">&#9888; ${esc(T.riskPrefix)}: ${esc(risk)}</div>`;
+      if (impact) h += `<div class="rsimp">&#9939; ${esc(T.impactPrefix)}: ${esc(impact)}</div>`;
+    }
     h += `<div class="rscmd">$ auto_vuln_scanner.py ${esc(m.cmd.replace(/^[^ ]+ /, ''))}</div>`;
     (m.findings || []).forEach(f => {
       h += `<div class="rsf"><b>${esc(f.id)}</b> [${esc(f.param)}] payload=<code>${esc(f.payload)}</code> &rarr; HTTP ${esc(f.status_code)} (baseline ${esc(f.baseline_status_code)})<br>${esc(f.reason)}</div>`;
@@ -2283,6 +2310,9 @@ def realscan():
                 continue
             if o.get("type") == "finding":
                 findings.append(o)
+    # attach the same risk/impact/outcome text the mock cards use, by class.
+    sc = SCENARIOS.get(REAL_TO_SCENARIO.get(cls, ""), {})
+    owasp, cwe = CLASS_FRAMEWORK.get(REAL_TO_SCENARIO.get(cls, ""), ("", ""))
     return jsonify({
         "cmd": " ".join(cmd[1:]),
         "class": cls, "url": url,
@@ -2290,6 +2320,10 @@ def realscan():
         "returncode": proc.returncode,
         "stderr": (proc.stderr or "")[-2000:],
         "stdout_tail": (proc.stdout or "")[-1500:],
+        "outcome": sc.get("outcome", ""), "outcome_en": sc.get("outcome_en", ""),
+        "risk": sc.get("risk", ""), "risk_en": sc.get("risk_en", ""),
+        "impact": sc.get("impact", ""), "impact_en": sc.get("impact_en", ""),
+        "owasp": owasp, "cwe": cwe,
     })
 
 
