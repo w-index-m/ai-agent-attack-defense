@@ -334,6 +334,11 @@ PAGE = """
   .ptile.info .pstat, .ptile.info .pdesc { color: var(--cyan); }
   .ptile.appear { animation: tilein 0.35s ease-out; }
   @keyframes tilein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  /* NIRVANA-style 3D port plane (three.js) */
+  .recscene { width: 100%; height: 320px; margin: 0.4rem 0 0.7rem; border: 1px solid var(--line);
+    border-radius: 6px; background: radial-gradient(120% 90% at 50% 10%, #160d06, #080604);
+    overflow: hidden; }
+  .recscene canvas { display: block; }
   /* Fact-Intent knowledge graph (absorbed from Cairn) */
   .graphwrap { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line);
     border-left: 3px solid var(--green); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
@@ -392,6 +397,7 @@ PAGE = """
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
 </div>
+<script src="/vendor/three.min.js"></script>
 <script>
 const SCEN = {{ scenarios | tojson }};
 const ALL_SEQ = {{ all_seq | tojson }};
@@ -509,8 +515,101 @@ function reconShell(idx) {
     + `<span class="outcome" id="outcome-${idx}" style="display:none"></span>`
     + `<span class="ctitle" id="ctitle-${idx}">${esc(scenLabel(RECON_KEY))}</span></div>`
     + `<div class="reconhdr" id="reconhdr-${idx}">${T.reconLiveHdr}</div>`
+    + `<div class="recscene" id="recscene-${idx}"></div>`
     + `<div class="portmap" id="portmap-${idx}"></div>`
     + `</div>`;
+}
+// NIRVANA-style 3D port plane (three.js). Responding (open) ports rise as
+// glowing hex pillars on a perspective grid; drag to orbit, auto-rotates.
+const HEXCOL = {crit: 0xff2d2d, high: 0xff7a1a, med: 0xffc23b, info: 0xffb020, closed: 0x3a2410};
+let RECON3D = null;  // {renderer, raf, dispose}
+
+function buildReconScene(container, run) {
+  if (RECON3D) { RECON3D.dispose(); RECON3D = null; }
+  if (typeof THREE === 'undefined') return;  // vendor script missing -> skip
+  const W = container.clientWidth || 840, H = 320;
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x080604, 0.012);
+  const camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 400);
+  camera.position.set(0, 60, 104);
+  camera.lookAt(0, 0, -6);
+  const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(W, H);
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+  const key = new THREE.PointLight(0xff8a2a, 1.1, 300); key.position.set(0, 60, 40); scene.add(key);
+  const group = new THREE.Group(); scene.add(group);
+  // grid plane
+  const grid = new THREE.GridHelper(120, 24, 0xff6a00, 0x5a3410);
+  grid.material.transparent = true; grid.material.opacity = 0.35; group.add(grid);
+  // ports -> hex pillars; open sorted toward the front/center
+  const order = {crit: 3, high: 2, med: 1, info: 0};
+  const ports = (run.ports || []).slice().sort((a, b) => {
+    if (a.open !== b.open) return a.open ? -1 : 1;
+    return (order[b.level] || 0) - (order[a.level] || 0);
+  });
+  const C = 5;
+  ports.forEach((p, i) => {
+    const col = i % C, row = Math.floor(i / C);
+    const x = (col - (C - 1) / 2) * 22;
+    const z = 34 - row * 24;
+    const lvl = p.open ? p.level : 'closed';
+    const col3 = HEXCOL[lvl];
+    const hgt = p.open ? (lvl === 'crit' ? 20 : lvl === 'high' ? 15 : 10) : 1.2;
+    const geo = new THREE.CylinderGeometry(7, 7, hgt, 6);
+    const mat = new THREE.MeshStandardMaterial({
+      color: col3, emissive: col3,
+      emissiveIntensity: p.open ? 0.75 : 0.05,
+      transparent: true, opacity: p.open ? 0.92 : 0.35,
+      metalness: 0.3, roughness: 0.4,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, hgt / 2, z);
+    group.add(mesh);
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geo),
+      new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: p.open ? 0.9 : 0.3}));
+    edges.position.copy(mesh.position); group.add(edges);
+    if (p.open) group.add(makeLabel(':' + p.port + ' ' + p.service, x, hgt + 6, z, col3));
+  });
+  // interaction: drag to orbit + slow auto-rotate
+  let dragging = false, px = 0, rotY = 0, auto = true;
+  const el = renderer.domElement;
+  el.style.cursor = 'grab';
+  el.addEventListener('pointerdown', e => { dragging = true; auto = false; px = e.clientX; el.style.cursor = 'grabbing'; });
+  window.addEventListener('pointerup', () => { dragging = false; el.style.cursor = 'grab'; });
+  window.addEventListener('pointermove', e => { if (dragging) { rotY += (e.clientX - px) * 0.01; px = e.clientX; } });
+  let raf = 0;
+  function tick() {
+    raf = requestAnimationFrame(tick);
+    if (auto) rotY += 0.0028;
+    group.rotation.y = rotY;
+    renderer.render(scene, camera);
+  }
+  tick();
+  RECON3D = {
+    renderer, raf,
+    dispose() {
+      cancelAnimationFrame(raf);
+      renderer.dispose();
+      if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
+    },
+  };
+}
+function makeLabel(text, x, y, z, color) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
+  const g = cv.getContext('2d');
+  g.font = 'bold 26px "DejaVu Sans Mono", monospace';
+  g.fillStyle = '#' + color.toString(16).padStart(6, '0');
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = g.fillStyle; g.shadowBlur = 8;
+  g.fillText(text, 128, 24);
+  const tex = new THREE.CanvasTexture(cv);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true}));
+  spr.position.set(x, y, z); spr.scale.set(17, 3.2, 1);
+  return spr;
 }
 function finalizeRecon(idx, run) {
   const worst = run.worst_level || 'info';
@@ -531,6 +630,8 @@ function finalizeRecon(idx, run) {
     return (order[b.level] || 0) - (order[a.level] || 0);
   });
   document.getElementById('portmap-' + idx).innerHTML = sorted.map(portTile).join('');
+  // NIRVANA-style 3D scene (three.js) of the port plane
+  try { buildReconScene(document.getElementById('recscene-' + idx), run); } catch (e) {}
 }
 function stageShell(idx, key) {
   if (key === RECON_KEY) return reconShell(idx);
@@ -861,6 +962,14 @@ def _build_and_persist_graph(target: str, runs: list) -> dict:
             "host": host, "runs": node["runs"], "ports": ports,
             "findings": findings, "fact_count": len(ports) + len(findings),
         }
+
+
+@app.route("/vendor/<path:filename>")
+def vendor(filename):
+    """Serve locally-vendored libraries (three.min.js) so the GUI needs no CDN
+    and runs fully offline."""
+    from flask import send_from_directory
+    return send_from_directory(os.path.join(HERE, "vendor"), filename)
 
 
 @app.route("/")
