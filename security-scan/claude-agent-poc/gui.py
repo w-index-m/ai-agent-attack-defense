@@ -335,10 +335,24 @@ PAGE = """
   .ptile.appear { animation: tilein 0.35s ease-out; }
   @keyframes tilein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   /* NIRVANA-style 3D port plane (three.js) */
-  .recscene { width: 100%; height: 320px; margin: 0.4rem 0 0.7rem; border: 1px solid var(--line);
-    border-radius: 6px; background: radial-gradient(120% 90% at 50% 10%, #160d06, #080604);
-    overflow: hidden; }
+  .recscene { position: relative; width: 100%; height: 320px; margin: 0.4rem 0 0.7rem;
+    border: 1px solid var(--line); border-radius: 6px;
+    background: radial-gradient(120% 90% at 50% 10%, #160d06, #080604); overflow: hidden; }
   .recscene canvas { display: block; }
+  .scanbar { height: 5px; margin-top: 0.3rem; background: #1c1108; border-radius: 3px; overflow: hidden; }
+  .scanbar-fill { height: 100%; background: linear-gradient(90deg, var(--high), var(--green));
+    box-shadow: 0 0 8px var(--high); transition: width 0.15s ease-out; }
+  /* attack-route overlay (from -> to) on the 3D scene */
+  .recroutes { position: absolute; top: 8px; left: 10px; z-index: 2; pointer-events: none;
+    background: rgba(8,6,4,0.72); border: 1px solid var(--line); border-radius: 5px;
+    padding: 0.4rem 0.6rem; font-size: 11px; max-width: 60%; }
+  .recroutes .rr-title { color: var(--high); letter-spacing: 1px; margin-bottom: 0.25rem; }
+  .recroutes .rr-row { color: var(--fg); line-height: 1.6; white-space: nowrap; }
+  .recroutes .rr-row .src { color: var(--crit); }
+  .recroutes .rr-row .dst.crit { color: var(--crit); } .recroutes .rr-row .dst.high { color: var(--high); }
+  .recroutes .rr-row .dst.med { color: var(--med); } .recroutes .rr-row .dst.info { color: var(--cyan); }
+  .recroutes .rr-hit { color: #140208; background: var(--crit); border-radius: 3px;
+    padding: 0 0.3rem; margin-left: 0.3rem; font-weight: bold; animation: xpulse 1s ease-in-out infinite; }
   /* Fact-Intent knowledge graph (absorbed from Cairn) */
   .graphwrap { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line);
     border-left: 3px solid var(--green); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
@@ -552,6 +566,7 @@ function buildReconScene(container, run) {
   });
   const C = 5;
   const targets = [];  // open-port tops, for attack arcs
+  const hexByPort = {};  // port -> {mat, baseEmissive, pos}
   ports.forEach((p, i) => {
     const col = i % C, row = Math.floor(i / C);
     const x = (col - (C - 1) / 2) * 22;
@@ -560,9 +575,10 @@ function buildReconScene(container, run) {
     const col3 = HEXCOL[lvl];
     const hgt = p.open ? (lvl === 'crit' ? 20 : lvl === 'high' ? 15 : 10) : 1.2;
     const geo = new THREE.CylinderGeometry(7, 7, hgt, 6);
+    const emissiveBase = p.open ? 0.75 : 0.05;
     const mat = new THREE.MeshStandardMaterial({
       color: col3, emissive: col3,
-      emissiveIntensity: p.open ? 0.75 : 0.05,
+      emissiveIntensity: emissiveBase,
       transparent: true, opacity: p.open ? 0.92 : 0.35,
       metalness: 0.3, roughness: 0.4,
     });
@@ -574,18 +590,39 @@ function buildReconScene(container, run) {
       new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: p.open ? 0.9 : 0.3}));
     edges.position.copy(mesh.position); group.add(edges);
     if (p.open) {
-      group.add(makeLabel(':' + p.port + ' ' + p.service, x, hgt + 6, z, col3));
-      targets.push({pos: new THREE.Vector3(x, hgt, z), color: col3});
+      group.add(makeLabel(':' + p.port + ' ' + p.service, x, hgt + 7, z, col3));
+      targets.push({pos: new THREE.Vector3(x, hgt, z), color: col3, port: p.port});
+      hexByPort[p.port] = {mat, baseEmissive: emissiveBase, pos: new THREE.Vector3(x, hgt, z)};
     }
   });
   // --- attack arcs: an attacker lobs trajectories onto each open port, with a
   // glowing pulse travelling along each arc (NIRVANA-style) ---
+  // Attacker source uses a documentation IP (RFC 5737, non-routable) for the demo.
+  const ATTACKER_ADDR = '203.0.113.66';
+  const host = run.host || '127.0.0.1';
   const attacker = new THREE.Vector3(-56, 4, 54);
   const am = new THREE.Mesh(
     new THREE.OctahedronGeometry(4),
     new THREE.MeshStandardMaterial({color: 0xff2d2d, emissive: 0xff2d2d, emissiveIntensity: 0.9}));
   am.position.copy(attacker); group.add(am);
-  group.add(makeLabel('ATTACKER', attacker.x, attacker.y + 9, attacker.z, 0xff2d2d));
+  group.add(makeLabel('ATTACKER ' + ATTACKER_ADDR, attacker.x, attacker.y + 9, attacker.z, 0xff2d2d));
+  // from -> to route overlay (HTML) on top of the canvas
+  const routeEl = document.createElement('div');
+  routeEl.className = 'recroutes';
+  function renderRoutes(vmap) {
+    vmap = vmap || {};
+    let rows = `<div class="rr-title">&#9876; 攻撃経路 (from &#9654; to)</div>`;
+    targets.forEach(t => {
+      const lvlName = Object.keys(HEXCOL).find(k => HEXCOL[k] === t.color) || 'info';
+      const hit = vmap[t.port] ? `<span class="rr-hit">&#9888; 被弾 HIT</span>` : '';
+      rows += `<div class="rr-row"><span class="src">${ATTACKER_ADDR}</span> &#9654; `
+        + `<span class="dst ${lvlName}">${host}:${t.port}</span>${hit}</div>`;
+    });
+    if (!targets.length) rows += `<div class="rr-row">(開放ポートなし)</div>`;
+    routeEl.innerHTML = rows;
+  }
+  renderRoutes({});
+  container.appendChild(routeEl);
   const pulses = [];
   targets.forEach((t, i) => {
     const mid = attacker.clone().lerp(t.pos, 0.5);
@@ -599,8 +636,22 @@ function buildReconScene(container, run) {
       new THREE.SphereGeometry(1.8, 10, 10),
       new THREE.MeshBasicMaterial({color: t.color}));
     group.add(head);
-    pulses.push({curve, head, t: i / Math.max(1, targets.length)});
+    pulses.push({curve, head, color: t.color, pos: t.pos, port: t.port,
+      t: i / Math.max(1, targets.length)});
   });
+  // impact shockwaves (ring expands + fades on each landing)
+  const shocks = [];
+  let vuln = {};  // port -> severity color, set via setVulnerable()
+  function spawnShock(pos, color, big) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.5, 2.6, 28),
+      new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.9,
+        side: THREE.DoubleSide, depthWrite: false}));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, 0.6, pos.z);
+    group.add(ring);
+    shocks.push({ring, age: 0, max: big ? 26 : 15, life: 0});
+  }
   // interaction: drag to orbit + slow auto-rotate
   let dragging = false, px = 0, rotY = 0, auto = true;
   const el = renderer.domElement;
@@ -608,23 +659,51 @@ function buildReconScene(container, run) {
   el.addEventListener('pointerdown', e => { dragging = true; auto = false; px = e.clientX; el.style.cursor = 'grabbing'; });
   window.addEventListener('pointerup', () => { dragging = false; el.style.cursor = 'grab'; });
   window.addEventListener('pointermove', e => { if (dragging) { rotY += (e.clientX - px) * 0.01; px = e.clientX; } });
-  let raf = 0;
+  let raf = 0, clock = 0;
   function tick() {
     raf = requestAnimationFrame(tick);
+    clock += 0.016;
     if (auto) rotY += 0.0028;
     group.rotation.y = rotY;
     pulses.forEach(pl => {
+      const prev = pl.t;
       pl.t += 0.006;
-      if (pl.t > 1) pl.t -= 1;
+      if (pl.t >= 1) {  // landed -> impact
+        pl.t -= 1;
+        const isV = vuln[pl.port];
+        spawnShock(pl.pos, isV ? 0xff2d2d : pl.color, !!isV);
+      }
       pl.head.position.copy(pl.curve.getPoint(pl.t));
-      const sc = 1 + 0.6 * Math.sin(pl.t * Math.PI);  // swell mid-flight
-      pl.head.scale.setScalar(sc);
+      pl.head.scale.setScalar(1 + 0.6 * Math.sin(pl.t * Math.PI));
+    });
+    for (let i = shocks.length - 1; i >= 0; i--) {
+      const s = shocks[i]; s.age += 0.9;
+      const k = s.age / s.max;
+      s.ring.scale.setScalar(1 + k * 6);
+      s.ring.material.opacity = Math.max(0, 0.9 * (1 - k));
+      if (k >= 1) { group.remove(s.ring); s.ring.geometry.dispose(); s.ring.material.dispose(); shocks.splice(i, 1); }
+    }
+    // vulnerable hexes throb red
+    Object.keys(vuln).forEach(port => {
+      const h = hexByPort[port];
+      if (h) {
+        h.mat.emissive.setHex(0xff2d2d);
+        h.mat.emissiveIntensity = 0.7 + 0.6 * (0.5 + 0.5 * Math.sin(clock * 4));
+      }
     });
     renderer.render(scene, camera);
   }
   tick();
   RECON3D = {
     renderer, raf,
+    setVulnerable(map) {
+      vuln = map || {};
+      renderRoutes(vuln);  // tag the hit route(s) in the overlay
+      Object.keys(vuln).forEach(port => {
+        const h = hexByPort[port];
+        if (h) group.add(makeLabel('\u26A0 被弾 HIT', h.pos.x, h.pos.y + 13, h.pos.z, 0xff2d2d));
+      });
+    },
     dispose() {
       cancelAnimationFrame(raf);
       renderer.dispose();
@@ -633,16 +712,21 @@ function buildReconScene(container, run) {
   };
 }
 function makeLabel(text, x, y, z, color) {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 48;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 112;
   const g = cv.getContext('2d');
-  g.font = 'bold 26px "DejaVu Sans Mono", monospace';
-  g.fillStyle = '#' + color.toString(16).padStart(6, '0');
+  g.font = 'bold 60px "DejaVu Sans Mono", monospace';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.shadowColor = g.fillStyle; g.shadowBlur = 8;
-  g.fillText(text, 128, 24);
+  // dark outline for contrast, then bright fill + glow
+  g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.85)';
+  g.strokeText(text, 256, 58);
+  g.fillStyle = '#' + color.toString(16).padStart(6, '0');
+  g.shadowColor = g.fillStyle; g.shadowBlur = 12;
+  g.fillText(text, 256, 58);
   const tex = new THREE.CanvasTexture(cv);
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true}));
-  spr.position.set(x, y, z); spr.scale.set(17, 3.2, 1);
+  tex.anisotropy = 4;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true, depthTest: false}));
+  spr.renderOrder = 10;
+  spr.position.set(x, y, z); spr.scale.set(30, 6.6, 1);
   return spr;
 }
 function finalizeRecon(idx, run) {
@@ -819,6 +903,16 @@ function runAgent() {
         pre.scrollTop = pre.scrollHeight;
       }
     } else if (m.type === 'recon_port') {
+      // live progress %: update the recon header with a bar
+      if (m.total) {
+        const pct = Math.round(m.done / m.total * 100);
+        const hdr = document.getElementById('reconhdr-' + m.index);
+        if (hdr) {
+          hdr.innerHTML = `${T.reconLiveHdr} &mdash; ${m.done}/${m.total} (${pct}%)`
+            + `<div class="scanbar"><div class="scanbar-fill" style="width:${pct}%"></div></div>`;
+        }
+        setPipe(m.index, 'running', T.running + ' ' + pct + '%');
+      }
       // live: show each OPEN port as a tile the moment it's discovered
       if (m.port && m.port.open) {
         const map = document.getElementById('portmap-' + m.index);
@@ -838,6 +932,17 @@ function runAgent() {
     } else if (m.type === 'all_done') {
       showRiskSummary(LIVE.runs.filter(Boolean));
       if (m.graph) renderGraph(m.graph);
+      // mark the attacked app port as "hit" if any exploit found a vuln, so
+      // the 3D scene shows a heavier red impact on that hex
+      try {
+        if (RECON3D && RECON3D.setVulnerable) {
+          const hasVuln = LIVE.runs.some(r => r && r.finding);
+          let tport = 5000;
+          const mm = (document.getElementById('target').value || '').match(/:(\\d+)/);
+          if (mm) tport = parseInt(mm[1], 10);
+          RECON3D.setVulnerable(hasVuln ? {[tport]: true} : {});
+        }
+      } catch (e) {}
       endRun();
     } else if (m.type === 'error') {
       const slot = document.getElementById('risk-summary-slot');
@@ -921,7 +1026,8 @@ def _run_recon(target: str, port_sink=None) -> dict:
     with per-port risk. Emits each port result via port_sink (for live SSE)."""
     host = urlparse(target).hostname or "127.0.0.1"
     ports = []
-    for port, (svc, level, desc_ja, desc_en) in PORT_PROFILE.items():
+    total = len(PORT_PROFILE)
+    for i, (port, (svc, level, desc_ja, desc_en)) in enumerate(PORT_PROFILE.items()):
         is_open, banner = _grab_banner(host, port)
         rec = {
             "port": port, "open": is_open, "service": svc, "level": level,
@@ -929,7 +1035,7 @@ def _run_recon(target: str, port_sink=None) -> dict:
         }
         ports.append(rec)
         if port_sink is not None:
-            port_sink(rec)
+            port_sink(rec, i + 1, total)
     open_ports = [p for p in ports if p["open"]]
     # Highest-severity open port drives the stage's outcome colour.
     order = {"crit": 3, "high": 2, "med": 1, "info": 0}
@@ -1149,8 +1255,9 @@ def run_stream():
 
                     try:
                         if key == RECON_KEY:
-                            def psink(rec, _idx=idx):
-                                q.put({"type": "recon_port", "index": _idx, "port": rec})
+                            def psink(rec, done, total, _idx=idx):
+                                q.put({"type": "recon_port", "index": _idx, "port": rec,
+                                       "done": done, "total": total})
                             run = _run_recon(target, port_sink=psink)
                         else:
                             def sink(rec, _idx=idx):
