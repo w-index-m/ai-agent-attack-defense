@@ -155,11 +155,55 @@ SCENARIOS = {
         "impact": "悪意あるpickleを送信 → 復元時に任意コード実行 → サーバー乗っ取り・横展開(本PoCは無害オブジェクトで受理を実証)。",
         "impact_en": "Send a malicious pickle -> code executes on unpickle -> host takeover and lateral movement (this PoC proves acceptance with a benign object).",
     },
+    # --- Strixのモックセットに無い、対象アプリ独自クラス(セッション保持が必要) ---
+    "second_order": {
+        "label": "2次SQLi(/second_order_audit)", "label_en": "Second-order SQLi (/second_order_audit)", "stage": "second_order",
+        "script": "mock_llm_server_extra.py", "arg": "second_order",
+        "risk": "登録時にパスワード欄へ仕込んだpayloadが、後の監査処理でSQLに連結され発火。入力を直接受けない経路が侵害される。",
+        "risk_en": "A payload stored in the password field at signup later fires when an audit path concatenates it into SQL -- a path that never took attacker input directly.",
+        "outcome": "データ全漏洩", "outcome_en": "Full DB compromise",
+        "impact": "signupでpayload保存 → auditで全ユーザー(admin含む)が漏洩 → 認証バイパス・なりすまし。1次の入力検証だけでは防げない。",
+        "impact_en": "Store the payload at signup -> audit leaks every user (admin included) -> auth bypass and impersonation. First-order input validation alone misses it.",
+    },
+    "idor": {
+        "label": "IDOR/BOLA(/idor_account)", "label_en": "IDOR/BOLA (/idor_account)", "stage": "idor",
+        "script": "mock_llm_server_extra.py", "arg": "idor",
+        "risk": "user_idを差し替えるだけで他人のアカウントを閲覧できる(オブジェクト参照=認可と誤認)。",
+        "risk_en": "Swap user_id to read someone else's account (object reference mistaken for authorization).",
+        "outcome": "他人データ閲覧", "outcome_en": "Cross-user data access",
+        "impact": "aliceでログイン後にuser_id=2を指定 → bobの個人情報(給与等)を閲覧 → 全ユーザーの機微情報を総なめ。",
+        "impact_en": "Log in as alice, request user_id=2 -> read bob's private data (salary) -> sweep every user's sensitive info.",
+    },
+    "csrf": {
+        "label": "CSRF(/csrf_transfer)", "label_en": "CSRF (/csrf_transfer)", "stage": "csrf",
+        "script": "mock_llm_server_extra.py", "arg": "csrf",
+        "risk": "送金処理の検証がセッションCookieのみ。トークン無しの偽装クロスサイトPOSTが成立する。",
+        "risk_en": "The transfer only checks the session cookie: a forged cross-site POST with no token succeeds.",
+        "outcome": "不正送金", "outcome_en": "Unauthorized transfer",
+        "impact": "罠ページの自動POSTが被害者のCookieに相乗り → 本人の意図しない送金(残高100→0)・設定変更。",
+        "impact_en": "An auto-submitting POST rides the victim's cookie -> transfers they never intended (balance 100 -> 0), settings changes.",
+    },
+    "fixation": {
+        "label": "セッション固定(/fixation_login)", "label_en": "Session fixation (/fixation_login)", "stage": "fixation",
+        "script": "mock_llm_server_extra.py", "arg": "fixation",
+        "risk": "クライアント提示のsidをログイン後もそのまま使う。攻撃者が事前に固定したsidで被害者セッションに乗れる。",
+        "risk_en": "A client-presented sid is kept after login: an attacker who pre-plants a known sid can ride the victim's session.",
+        "outcome": "セッション乗っ取り", "outcome_en": "Session hijack",
+        "impact": "攻撃者が既知sidを被害者に仕込む → 被害者ログイン後、同じsidで攻撃者もログイン状態に → なりすまし。",
+        "impact_en": "Plant a known sid in the victim -> after they log in, the attacker shares that sid -> full impersonation.",
+    },
 }
 
 ALL_KEY = "all"
-ALL_LABEL = "すべて実行(全シナリオ順番に)"
-ALL_LABEL_EN = "Run all (every scenario in sequence)"
+ALL_LABEL = "クイックスキャン(主要クラス: recon→SQLi→cmdi→traversal)"
+ALL_LABEL_EN = "Quick scan (core: recon -> SQLi -> cmdi -> traversal)"
+
+# Strix-style scan-mode: a "deep/full" run that sequences EVERY class (the
+# Claude-driven equivalent of Strix's `--scan-mode deep`). ALL_KEY above is
+# the `--scan-mode quick` equivalent.
+ALL_FULL_KEY = "all_full"
+ALL_FULL_LABEL = "フルスキャン(全クラスを順番に / deep)"
+ALL_FULL_LABEL_EN = "Full scan (every class in sequence / deep)"
 
 # Recon stage (zgrab2-like): a real TCP-connect + banner grab against the
 # target host's common ports, run BEFORE the agent exploit stages. This is
@@ -170,9 +214,14 @@ RECON_LABEL = "ポートスキャン(recon / banner grab)"
 RECON_LABEL_EN = "Port scan (recon / banner grab)"
 RECON_STAGE = "recon"
 
-# "すべて実行" runs these in order: recon first, then the agent exploit stages.
+# Quick scan runs these in order: recon first, then the core exploit stages.
 # The single-pattern SQLi is omitted because the 8-pattern SQLi covers it.
 ALL_SEQUENCE = [RECON_KEY, "8patterns", "cmdi", "traversal"]
+
+# Full/deep scan: recon, then every vulnerability class (single omitted;
+# 8patterns covers it). Built from SCENARIOS order so new classes are included
+# automatically.
+ALL_FULL_SEQUENCE = [RECON_KEY] + [k for k in SCENARIOS if k != "single"]
 
 # Common ports probed by the recon stage, with service + risk metadata.
 # level is one of crit/high/med/info (mapped to the same colors as findings).
@@ -506,6 +555,7 @@ PAGE = """
       <option value="{{ key }}">{{ s.label_en if lang == 'en' else s.label }}</option>
       {% endfor %}
       <option value="{{ all_key }}" selected>{{ all_label }}</option>
+      <option value="{{ all_full_key }}">{{ all_full_label }}</option>
     </select>
     <button id="runBtn" onclick="runAgent()">{{ t.run | safe }}</button>
   </div>
@@ -517,6 +567,8 @@ PAGE = """
 const SCEN = {{ scenarios | tojson }};
 const ALL_SEQ = {{ all_seq | tojson }};
 const ALL_KEY = {{ all_key | tojson }};
+const ALL_FULL_SEQ = {{ all_full_seq | tojson }};
+const ALL_FULL_KEY = {{ all_full_key | tojson }};
 const RECON_KEY = {{ recon_key | tojson }};
 const LANG = {{ lang | tojson }};
 const T = {{ t | tojson }};
@@ -576,7 +628,9 @@ function sevLabel(finding) {
   return ({CRITICAL: T.sevCritical, HIGH: T.sevHigh, MEDIUM: T.sevMedium})[s] || s;
 }
 function plannedKeys(scenario) {
-  return scenario === ALL_KEY ? ALL_SEQ.slice() : [scenario];
+  if (scenario === ALL_KEY) return ALL_SEQ.slice();
+  if (scenario === ALL_FULL_KEY) return ALL_FULL_SEQ.slice();
+  return [scenario];
 }
 function renderPipeline(keys, states) {
   // states: array aligned with keys, each {cls, text}
@@ -1410,12 +1464,15 @@ def index():
     if lang not in I18N:
         lang = "ja"
     all_label = ALL_LABEL_EN if lang == "en" else ALL_LABEL
+    all_full_label = ALL_FULL_LABEL_EN if lang == "en" else ALL_FULL_LABEL
     recon_meta = {
         "stage": RECON_STAGE, "label": RECON_LABEL, "label_en": RECON_LABEL_EN,
     }
     return render_template_string(
         PAGE, scenarios=SCENARIOS, all_key=ALL_KEY, all_label=all_label,
         all_seq=ALL_SEQUENCE, lang=lang, t=I18N[lang],
+        all_full_key=ALL_FULL_KEY, all_full_label=all_full_label,
+        all_full_seq=ALL_FULL_SEQUENCE,
         recon_key=RECON_KEY,
         recon_label=(RECON_LABEL_EN if lang == "en" else RECON_LABEL),
         recon_meta=recon_meta,
@@ -1507,6 +1564,8 @@ def _resolve_keys(scenario_key):
         return [RECON_KEY]
     if scenario_key == ALL_KEY:
         return ALL_SEQUENCE
+    if scenario_key == ALL_FULL_KEY:
+        return ALL_FULL_SEQUENCE
     if scenario_key in SCENARIOS:
         return [scenario_key]
     return None

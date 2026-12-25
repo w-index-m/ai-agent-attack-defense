@@ -147,6 +147,31 @@
 → **合計12クラス(SQLi/cmdi/traversal + 上記9)が自作PoCエージェントで実機駆動**でき、
 Strixのモックセットと同等のカバレッジになった。
 
+さらに、**Strixのモックセットに無い対象アプリ独自クラス**も`mock_llm_server_extra.py`に
+取り込んだ(セッション(Cookie)を跨ぐ必要があるため、`agent_core.py`の`http_request`に
+**per-run `requests.Session`と`cookies`引数**を追加して対応):
+- **second_order**(2次SQLi): `/second_order_signup`のパスワード欄にpayloadを保存 →
+  `/second_order_audit`で全ユーザー(`[(1,'alice',0),(2,'bob',0),(3,'admin',1)]`)が漏洩。
+  1次の入力検証を素通りする経路を実証。
+- **idor / BOLA**: `/idor_login`(alice)→ `/idor_account?user_id=2`でbobの個人情報
+  (給与`$75,000`)を閲覧。オブジェクト参照=認可の誤りをCookie保持込みで実証。
+- **csrf**: `/csrf_login`→ `/csrf_transfer`(トークン無し)で`残高100→0`。
+  検証がセッションCookieのみであることを実証。
+- **fixation**(セッション固定): 攻撃者既知の`sid`をCookieで提示して`/fixation_login` →
+  `/fixation_whoami`が同じsidをaliceに解決。攻撃者が固定したsidの受理を実証。
+
+→ **合計16クラス**(SQLi/cmdi/traversal + Strix相当9 + 独自4)を自作エージェントで実機駆動。
+
+### Strixの選択オプションの取り込み(scan-mode)
+
+Strix CLIの`--scan-mode quick` / `deep`に相当する選択肢を、GUIのシナリオ選択に
+Claude-Drivenで用意した:
+- **クイックスキャン**(`all`): recon → SQLi(8) → cmdi → traversal の主要クラスのみ。
+- **フルスキャン(deep)**(`all_full`): recon → **全16クラスを順番に**実機駆動。攻撃
+  パイプライン・知識グラフ(Fact-Intent)に全クラスが蓄積され、16枚のFINDINGカードが
+  実証エビデンス付きで並ぶ。`ALL_FULL_SEQUENCE`は`SCENARIOS`の並びから自動生成するため、
+  クラスを追加すれば自動でフルスキャンにも含まれる。
+
 ## 実行方法
 
 ```bash

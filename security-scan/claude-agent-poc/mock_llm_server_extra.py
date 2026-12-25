@@ -80,6 +80,50 @@ SPECS = {
         "severity": "CRITICAL",
         "probes": [{"method": "POST", "path": "/deserialize", "body": _BENIGN_PICKLE_B64}],
     },
+    # --- app-specific classes Strix's mock set does not cover ---
+    # These need a persistent session (cookies) across probes, which
+    # agent_core.py's http_request now provides.
+    "second_order": {
+        "title": "Second-order SQLi in /second_order_audit (payload stored at signup)",
+        "severity": "CRITICAL",
+        # 1) store an injection in the password field; 2) a later, innocent-looking
+        #    audit of that username concatenates the stored value into SQL.
+        "probes": [
+            {"method": "GET", "path": "/second_order_signup",
+             "params": {"username": "so_poc", "password": "' OR '1'='1"}},
+            {"method": "GET", "path": "/second_order_audit", "params": {"username": "so_poc"}},
+        ],
+    },
+    "idor": {
+        "title": "IDOR/BOLA in /idor_account (object id treated as authorization)",
+        "severity": "HIGH",
+        # log in as alice, then read a different user's account by its id.
+        "probes": [
+            {"method": "GET", "path": "/idor_login", "params": {"username": "alice"}},
+            {"method": "GET", "path": "/idor_account", "params": {"user_id": "2"}},
+        ],
+    },
+    "csrf": {
+        "title": "CSRF in /csrf_transfer (session cookie is the only check, no token)",
+        "severity": "HIGH",
+        # establish a session, then transfer with no anti-CSRF token at all.
+        "probes": [
+            {"method": "GET", "path": "/csrf_login"},
+            {"method": "POST", "path": "/csrf_transfer", "params": {"amount": "100"}},
+        ],
+    },
+    "fixation": {
+        "title": "Session fixation in /fixation_login (attacker-chosen sid accepted)",
+        "severity": "HIGH",
+        # present a known sid at login; the server keeps it; whoami then
+        # resolves that attacker-planted sid to the logged-in victim.
+        "probes": [
+            {"method": "GET", "path": "/fixation_login", "params": {"username": "alice"},
+             "cookies": {"sid": "ATTACKER-FIXED-SID-0001"}},
+            {"method": "GET", "path": "/fixation_whoami",
+             "cookies": {"sid": "ATTACKER-FIXED-SID-0001"}},
+        ],
+    },
 }
 
 
