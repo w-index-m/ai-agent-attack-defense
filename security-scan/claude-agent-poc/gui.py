@@ -411,6 +411,7 @@ I18N = {
         "riskTitle": "&#9760; リスクサマリー &mdash; {runs}シナリオ実行 / 検知 {found}件",
         "chipCrit": "致命的 {n}", "chipHigh": "高 {n}", "chipNone": "検知なし {n}",
         "weakBadge": "未成立", "weakPrefix": "&#9888; 実際には成立していません",
+        "resetBtn": "&#8635; グラフをリセット", "resetDone": "蓄積(知識グラフ)をリセットしました。次の実行から作り直します。",
         "err": "エラー", "connErr": "通信エラー",
         "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
     },
@@ -445,6 +446,7 @@ I18N = {
         "riskTitle": "&#9760; Risk summary &mdash; {runs} scenarios run / {found} findings",
         "chipCrit": "CRITICAL {n}", "chipHigh": "HIGH {n}", "chipNone": "No finding {n}",
         "weakBadge": "NOT LANDED", "weakPrefix": "&#9888; Did not actually land",
+        "resetBtn": "&#8635; Reset graph", "resetDone": "Accumulated knowledge graph reset; it will be rebuilt from the next run.",
         "err": "Error", "connErr": "Connection error",
         "disconnected": "Connection lost. Check that the GUI / target app are running.",
     },
@@ -753,6 +755,7 @@ PAGE = """
     </select>
     <button id="runBtn" onclick="runAgent()">{{ t.run | safe }}</button>
     <button id="reportBtn" onclick="downloadReport()" title="Markdown report">{{ t.reportBtn | safe }}</button>
+    <button id="resetBtn" onclick="resetGraph()" title="clear accumulated graph">{{ t.resetBtn | safe }}</button>
   </div>
   <details class="rswrap">
     <summary>{{ t.rsTitle | safe }}</summary>
@@ -1494,6 +1497,15 @@ function endRun() {
 function downloadReport() {
   const target = document.getElementById('target').value;
   window.location = '/report?target=' + encodeURIComponent(target) + '&lang=' + encodeURIComponent(LANG);
+}
+function resetGraph() {
+  fetch('/reset_memory', {method: 'POST'}).then(r => r.json()).then(m => {
+    const g = document.getElementById('graph-slot'); if (g) g.innerHTML = '';
+    const c = document.getElementById('chain-slot'); if (c) c.innerHTML = '';
+    const rs = document.getElementById('risk-summary-slot'); if (rs) rs.innerHTML = '';
+    const res = document.getElementById('results');
+    if (res) res.insertAdjacentHTML('afterbegin', `<div class="banner">${esc(T.resetDone)}</div>`);
+  }).catch(() => {});
 }
 function fillJuice() {
   document.getElementById('rsUrl').value = 'http://127.0.0.1:3000/rest/products/search';
@@ -2414,6 +2426,20 @@ def realscan():
         "impact": sc.get("impact", ""), "impact_en": sc.get("impact_en", ""),
         "owasp": owasp, "cwe": cwe,
     })
+
+
+@app.route("/reset_memory", methods=["POST", "GET"])
+def reset_memory():
+    """Clear the accumulated Fact-Intent memory (agent_memory.json) so the
+    knowledge graph / kill-chains are rebuilt from scratch. Useful after mixing
+    runs against different targets (some of which did not actually land)."""
+    with MEMORY_LOCK:
+        try:
+            if os.path.exists(MEMORY_PATH):
+                os.remove(MEMORY_PATH)
+        except OSError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 500
+    return jsonify({"ok": True})
 
 
 @app.route("/report")
