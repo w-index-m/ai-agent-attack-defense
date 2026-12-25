@@ -145,6 +145,7 @@ I18N = {
         "reconLiveHdr": "&#9679; ポートスキャン中(開放ポートを順次検出)",
         "reconSummary": "host {host} &mdash; 開放 {open} / 検査 {total} ポート",
         "portOpen": "開放", "portClosed": "閉",
+        "rotateBtn": "\u27F2 回転", "replayBtn": "\u25B6 攻撃リプレイ",
         "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
@@ -167,6 +168,7 @@ I18N = {
         "reconLiveHdr": "&#9679; scanning ports (open ports appear as found)",
         "reconSummary": "host {host} &mdash; {open} open / {total} probed",
         "portOpen": "OPEN", "portClosed": "closed",
+        "rotateBtn": "\u27F2 Rotate", "replayBtn": "\u25B6 Replay attack",
         "graphHdr": "&#11043; Knowledge graph (Fact-Intent) &mdash; {runs} runs / {facts} facts (accumulated across runs)",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
@@ -353,6 +355,13 @@ PAGE = """
   .recroutes .rr-row .dst.med { color: var(--med); } .recroutes .rr-row .dst.info { color: var(--cyan); }
   .recroutes .rr-hit { color: #140208; background: var(--crit); border-radius: 3px;
     padding: 0 0.3rem; margin-left: 0.3rem; font-weight: bold; animation: xpulse 1s ease-in-out infinite; }
+  .recctrl { position: absolute; top: 8px; right: 10px; z-index: 3; display: flex; gap: 0.4rem; }
+  .recctrl button { font-size: 11px; padding: 0.25rem 0.6rem; background: rgba(8,6,4,0.8);
+    color: var(--dim); border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
+    font-family: inherit; letter-spacing: 0.5px; text-shadow: none; }
+  .recctrl button:hover { color: var(--high); border-color: var(--high); }
+  .recctrl button.on { color: var(--green); border-color: var(--green);
+    box-shadow: 0 0 6px rgba(255,106,0,0.4); }
   /* Fact-Intent knowledge graph (absorbed from Cairn) */
   .graphwrap { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line);
     border-left: 3px solid var(--green); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
@@ -720,9 +729,20 @@ function buildReconScene(container, run) {
   let dragging = false, px = 0, rotY = 0, auto = true;
   const el = renderer.domElement;
   el.style.cursor = 'grab';
-  el.addEventListener('pointerdown', e => { dragging = true; auto = false; px = e.clientX; el.style.cursor = 'grabbing'; });
+  el.addEventListener('pointerdown', e => { dragging = true; auto = false; if (btnRot) btnRot.className = ''; px = e.clientX; el.style.cursor = 'grabbing'; });
   window.addEventListener('pointerup', () => { dragging = false; el.style.cursor = 'grab'; });
   window.addEventListener('pointermove', e => { if (dragging) { rotY += (e.clientX - px) * 0.01; px = e.clientX; } });
+  // control bar: toggle auto-rotate + replay the attack
+  const ctrlEl = document.createElement('div');
+  ctrlEl.className = 'recctrl';
+  const btnRot = document.createElement('button');
+  btnRot.innerHTML = T.rotateBtn; btnRot.className = auto ? 'on' : '';
+  btnRot.onclick = () => { auto = !auto; btnRot.className = auto ? 'on' : ''; };
+  const btnRep = document.createElement('button');
+  btnRep.innerHTML = T.replayBtn;
+  btnRep.onclick = () => { pulses.forEach((pl, i) => { pl.t = Math.min(0.4, 0.001 + i * 0.05); }); };
+  ctrlEl.appendChild(btnRot); ctrlEl.appendChild(btnRep);
+  container.appendChild(ctrlEl);
   let raf = 0, clock = 0;
   function tick() {
     raf = requestAnimationFrame(tick);
