@@ -5,7 +5,7 @@ All slide decks (.pptx) of this repository and their generator scripts live here
 
 ## 見た目の基準 / Visual standard (2026-12-20)
 
-すべてのスライドの見た目を、syslog-analyzer の使い方スライド(`w-index-m/syslog-analyzer` の
+すべてのスライド(19本、2026-12-25 に main で増えた6本と分割後の sqli-types-and-techniques も含む)の見た目を、syslog-analyzer の使い方スライド(`w-index-m/syslog-analyzer` の
 `docs/slides/usage-guide.ja.pptx`・`build_usage_guide_deck.js`)にそろえた。内容(文字・数字・表・画像・ノート・枚数)は変えていない。
 
 - `deck_style.py`: 基準の色・書体・見出し帯・フッター・カード・番号丸・矢印(python-pptx 用の共通部品)。
