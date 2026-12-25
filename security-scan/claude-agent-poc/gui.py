@@ -279,6 +279,8 @@ I18N = {
         "rotateBtn": "\u27F2 回転", "replayBtn": "\u25B6 攻撃リプレイ",
         "globeBtn": "\U0001F30F 地球儀", "planeBtn": "\u25A6 平面",
         "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
+        "chainHdr": "&#9876; キルチェーン(Strix探索 &times; Cairn相関) &mdash; 蓄積Factを連鎖させた攻撃経路 {n} 本",
+        "chainNote": "個別の検知を組み合わせ、単体モジュールでは見えない複合攻撃経路をCairn流に合成(Fact未取得の経路は出さない)",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
@@ -303,6 +305,8 @@ I18N = {
         "rotateBtn": "\u27F2 Rotate", "replayBtn": "\u25B6 Replay attack",
         "globeBtn": "\U0001F30F Globe", "planeBtn": "\u25A6 Plane",
         "graphHdr": "&#11043; Knowledge graph (Fact-Intent) &mdash; {runs} runs / {facts} facts (accumulated across runs)",
+        "chainHdr": "&#9876; Kill-chains (Strix recon &times; Cairn correlation) &mdash; {n} attack paths chained from accumulated facts",
+        "chainNote": "Combine individual findings into multi-step attack paths that no single module reports (Cairn-style; paths with no supporting fact are omitted)",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
         "logToggle": "Show agent run log ({n} turns)",
@@ -529,6 +533,25 @@ PAGE = """
   .kgraph .gedge { fill: none; stroke-width: 1.4; opacity: 0.7; }
   .kgraph .gedge.crit { stroke: var(--crit); } .kgraph .gedge.high { stroke: var(--high); }
   .kgraph .gedge.med { stroke: var(--med); } .kgraph .gedge.info { stroke: var(--cyan); }
+  /* kill-chain panel: Cairn-style correlation over the Strix-style facts */
+  .chainwrap { background: var(--panel); border: 1px solid var(--line);
+    border-left: 3px solid var(--crit); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
+  .chdr { color: var(--crit); font-size: 12px; letter-spacing: 1px; margin-bottom: 0.2rem;
+    text-shadow: 0 0 6px rgba(255,45,45,0.4); }
+  .cnote { color: var(--dim); font-size: 11px; margin-bottom: 0.6rem; line-height: 1.5; }
+  .chain { margin: 0.55rem 0; }
+  .chain .cname { font-size: 12.5px; font-weight: bold; letter-spacing: 0.5px; margin-bottom: 0.35rem; }
+  .chain.crit .cname { color: var(--crit); } .chain.high .cname { color: var(--high); }
+  .chain .cbadge { font-size: 10px; font-weight: bold; padding: 0.1rem 0.45rem; border-radius: 3px; margin-right: 0.4rem; }
+  .chain.crit .cbadge { background: var(--crit); color: #140208; }
+  .chain.high .cbadge { background: var(--high); color: #1a0d00; }
+  .csteps { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; }
+  .cstep { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px;
+    padding: 0.35rem 0.6rem; font-size: 11.5px; line-height: 1.4; max-width: 300px; }
+  .cstep.recon { border-color: var(--cyan); color: var(--cyan); }
+  .cstep.exploit { border-color: var(--high); color: var(--fg); }
+  .cstep.impact { border-color: var(--crit); color: #ffb3c4; background: rgba(255,45,45,0.08); }
+  .carr { display: flex; align-items: center; color: var(--crit); padding: 0 0.4rem; font-size: 1rem; }
 </style>
 </head>
 <body>
@@ -1210,6 +1233,29 @@ function renderGraph(g) {
   document.getElementById('graph-slot').innerHTML =
     `<div class="graphwrap"><div class="gscan"></div><div class="ghdr">${hdr}</div>`
     + `<svg viewBox="0 0 840 ${H}" class="kgraph" width="100%" height="${H}">${svg}</svg></div>`;
+  renderKillchains(g.killchains || []);
+}
+function renderKillchains(chains) {
+  const slot = document.getElementById('chain-slot');
+  if (!slot) return;
+  if (!chains.length) { slot.innerHTML = ''; return; }
+  const sevCls = s => ({CRITICAL: 'crit', HIGH: 'high', MEDIUM: 'med'})[(s || '').toUpperCase()] || 'info';
+  const sevTxt = s => ({CRITICAL: T.sevCritical, HIGH: T.sevHigh, MEDIUM: T.sevMedium})[(s || '').toUpperCase()] || s;
+  let html = `<div class="chainwrap"><div class="chdr">`
+    + `${tfmt(T.chainHdr, {n: chains.length})}</div><div class="cnote">${esc(T.chainNote)}</div>`;
+  chains.forEach(c => {
+    const cl = sevCls(c.severity);
+    html += `<div class="chain ${cl}"><div class="cname">`
+      + `<span class="cbadge">${esc(sevTxt(c.severity))}</span>`
+      + `${esc(LANG === 'en' ? c.name_en : c.name)}</div><div class="csteps">`;
+    (c.steps || []).forEach((s, i) => {
+      if (i) html += `<div class="carr">&#9654;</div>`;
+      html += `<div class="cstep ${esc(s.kind || 'exploit')}">${esc(LANG === 'en' ? s.label_en : s.label)}</div>`;
+    });
+    html += `</div></div>`;
+  });
+  html += `</div>`;
+  slot.innerHTML = html;
 }
 function endRun() {
   if (LIVE && LIVE.es) LIVE.es.close();
@@ -1226,7 +1272,7 @@ function runAgent() {
   LIVE = {keys: [], states: [], runs: [], es};
   document.getElementById('pipeline').innerHTML = '';
   document.getElementById('results').innerHTML =
-    `<div id="risk-summary-slot"></div><div id="graph-slot"></div>`
+    `<div id="risk-summary-slot"></div><div id="graph-slot"></div><div id="chain-slot"></div>`
     + `<div id="cards"><div class="banner">${esc(T.connecting)}</div></div>`;
 
   es.onmessage = (e) => {
@@ -1447,7 +1493,80 @@ def _build_and_persist_graph(target: str, runs: list) -> dict:
         return {
             "host": host, "runs": node["runs"], "ports": ports,
             "findings": findings, "fact_count": len(ports) + len(findings),
+            # Cairn-style correlation layer over the Strix-style facts above:
+            # chain individual findings into combined multi-step attack paths.
+            "killchains": _derive_killchains(host, ports, findings),
         }
+
+
+# Severity ranking for ordering/standing-out.
+_SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "": 0}
+
+
+def _derive_killchains(host: str, ports: list, findings: list) -> list:
+    """Cairn-style intent layer: reason over the accumulated Strix-style facts
+    (open ports + per-class findings) and synthesize combined attack paths that
+    no single exploit module reports on its own. Returns a list of
+    {name, name_en, severity, steps:[{label,label_en,kind}]} -- derived only
+    from facts actually present (no fabrication)."""
+    keys = {f["key"] for f in findings}
+    entry = "・".join(f":{p['port']}({p['service']})" for p in ports[:3]) or "(recon未取得)"
+    entry_en = ", ".join(f":{p['port']}({p['service']})" for p in ports[:3]) or "(no recon)"
+    chains = []
+
+    def step(ja, en, kind="exploit"):
+        return {"label": ja, "label_en": en, "kind": kind}
+
+    # 1) Full host takeover: any RCE primitive, optionally staged by a foothold.
+    rce = [k for k in ("cmdi", "deserialize") if k in keys]
+    if rce:
+        steps = [step(f"recon: 開放面 {entry}", f"recon: surface {entry_en}", "recon")]
+        if "traversal" in keys:
+            steps.append(step("traversal: 設定/ソース流出で内部構造を把握", "traversal: leak config/source to map internals"))
+        if "sqli" in keys or "8patterns" in keys:
+            steps.append(step("SQLi: 認証バイパスで足がかり", "SQLi: auth bypass foothold"))
+        label = " / ".join({"cmdi": "cmdi", "deserialize": "deserialize"}[k] for k in rce)
+        steps.append(step(f"{label}: 任意コード実行(root)", f"{label}: arbitrary code exec (root)", "impact"))
+        steps.append(step("横展開・バックドア常駐 → サーバー完全掌握", "lateral movement + backdoor -> full host takeover", "impact"))
+        chains.append({"name": "サーバー完全掌握(RCE)チェーン", "name_en": "Full host takeover (RCE) chain",
+                       "severity": "CRITICAL", "steps": steps})
+
+    # 2) Data breach: SQLi family + cross-user read.
+    if keys & {"sqli", "8patterns", "second_order", "idor"}:
+        steps = [step(f"recon: 開放面 {entry}", f"recon: surface {entry_en}", "recon")]
+        if keys & {"sqli", "8patterns"}:
+            steps.append(step("SQLi: UNIONで平文パスワード抽出", "SQLi: UNION-extract plaintext passwords"))
+        if "second_order" in keys:
+            steps.append(step("2次SQLi: 監査経路でDB全件漏洩", "second-order SQLi: audit path dumps the DB"))
+        if "idor" in keys:
+            steps.append(step("IDOR: user_id差し替えで全ユーザーの機微情報", "IDOR: swap user_id for every user's PII"))
+        steps.append(step("管理者乗っ取り・顧客情報流出・なりすまし", "admin takeover, customer-data breach, impersonation", "impact"))
+        chains.append({"name": "データ全漏洩チェーン", "name_en": "Full data-breach chain",
+                       "severity": "CRITICAL", "steps": steps})
+
+    # 3) Account/session takeover: XSS / CSRF / fixation.
+    if keys & {"xss", "csrf", "fixation"}:
+        steps = [step(f"recon: 開放面 {entry}", f"recon: surface {entry_en}", "recon")]
+        if "xss" in keys:
+            steps.append(step("XSS: 被害者ブラウザでJS実行→Cookie窃取", "XSS: run JS in victim browser -> steal cookies"))
+        if "fixation" in keys:
+            steps.append(step("セッション固定: 攻撃者既知sidで同一セッション", "fixation: attacker-known sid shares the session"))
+        if "csrf" in keys:
+            steps.append(step("CSRF: トークン無しで本人のCookieに相乗り操作", "CSRF: ride the victim's cookie, no token"))
+        steps.append(step("セッション乗っ取り → なりすまし操作", "session hijack -> act as the victim", "impact"))
+        chains.append({"name": "セッション乗っ取りチェーン", "name_en": "Session-takeover chain",
+                       "severity": "HIGH", "steps": steps})
+
+    # 4) SSRF pivot into the internal network.
+    if "ssrf" in keys:
+        steps = [step(f"recon: 開放面 {entry}", f"recon: surface {entry_en}", "recon")]
+        steps.append(step("SSRF: サーバー経由で内部メタデータ(秘密鍵)取得", "SSRF: fetch internal metadata (secret key) via the server"))
+        steps.append(step("クラウド認証情報の奪取 → 内部横展開", "steal cloud creds -> pivot internally", "impact"))
+        chains.append({"name": "SSRF内部ピボットチェーン", "name_en": "SSRF internal-pivot chain",
+                       "severity": "CRITICAL", "steps": steps})
+
+    chains.sort(key=lambda c: _SEV_RANK.get(c["severity"], 0), reverse=True)
+    return chains
 
 
 @app.route("/vendor/<path:filename>")
