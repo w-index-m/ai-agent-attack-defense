@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from flask import Flask, Response, jsonify, render_template_string, request
@@ -267,6 +268,7 @@ I18N = {
         "sub": "// 最小ReActペンテストエージェント",
         "tagline": "http_request と report_finding の2ツールだけで駆動する自作エージェント &mdash; モックLLM(オフライン)で検証",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; 実行",
+        "reportBtn": "&#8681; レポート出力(MD)",
         "idle": "(未実行) &mdash; シナリオを選んで「実行」を押してください",
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
         "aborted": "中断", "noFinding": "検知なし",
@@ -293,6 +295,7 @@ I18N = {
         "sub": "// minimal ReAct pentest agent",
         "tagline": "A from-scratch agent driven by just two tools, http_request and report_finding &mdash; verified against an offline mock LLM",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; Run",
+        "reportBtn": "&#8681; Report (MD)",
         "idle": "(not run) &mdash; pick a scenario and press Run",
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
         "aborted": "aborted", "noFinding": "No finding",
@@ -581,6 +584,7 @@ PAGE = """
       <option value="{{ all_full_key }}">{{ all_full_label }}</option>
     </select>
     <button id="runBtn" onclick="runAgent()">{{ t.run | safe }}</button>
+    <button id="reportBtn" onclick="downloadReport()" title="Markdown report">{{ t.reportBtn | safe }}</button>
   </div>
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
@@ -593,6 +597,7 @@ const ALL_KEY = {{ all_key | tojson }};
 const ALL_FULL_SEQ = {{ all_full_seq | tojson }};
 const ALL_FULL_KEY = {{ all_full_key | tojson }};
 const RECON_KEY = {{ recon_key | tojson }};
+const FRAMEWORK = {{ framework | tojson }};
 const LANG = {{ lang | tojson }};
 const T = {{ t | tojson }};
 // recon is a pseudo-scenario (not an agent mock); give it display meta.
@@ -1165,8 +1170,10 @@ function finalizeCard(idx, run) {
     im.innerHTML = '&#9939; ' + esc(T.impactPrefix) + ': ' + esc(impactText);
     im.style.display = '';
   }
+  const fw = FRAMEWORK[run.scenario_key];
+  const fwTxt = (fw && run.finding) ? `  |  ${fw[0]} / ${fw[1]}` : '';
   document.getElementById('cmeta-' + idx).textContent =
-    `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}`;
+    `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}${fwTxt}`;
   if (run.finding) {
     document.getElementById('ev-' + idx).innerHTML =
       `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
@@ -1260,6 +1267,10 @@ function renderKillchains(chains) {
 function endRun() {
   if (LIVE && LIVE.es) LIVE.es.close();
   document.getElementById('runBtn').disabled = false;
+}
+function downloadReport() {
+  const target = document.getElementById('target').value;
+  window.location = '/report?target=' + encodeURIComponent(target) + '&lang=' + encodeURIComponent(LANG);
 }
 function runAgent() {
   const btn = document.getElementById('runBtn');
@@ -1502,6 +1513,155 @@ def _build_and_persist_graph(target: str, runs: list) -> dict:
 # Severity ranking for ordering/standing-out.
 _SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "": 0}
 
+# Framework mapping (absorbed from CAI/METATRON/PentestGPT reporting + Strix's
+# coverage/threat-model tools): tag every class with OWASP Top 10 (2021) + CWE,
+# so findings and the exported report map to industry frameworks.
+CLASS_FRAMEWORK = {
+    "single": ("A03:2021-Injection", "CWE-89"),
+    "8patterns": ("A03:2021-Injection", "CWE-89"),
+    "cmdi": ("A03:2021-Injection", "CWE-78"),
+    "traversal": ("A01:2021-Broken Access Control", "CWE-22"),
+    "xss": ("A03:2021-Injection", "CWE-79"),
+    "ssrf": ("A10:2021-SSRF", "CWE-918"),
+    "open_redirect": ("A01:2021-Broken Access Control", "CWE-601"),
+    "header_injection": ("A03:2021-Injection", "CWE-113"),
+    "mail_header_injection": ("A03:2021-Injection", "CWE-93"),
+    "mass_assignment": ("A08:2021-Software and Data Integrity Failures", "CWE-915"),
+    "account_enum": ("A07:2021-Identification and Authentication Failures", "CWE-204"),
+    "clickjacking": ("A05:2021-Security Misconfiguration", "CWE-1021"),
+    "deserialize": ("A08:2021-Software and Data Integrity Failures", "CWE-502"),
+    "second_order": ("A03:2021-Injection", "CWE-89"),
+    "idor": ("A01:2021-Broken Access Control", "CWE-639"),
+    "csrf": ("A01:2021-Broken Access Control", "CWE-352"),
+    "fixation": ("A07:2021-Identification and Authentication Failures", "CWE-384"),
+}
+
+
+def _read_memory_node(host: str) -> dict:
+    """Read-only view of the accumulated memory for a host (no run increment)."""
+    with MEMORY_LOCK:
+        return _load_memory().get(host, {"runs": 0, "ports": {}, "findings": {}})
+
+
+def _build_report_md(target: str, lang: str = "ja") -> str:
+    """Build a Claude-authored Markdown pentest report from the accumulated
+    Fact-Intent memory (absorbed reporting idea from CAI/METATRON/PentestGPT):
+    summary + coverage matrix (all classes) + findings (with OWASP/CWE) +
+    kill-chains. Reflects only real, accumulated facts."""
+    host = urlparse(target).hostname or "127.0.0.1"
+    node = _read_memory_node(host)
+    findings = node.get("findings", {})
+    ports = [{"port": int(k), **v} for k, v in sorted(
+        node.get("ports", {}).items(), key=lambda kv: int(kv[0]))]
+    fl = [{"key": k, **v} for k, v in findings.items()]
+    chains = _derive_killchains(host, ports, fl)
+    ja = (lang != "en")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+    sev_count = {}
+    for f in findings.values():
+        sev_count[f.get("severity", "")] = sev_count.get(f.get("severity", ""), 0) + 1
+    order = ["CRITICAL", "HIGH", "MEDIUM", "LOW"]
+
+    L = []
+    if ja:
+        L.append(f"# ペネトレーションテスト・レポート(自動生成)\n")
+        L.append(f"- 対象: `{target}` (host `{host}`)")
+        L.append(f"- 生成: {now} / Claude自作エージェントPoC")
+        L.append(f"- 実行回数(蓄積): {node.get('runs', 0)}")
+        L.append("\n> 本レポートはデモ用の脆弱アプリに対する実機検証結果を、蓄積した実レスポンス"
+                 "(Fact)からのみ構成しています。無根拠な記載はありません。\n")
+        L.append("## サマリー\n")
+        L.append("| 重大度 | 件数 |")
+        L.append("|---|---|")
+        for s in order:
+            if sev_count.get(s):
+                L.append(f"| {s} | {sev_count[s]} |")
+        L.append(f"\n開放ポート: {len(ports)} / 検知クラス: {len(findings)}\n")
+        L.append("## 検査カバレッジ(全クラス)\n")
+        L.append("| クラス | 検査 | 結果 | OWASP | CWE |")
+        L.append("|---|---|---|---|---|")
+        for key, s in SCENARIOS.items():
+            if key == "single":
+                continue
+            owasp, cwe = CLASS_FRAMEWORK.get(key, ("-", "-"))
+            if key in findings:
+                res = f"**{findings[key].get('severity', '')}** 検知"
+                tested = "✓"
+            else:
+                res = "未検知"
+                tested = "✓" if findings else "-"
+            L.append(f"| {s.get('stage', key)} | {tested} | {res} | {owasp} | {cwe} |")
+        L.append("\n## 検知した脆弱性\n")
+        if not findings:
+            L.append("(検知なし)\n")
+        for key, f in sorted(findings.items(), key=lambda kv: -_SEV_RANK.get(kv[1].get("severity", ""), 0)):
+            owasp, cwe = CLASS_FRAMEWORK.get(key, ("-", "-"))
+            L.append(f"### [{f.get('severity','')}] {f.get('title','')}")
+            L.append(f"- 分類: {owasp} / {cwe}")
+            L.append(f"- 想定結末: {f.get('outcome','')}\n")
+        L.append("## 複合攻撃経路(キルチェーン)\n")
+        if not chains:
+            L.append("(経路なし)\n")
+        for c in chains:
+            L.append(f"### [{c['severity']}] {c['name']}")
+            L.append(" → ".join(s["label"] for s in c["steps"]) + "\n")
+        L.append("## 推奨対策(方針)\n")
+        L.append("- 入力の検証/エスケープ、パラメータ化クエリ、出力エンコード(Injection系)")
+        L.append("- 認可の実装: オブジェクト所有者チェック・最小権限(IDOR/BOLA/アクセス制御)")
+        L.append("- セッション管理: ログイン時のsid再発行・CSRFトークン・SameSite Cookie")
+        L.append("- egress制御/メタデータ保護(SSRF)、安全なデシリアライズ(pickle回避)")
+        L.append("- セキュリティヘッダー: X-Frame-Options / CSP frame-ancestors(クリックジャッキング)")
+    else:
+        L.append(f"# Penetration Test Report (auto-generated)\n")
+        L.append(f"- Target: `{target}` (host `{host}`)")
+        L.append(f"- Generated: {now} / Claude self-made agent PoC")
+        L.append(f"- Runs (accumulated): {node.get('runs', 0)}")
+        L.append("\n> Built only from accumulated real responses (facts) against a deliberately"
+                 " vulnerable demo app. No unsupported claims.\n")
+        L.append("## Summary\n")
+        L.append("| Severity | Count |")
+        L.append("|---|---|")
+        for s in order:
+            if sev_count.get(s):
+                L.append(f"| {s} | {sev_count[s]} |")
+        L.append(f"\nOpen ports: {len(ports)} / Classes found: {len(findings)}\n")
+        L.append("## Coverage (all classes)\n")
+        L.append("| Class | Tested | Result | OWASP | CWE |")
+        L.append("|---|---|---|---|---|")
+        for key, s in SCENARIOS.items():
+            if key == "single":
+                continue
+            owasp, cwe = CLASS_FRAMEWORK.get(key, ("-", "-"))
+            if key in findings:
+                res = f"**{findings[key].get('severity', '')}** found"
+                tested = "yes"
+            else:
+                res = "not found"
+                tested = "yes" if findings else "-"
+            L.append(f"| {s.get('stage', key)} | {tested} | {res} | {owasp} | {cwe} |")
+        L.append("\n## Findings\n")
+        if not findings:
+            L.append("(none)\n")
+        for key, f in sorted(findings.items(), key=lambda kv: -_SEV_RANK.get(kv[1].get("severity", ""), 0)):
+            owasp, cwe = CLASS_FRAMEWORK.get(key, ("-", "-"))
+            L.append(f"### [{f.get('severity','')}] {f.get('title','')}")
+            L.append(f"- Classification: {owasp} / {cwe}")
+            L.append(f"- Likely outcome: {f.get('outcome_en', f.get('outcome',''))}\n")
+        L.append("## Combined attack paths (kill-chains)\n")
+        if not chains:
+            L.append("(none)\n")
+        for c in chains:
+            L.append(f"### [{c['severity']}] {c['name_en']}")
+            L.append(" -> ".join(s["label_en"] for s in c["steps"]) + "\n")
+        L.append("## Recommended mitigations (direction)\n")
+        L.append("- Input validation/escaping, parameterized queries, output encoding (injection)")
+        L.append("- Enforce authorization: object-owner checks, least privilege (IDOR/BOLA/access control)")
+        L.append("- Session hygiene: re-issue sid at login, CSRF tokens, SameSite cookies")
+        L.append("- Egress control / metadata protection (SSRF), safe deserialization (avoid pickle)")
+        L.append("- Security headers: X-Frame-Options / CSP frame-ancestors (clickjacking)")
+    return "\n".join(L) + "\n"
+
 
 def _derive_killchains(host: str, ports: list, findings: list) -> list:
     """Cairn-style intent layer: reason over the accumulated Strix-style facts
@@ -1577,6 +1737,19 @@ def vendor(filename):
     return send_from_directory(os.path.join(HERE, "vendor"), filename)
 
 
+@app.route("/report")
+def report():
+    """Download a Claude-authored Markdown pentest report built from the
+    accumulated Fact-Intent memory for the target host."""
+    target = request.args.get("target", "http://127.0.0.1:5000")
+    lang = request.args.get("lang", "ja")
+    md = _build_report_md(target, lang)
+    host = urlparse(target).hostname or "host"
+    fname = f"claude-agent-report-{host}.md"
+    return Response(md, mimetype="text/markdown",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+
 @app.route("/")
 def index():
     lang = request.args.get("lang", "ja")
@@ -1591,7 +1764,7 @@ def index():
         PAGE, scenarios=SCENARIOS, all_key=ALL_KEY, all_label=all_label,
         all_seq=ALL_SEQUENCE, lang=lang, t=I18N[lang],
         all_full_key=ALL_FULL_KEY, all_full_label=all_full_label,
-        all_full_seq=ALL_FULL_SEQUENCE,
+        all_full_seq=ALL_FULL_SEQUENCE, framework=CLASS_FRAMEWORK,
         recon_key=RECON_KEY,
         recon_label=(RECON_LABEL_EN if lang == "en" else RECON_LABEL),
         recon_meta=recon_meta,

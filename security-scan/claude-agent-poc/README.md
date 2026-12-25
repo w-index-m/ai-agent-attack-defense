@@ -179,6 +179,18 @@ Fact(開放ポート + クラス別検知)を相関させ、**単体モジュー
 
 → Strixの「探索」とCairnの「相関/記憶」をClaude-Drivenで1本化し、攻撃経路まで描けるようにした。
 
+### レポート出力・カバレッジ・フレームワークマッピングの取り込み
+
+CAI/METATRON/PentestGPTの「構造化レポート/DB記録」、Strixの「coverage/threat-model」ツール、
+各ツール共通の「フレームワークマッピング」をClaude-Drivenで取り込んだ:
+- **OWASP Top 10(2021)+ CWE マッピング**: 全クラスに`CLASS_FRAMEWORK`でOWASP/CWEを付与。
+  検知カードにタグ表示(例: SSRF → `A10:2021-SSRF / CWE-918`)。
+- **Markdownレポート出力**(`/report`エンドポイント + GUIの「レポート出力(MD)」ボタン):
+  蓄積したFactから、**サマリー(重大度別件数)/ 検査カバレッジ表(全クラス × 検査有無 ×
+  結果 × OWASP × CWE)/ 検知脆弱性 / 複合攻撃経路(キルチェーン)/ 推奨対策方針**を
+  Claude作のレポートとして生成・ダウンロード(日英)。**蓄積した実レスポンス(Fact)からのみ
+  構成し、無根拠な記載はしない**。
+
 ### Strixの選択オプションの取り込み(scan-mode)
 
 Strix CLIの`--scan-mode quick` / `deep`に相当する選択肢を、GUIのシナリオ選択に
