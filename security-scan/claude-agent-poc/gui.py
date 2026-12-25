@@ -558,6 +558,29 @@ function buildReconScene(container, run) {
   // grid plane
   const grid = new THREE.GridHelper(120, 24, 0xff6a00, 0x5a3410);
   grid.material.transparent = true; grid.material.opacity = 0.35; group.add(grid);
+  // --- ambience: starfield + enclosing dome + ground radar sweep ---
+  (function () {
+    const n = 420, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const r = 120 + Math.random() * 120, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.6 + 4;
+      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({
+      color: 0xffb020, size: 0.9, transparent: true, opacity: 0.6, sizeAttenuation: true})));
+  })();
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(92, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.08}));
+  group.add(dome);
+  const radar = new THREE.Mesh(
+    new THREE.CircleGeometry(90, 40, 0, 0.5),
+    new THREE.MeshBasicMaterial({color: 0xff7a1a, transparent: true, opacity: 0.1,
+      side: THREE.DoubleSide, depthWrite: false}));
+  radar.rotation.x = -Math.PI / 2; radar.position.y = 0.3; group.add(radar);
   // ports -> hex pillars; open sorted toward the front/center
   const order = {crit: 3, high: 2, med: 1, info: 0};
   const ports = (run.ports || []).slice().sort((a, b) => {
@@ -623,6 +646,23 @@ function buildReconScene(container, run) {
   }
   renderRoutes({});
   container.appendChild(routeEl);
+  // soft radial glow texture (shared) for additive halos
+  const glowTex = (function () {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.3, 'rgba(255,255,255,0.6)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(cv);
+  })();
+  function makeGlow(color, size) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false}));
+    s.scale.setScalar(size);
+    return s;
+  }
   const pulses = [];
   targets.forEach((t, i) => {
     const mid = attacker.clone().lerp(t.pos, 0.5);
@@ -635,12 +675,16 @@ function buildReconScene(container, run) {
     const head = new THREE.Mesh(
       new THREE.SphereGeometry(1.8, 10, 10),
       new THREE.MeshBasicMaterial({color: t.color}));
+    head.add(makeGlow(t.color, 9));  // additive halo follows the head
     group.add(head);
     pulses.push({curve, head, color: t.color, pos: t.pos, port: t.port,
       t: i / Math.max(1, targets.length)});
   });
+  // attacker glow
+  am.add(makeGlow(0xff2d2d, 16));
   // impact shockwaves (ring expands + fades on each landing)
   const shocks = [];
+  const bursts = [];  // debris particles on impact
   let vuln = {};  // port -> severity color, set via setVulnerable()
   function spawnShock(pos, color, big) {
     const ring = new THREE.Mesh(
@@ -651,6 +695,26 @@ function buildReconScene(container, run) {
     ring.position.set(pos.x, 0.6, pos.z);
     group.add(ring);
     shocks.push({ring, age: 0, max: big ? 26 : 15, life: 0});
+    spawnBurst(pos, color, big ? 18 : 10);
+    // bright flash at the impact point
+    const fl = makeGlow(color, big ? 26 : 16);
+    fl.position.set(pos.x, pos.y + 1, pos.z); group.add(fl);
+    shocks.push({ring: fl, age: 0, max: 9, flash: true});
+  }
+  function spawnBurst(pos, color, n) {
+    const cnt = n, p = new Float32Array(cnt * 3), vel = [];
+    for (let i = 0; i < cnt; i++) {
+      p[i * 3] = pos.x; p[i * 3 + 1] = pos.y + 1; p[i * 3 + 2] = pos.z;
+      const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 1.4;
+      vel.push(new THREE.Vector3(Math.cos(a) * sp, 0.8 + Math.random() * 1.6, Math.sin(a) * sp));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({
+      color, size: 2.2, transparent: true, opacity: 1, depthWrite: false,
+      blending: THREE.AdditiveBlending}));
+    group.add(pts);
+    bursts.push({pts, vel, age: 0, max: 40});
   }
   // interaction: drag to orbit + slow auto-rotate
   let dragging = false, px = 0, rotY = 0, auto = true;
@@ -679,10 +743,32 @@ function buildReconScene(container, run) {
     for (let i = shocks.length - 1; i >= 0; i--) {
       const s = shocks[i]; s.age += 0.9;
       const k = s.age / s.max;
-      s.ring.scale.setScalar(1 + k * 6);
-      s.ring.material.opacity = Math.max(0, 0.9 * (1 - k));
-      if (k >= 1) { group.remove(s.ring); s.ring.geometry.dispose(); s.ring.material.dispose(); shocks.splice(i, 1); }
+      if (s.flash) {
+        s.ring.material.opacity = Math.max(0, 0.85 * (1 - k));
+      } else {
+        s.ring.scale.setScalar(1 + k * 6);
+        s.ring.material.opacity = Math.max(0, 0.9 * (1 - k));
+      }
+      if (k >= 1) {
+        group.remove(s.ring);
+        if (!s.flash && s.ring.geometry) s.ring.geometry.dispose();
+        s.ring.material.dispose(); shocks.splice(i, 1);
+      }
     }
+    // impact debris particles
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const bu = bursts[i]; bu.age += 1;
+      const arr = bu.pts.geometry.attributes.position.array;
+      for (let j = 0; j < bu.vel.length; j++) {
+        bu.vel[j].y -= 0.07;  // gravity
+        arr[j * 3] += bu.vel[j].x; arr[j * 3 + 1] = Math.max(0.2, arr[j * 3 + 1] + bu.vel[j].y);
+        arr[j * 3 + 2] += bu.vel[j].z;
+      }
+      bu.pts.geometry.attributes.position.needsUpdate = true;
+      bu.pts.material.opacity = Math.max(0, 1 - bu.age / bu.max);
+      if (bu.age >= bu.max) { group.remove(bu.pts); bu.pts.geometry.dispose(); bu.pts.material.dispose(); bursts.splice(i, 1); }
+    }
+    radar.rotation.z -= 0.02;  // ground radar sweep
     // vulnerable hexes throb red
     Object.keys(vuln).forEach(port => {
       const h = hexByPort[port];
