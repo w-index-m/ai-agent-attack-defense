@@ -362,6 +362,14 @@ PAGE = """
   .recctrl button:hover { color: var(--high); border-color: var(--high); }
   .recctrl button.on { color: var(--green); border-color: var(--green);
     box-shadow: 0 0 6px rgba(255,106,0,0.4); }
+  /* live attack feed (ticker) */
+  .recfeed { position: absolute; bottom: 8px; left: 10px; z-index: 2; pointer-events: none;
+    font-size: 11px; max-width: 70%; }
+  .recfeed .fl { color: var(--fg); line-height: 1.55; white-space: nowrap;
+    text-shadow: 0 0 3px #000; animation: tilein 0.3s ease-out; }
+  .recfeed .ft { color: var(--dim); }
+  .recfeed .fv { color: #140208; background: var(--crit); border-radius: 3px; padding: 0 0.3rem; font-weight: bold; }
+  .recfeed .fp { color: var(--cyan); }
   /* Fact-Intent knowledge graph (absorbed from Cairn) */
   .graphwrap { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line);
     border-left: 3px solid var(--green); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
@@ -657,6 +665,23 @@ function buildReconScene(container, run) {
   }
   renderRoutes({});
   container.appendChild(routeEl);
+  // live attack feed (ticker): newest event on top, keep a few lines
+  const feedEl = document.createElement('div');
+  feedEl.className = 'recfeed';
+  const feedLog = [];
+  function pushFeed(port, isV) {
+    const d = new Date();
+    const ts = [d.getHours(), d.getMinutes(), d.getSeconds()]
+      .map(x => String(x).padStart(2, '0')).join(':');
+    const tag = isV
+      ? '<span class="fv">HIT</span>'
+      : '<span class="fp">probe</span>';
+    feedLog.unshift(`<div class="fl"><span class="ft">[${ts}]</span> `
+      + `${ATTACKER_ADDR} &#9654; ${host}:${port} ${tag}</div>`);
+    if (feedLog.length > 6) feedLog.pop();
+    feedEl.innerHTML = feedLog.join('');
+  }
+  container.appendChild(feedEl);
   // soft radial glow texture (shared) for additive halos
   const glowTex = (function () {
     const cv = document.createElement('canvas'); cv.width = cv.height = 64;
@@ -758,6 +783,7 @@ function buildReconScene(container, run) {
         pl.t -= 1;
         const isV = vuln[pl.port];
         spawnShock(pl.pos, isV ? 0xff2d2d : pl.color, !!isV);
+        pushFeed(pl.port, !!isV);
       }
       pl.head.position.copy(pl.curve.getPoint(pl.t));
       pl.head.scale.setScalar(1 + 0.6 * Math.sin(pl.t * Math.PI));
