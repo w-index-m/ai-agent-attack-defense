@@ -265,7 +265,7 @@ PORT_PROFILE = {
 # wire output, not UI chrome.
 I18N = {
     "ja": {
-        "sub": "// 最小ReActペンテストエージェント",
+        "sub": "// 2ツール駆動のReActエージェント",
         "tagline": "http_request と report_finding の2ツールだけで駆動する自作エージェント &mdash; モックLLM(オフライン)で検証",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; 実行",
         "reportBtn": "&#8681; レポート出力(MD)",
@@ -292,7 +292,7 @@ I18N = {
         "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
     },
     "en": {
-        "sub": "// minimal ReAct pentest agent",
+        "sub": "// two-tool-driven ReAct agent",
         "tagline": "A from-scratch agent driven by just two tools, http_request and report_finding &mdash; verified against an offline mock LLM",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; Run",
         "reportBtn": "&#8681; Report (MD)",
@@ -1496,6 +1496,9 @@ def _build_and_persist_graph(target: str, runs: list) -> dict:
                     "stage": run.get("stage", run["scenario_key"]),
                     "outcome": run.get("outcome", ""),
                     "outcome_en": run.get("outcome_en", ""),
+                    # keep the real request/response evidence so the exported
+                    # report can quote it (truncated to keep memory small).
+                    "evidence": (run["finding"].get("evidence", "") or "")[:900],
                 }
         try:
             with open(MEMORY_PATH, "w", encoding="utf-8") as f:
@@ -1538,6 +1541,175 @@ CLASS_FRAMEWORK = {
     "idor": ("A01:2021-Broken Access Control", "CWE-639"),
     "csrf": ("A01:2021-Broken Access Control", "CWE-352"),
     "fixation": ("A07:2021-Identification and Authentication Failures", "CWE-384"),
+}
+
+
+# One-line explanations of what each OWASP Top 10 (2021) category means.
+OWASP_DESC = {
+    "A01:2021-Broken Access Control": "認可の不備。ログイン済みでも本来触れないデータ/操作に到達できてしまう脆弱性の総称(Top10の1位)",
+    "A03:2021-Injection": "ユーザー入力が検証されずSQL/OSコマンド/HTML等の“命令”として解釈される脆弱性の総称(3位)",
+    "A05:2021-Security Misconfiguration": "安全でない初期設定・不要機能・セキュリティヘッダー欠如などの設定不備(5位)",
+    "A07:2021-Identification and Authentication Failures": "認証・セッション管理の不備(本人確認/セッションの弱さ)(7位)",
+    "A08:2021-Software and Data Integrity Failures": "ソフト/データの完全性検証の欠如(安全でないデシリアライズ等)(8位)",
+    "A10:2021-SSRF": "サーバーに意図しないリクエストを送らせる脆弱性(10位)",
+}
+OWASP_DESC_EN = {
+    "A01:2021-Broken Access Control": "missing authorization: a logged-in user reaches data/actions they shouldn't (Top 10 #1)",
+    "A03:2021-Injection": "untrusted input interpreted as SQL/OS/HTML commands (#3)",
+    "A05:2021-Security Misconfiguration": "insecure defaults, extra features, missing security headers (#5)",
+    "A07:2021-Identification and Authentication Failures": "weak authentication / session management (#7)",
+    "A08:2021-Software and Data Integrity Failures": "missing integrity checks, e.g. unsafe deserialization (#8)",
+    "A10:2021-SSRF": "server coerced into sending unintended requests (#10)",
+}
+# One-line explanations of each CWE id used.
+CWE_DESC = {
+    "CWE-89": "SQLインジェクション: 入力をSQL文に直接連結してしまう弱点",
+    "CWE-78": "OSコマンドインジェクション: 入力をシェルコマンドに連結してしまう弱点",
+    "CWE-22": "パストラバーサル: ../等で公開範囲外のファイルにアクセスできる弱点",
+    "CWE-79": "クロスサイトスクリプティング(XSS): 入力を無害化せずHTMLに出力する弱点",
+    "CWE-918": "SSRF: サーバーが任意URLへリクエストしてしまう弱点",
+    "CWE-601": "オープンリダイレクト: 未検証の転送先URLへ飛ばしてしまう弱点",
+    "CWE-113": "HTTPレスポンス分割: ヘッダーにCR/LFを注入される弱点",
+    "CWE-93": "CRLFインジェクション: 改行注入で追加ヘッダー等を混入される弱点",
+    "CWE-915": "マスアサインメント: 意図しないフィールドまで一括で束縛してしまう弱点",
+    "CWE-204": "応答差による情報露出: 応答の違いで内部状態(存在有無)が分かる弱点",
+    "CWE-1021": "UIリドレス(クリックジャッキング): フレーム制御が無く重ね表示される弱点",
+    "CWE-502": "安全でないデシリアライズ: 信頼できないデータを復元して実行される弱点",
+    "CWE-639": "IDOR/認可バイパス: 識別子の操作で他リソースを参照できる弱点",
+    "CWE-352": "CSRF: リクエストの正当性(本人の意図)を検証しない弱点",
+    "CWE-384": "セッション固定: ログイン時にセッションIDを再発行しない弱点",
+}
+CWE_DESC_EN = {
+    "CWE-89": "SQL injection: input concatenated straight into SQL",
+    "CWE-78": "OS command injection: input concatenated into a shell command",
+    "CWE-22": "path traversal: ../ reaches files outside the public dir",
+    "CWE-79": "cross-site scripting: input written into HTML unescaped",
+    "CWE-918": "SSRF: server makes requests to an attacker-chosen URL",
+    "CWE-601": "open redirect: redirects to an unvalidated target URL",
+    "CWE-113": "HTTP response splitting: CR/LF injected into headers",
+    "CWE-93": "CRLF injection: newline injects extra headers",
+    "CWE-915": "mass assignment: binds fields the caller shouldn't control",
+    "CWE-204": "observable response discrepancy: responses leak internal state",
+    "CWE-1021": "UI redress / clickjacking: no frame-control headers",
+    "CWE-502": "unsafe deserialization: untrusted data restored/executed",
+    "CWE-639": "IDOR: swapping an id reaches another user's resource",
+    "CWE-352": "CSRF: request legitimacy (user intent) is not verified",
+    "CWE-384": "session fixation: session id not reissued at login",
+}
+# Per-class "how it leaks" mechanism, an example payload, and a fix direction.
+CLASS_DETAIL = {
+    "8patterns": {
+        "mech": "`username`に `' OR '1'='1' --` を入れると、WHERE句の文字列クォートが閉じて条件が常に真になり、パスワード照合が無効化される(認証バイパス)。さらに `' UNION SELECT username, password, 1 FROM users --` のようにUNIONを繋ぐと、`users`テーブルの平文パスワードを検索結果に混ぜて丸ごと抽出できる。これがDB全漏洩の経路。",
+        "mech_en": "`' OR '1'='1' --` closes the quote and makes the WHERE clause always true (auth bypass); a `UNION SELECT username,password,1 FROM users --` then folds the users table's plaintext passwords into the result.",
+        "payload": "' UNION SELECT username, password, 1 FROM users --",
+        "fix": "SQLとデータを分離するパラメータ化クエリ(プレースホルダ)を使う。文字列連結でSQLを組み立てない。入力の型検証。",
+        "fix_en": "Use parameterized queries; never build SQL by string concatenation; validate input types.",
+    },
+    "cmdi": {
+        "mech": "診断機能が入力をそのままシェルに渡すため、`; whoami` のようにコマンド区切りを付けると任意のOSコマンドが実行される。`whoami` が root を返す=サーバー権限で何でも実行でき、ファイル奪取・横展開・バックドア常駐まで繋がる。",
+        "mech_en": "The diag endpoint passes input to a shell, so `; whoami` runs arbitrary OS commands; whoami returning root means full server-level execution.",
+        "payload": "; whoami",
+        "fix": "シェルを介さず引数配列でAPI実行する。入力のallowlist化、シェルメタ文字(;|&$`)の排除。",
+        "fix_en": "Execute via an argument array (no shell); allowlist input; strip shell metacharacters.",
+    },
+    "traversal": {
+        "mech": "ファイル名に `../` を重ねると公開ディレクトリの外へ出られ、`/etc/passwd` やアプリのソース・設定ファイルを読める。そこからDB接続情報や秘密鍵が漏れ、次の攻撃の足がかりになる。",
+        "mech_en": "Stacking `../` escapes the public dir to read /etc/passwd, app source and config, leaking DB creds and keys.",
+        "payload": "../../../../../../etc/passwd",
+        "fix": "パスを正規化(realpath)してから公開ディレクトリ配下か検証する。ファイル名のallowlist。",
+        "fix_en": "Canonicalize the path (realpath) and confirm it stays under the public dir; allowlist filenames.",
+    },
+    "xss": {
+        "mech": "検索語 `q` がエスケープされずHTMLに反映されるため、`<script>...</script>` を仕込んだURLを被害者に踏ませると、そのスクリプトが被害者のブラウザで実行される。Cookie/セッションの窃取や画面改ざんに繋がる。",
+        "mech_en": "`q` is reflected into HTML unescaped, so a crafted URL runs the attacker's `<script>` in the victim's browser.",
+        "payload": "<script>alert(document.cookie)</script>",
+        "fix": "出力時にHTMLエスケープする。Content-Security-Policy(CSP)を設定する。",
+        "fix_en": "HTML-escape on output; set a Content-Security-Policy.",
+    },
+    "ssrf": {
+        "mech": "サーバーが `url=` の指すURLをそのまま取得するため、外部からは届かない内部アドレス(クラウドのメタデータ等)を指定させると、サーバーを踏み台に内部の秘密鍵を読み出せる。クラウド認証情報の奪取→内部横展開へ。",
+        "mech_en": "The server fetches whatever `url=` points to, so an internal metadata address is reachable through it, leaking the internal secret key.",
+        "payload": "url=http://127.0.0.1:5001/latest/meta-data/secret-key",
+        "fix": "宛先ホストをallowlist化し、内部IP/メタデータ(169.254.169.254等)への接続を遮断する。",
+        "fix_en": "Allowlist destination hosts; block internal IPs / metadata (169.254.169.254).",
+    },
+    "open_redirect": {
+        "mech": "転送先の検査が「許可URLを含むか」の部分一致なので、攻撃者URLのクエリに許可URLを紛れ込ませるだけで、まったく別ドメインへの302が通る。正規サイトに見せかけたフィッシングに悪用される。",
+        "mech_en": "The allowlist is a substring match, so embedding an allowed URL in the attacker URL's query still passes and 302s elsewhere.",
+        "payload": "to=https://evil.test/?ok=https://example-safe-partner.test/docs",
+        "fix": "転送先は完全一致のallowlistに限定し、外部URLへのリダイレクトを禁止する。",
+        "fix_en": "Restrict redirects to an exact-match allowlist; forbid external targets.",
+    },
+    "header_injection": {
+        "mech": "`next` の値がそのまま応答ヘッダー(Location)に入るため、CR/LF(%0d%0a)を混ぜると応答が分割され、任意のヘッダーを注入できる(レスポンススプリッティング)。キャッシュ汚染や後続XSSの足がかりになる。",
+        "mech_en": "`next` goes straight into the Location header, so a CR/LF splits the response and injects arbitrary headers.",
+        "payload": "next=/%0d%0aX-Injected-By: attacker",
+        "fix": "ヘッダー値からCR/LFを除去し、フレームワークの正規ヘッダーAPIを使う。",
+        "fix_en": "Strip CR/LF from header values; use the framework's header API.",
+    },
+    "mail_header_injection": {
+        "mech": "宛先 `to` に改行を入れると `Bcc:` などの追加ヘッダーが本文のヘッダー部に注入され、意図しない宛先へ秘密裏に送信できる。問い合わせフォームがスパム/フィッシングの踏み台になる。",
+        "mech_en": "A newline in `to` injects extra headers like `Bcc:`, silently sending to unintended recipients.",
+        "payload": "to=victim@example.com%0aBcc:attacker@evil.test",
+        "fix": "宛先/件名から改行を除去し、メールライブラリの正規APIでヘッダーを構築する。",
+        "fix_en": "Strip newlines; build headers via the mail library's API.",
+    },
+    "mass_assignment": {
+        "mech": "送信フィールドが無検証で一括束縛されるため、本来サーバーだけが決める `is_admin` を自分で `true` にして管理者アカウントを作れる(権限昇格)。",
+        "mech_en": "All submitted fields are blindly bound, so setting `is_admin=true` yourself creates an admin account.",
+        "payload": "username=mallory&is_admin=true",
+        "fix": "バインドするフィールドをallowlistで限定する(is_admin等を受け付けない)。",
+        "fix_en": "Allowlist the bindable fields (never accept is_admin, etc.).",
+    },
+    "account_enum": {
+        "mech": "存在するユーザーと存在しないユーザーで応答(Match./No match.)が異なるため、総当たりで有効なユーザー名を特定できる。標的を絞ったパスワード攻撃やフィッシングの精度が上がる。",
+        "mech_en": "Different responses (Match./No match.) for existing vs non-existing users let an attacker enumerate valid usernames.",
+        "payload": "username=admin  (応答差で存在が判明)",
+        "fix": "存在有無で応答/ステータス/処理時間を変えない。レート制限を設ける。",
+        "fix_en": "Keep responses/status/timing identical regardless of existence; rate-limit.",
+    },
+    "clickjacking": {
+        "mech": "`X-Frame-Options` / CSP frame-ancestors が無いため、攻撃者サイトがこのページをiframeで重ねられる。透明化して被害者に気付かせず、送金/削除などの危険なボタンを誤クリックさせられる。",
+        "mech_en": "No X-Frame-Options / CSP frame-ancestors, so an attacker frames the page transparently and tricks clicks.",
+        "payload": "(攻撃者ページで <iframe src=.../dashboard> を透明に重ねる)",
+        "fix": "`X-Frame-Options: DENY` または CSP `frame-ancestors 'none'` を返す。",
+        "fix_en": "Return X-Frame-Options: DENY or CSP frame-ancestors 'none'.",
+    },
+    "deserialize": {
+        "mech": "受け取ったバイト列を `pickle.loads` で復元するため、`__reduce__` を仕込んだpickleを送ると復元の最中に任意コードが実行される(RCE)。※本PoCは無害オブジェクトで“受理されること”のみ実証。",
+        "mech_en": "The endpoint runs pickle.loads on received bytes; a `__reduce__` payload executes code during unpickling (this PoC proves acceptance with a benign object only).",
+        "payload": "base64(pickle.dumps(悪意あるオブジェクト))",
+        "fix": "pickleを使わずJSON等の安全な形式にする。どうしても必要なら署名検証+許可型のみ復元。",
+        "fix_en": "Avoid pickle (use JSON); if unavoidable, verify a signature and allowlist types.",
+    },
+    "second_order": {
+        "mech": "登録(signup)時にパスワード欄へ `' OR '1'='1` を保存しておくと、後の監査(audit)処理がその保存値をSQLに連結するため、監査リクエスト自体は無害な見た目でもDB全件が漏れる。1次(入口)の入力検証だけでは防げない。",
+        "mech_en": "A payload stored in the password at signup is later concatenated into SQL by the audit path, so the innocent-looking audit dumps the DB.",
+        "payload": "signup: password=' OR '1'='1  → audit: username=<その登録名>",
+        "fix": "保存値も含め全てパラメータ化する。信頼境界を跨いで使うデータは使用時に再検証する。",
+        "fix_en": "Parameterize stored values too; re-validate data crossing trust boundaries at use.",
+    },
+    "idor": {
+        "mech": "ログイン後に `user_id=2` のように識別子を差し替えると、それが自分のものか検証されないため他人のアカウント(個人情報)が返る。全ユーザーの機微情報を総なめできる。",
+        "mech_en": "After login, swapping `user_id=2` returns another user's account because ownership is never checked.",
+        "payload": "user_id=2  (別ユーザーのID)",
+        "fix": "リソースの所有者チェック(現在のユーザーと一致するか)をサーバー側で必ず行う。",
+        "fix_en": "Enforce a server-side owner check (does the resource belong to the current user?).",
+    },
+    "csrf": {
+        "mech": "送金処理の検証が「有効なセッションCookieがあるか」だけなので、攻撃者ページの自動送信POSTが被害者のブラウザのCookieに相乗りして成立する。本人の意図しない送金/設定変更が実行される。",
+        "mech_en": "The transfer only checks for a valid session cookie, so a forged cross-site POST rides the victim's cookie.",
+        "payload": "(攻撃者ページの自動POST /csrf_transfer amount=100)",
+        "fix": "CSRFトークンを必須にする。Cookieに SameSite=Lax/Strict を付ける。",
+        "fix_en": "Require a CSRF token; set SameSite=Lax/Strict on cookies.",
+    },
+    "fixation": {
+        "mech": "ログイン時にクライアントが提示したセッションID(sid)をそのまま使い続けるため、攻撃者が事前に既知のsidを被害者に仕込んでおくと、被害者がログインした後、同じsidで攻撃者もそのセッションに乗れる。",
+        "mech_en": "The server keeps a client-presented sid at login, so a pre-planted known sid lets the attacker share the victim's post-login session.",
+        "payload": "Cookie: sid=ATTACKER-FIXED-SID  (ログイン前に仕込む)",
+        "fix": "ログイン成功時に必ずセッションIDを再発行(regenerate)する。",
+        "fix_en": "Always regenerate the session id on successful login.",
+    },
 }
 
 
@@ -1596,14 +1768,32 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
                 res = "未検知"
                 tested = "✓" if findings else "-"
             L.append(f"| {s.get('stage', key)} | {tested} | {res} | {owasp} | {cwe} |")
-        L.append("\n## 検知した脆弱性\n")
+        L.append("\n## 検知した脆弱性(詳細)\n")
         if not findings:
             L.append("(検知なし)\n")
         for key, f in sorted(findings.items(), key=lambda kv: -_SEV_RANK.get(kv[1].get("severity", ""), 0)):
             owasp, cwe = CLASS_FRAMEWORK.get(key, ("-", "-"))
-            L.append(f"### [{f.get('severity','')}] {f.get('title','')}")
-            L.append(f"- 分類: {owasp} / {cwe}")
-            L.append(f"- 想定結末: {f.get('outcome','')}\n")
+            d = CLASS_DETAIL.get(key, {})
+            sc = SCENARIOS.get(key, {})
+            L.append(f"### [{f.get('severity','')}] {f.get('title','')}\n")
+            L.append(f"- **分類**: {owasp}")
+            L.append(f"  - OWASP: {OWASP_DESC.get(owasp, '')}")
+            L.append(f"  - {cwe}: {CWE_DESC.get(cwe, '')}")
+            L.append(f"- **想定結末**: {f.get('outcome', '')}\n")
+            if d.get("mech"):
+                L.append(f"**攻撃の仕組み(どう漏れるか)**: {d['mech']}\n")
+            if d.get("payload"):
+                L.append(f"**ペイロード例**: `{d['payload']}`\n")
+            if sc.get("risk"):
+                L.append(f"**リスク**: {sc['risk']}\n")
+            if sc.get("impact"):
+                L.append(f"**成立した場合の影響**: {sc['impact']}\n")
+            ev = (f.get("evidence", "") or "").strip()
+            if ev:
+                L.append("**実際の証拠(エージェントが受け取った実レスポンス抜粋)**:\n")
+                L.append("```\n" + ev[:700] + "\n```\n")
+            if d.get("fix"):
+                L.append(f"**対策**: {d['fix']}\n")
         L.append("## 複合攻撃経路(キルチェーン)\n")
         if not chains:
             L.append("(経路なし)\n")
@@ -1644,14 +1834,32 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
                 res = "not found"
                 tested = "yes" if findings else "-"
             L.append(f"| {s.get('stage', key)} | {tested} | {res} | {owasp} | {cwe} |")
-        L.append("\n## Findings\n")
+        L.append("\n## Findings (detail)\n")
         if not findings:
             L.append("(none)\n")
         for key, f in sorted(findings.items(), key=lambda kv: -_SEV_RANK.get(kv[1].get("severity", ""), 0)):
             owasp, cwe = CLASS_FRAMEWORK.get(key, ("-", "-"))
-            L.append(f"### [{f.get('severity','')}] {f.get('title','')}")
-            L.append(f"- Classification: {owasp} / {cwe}")
-            L.append(f"- Likely outcome: {f.get('outcome_en', f.get('outcome',''))}\n")
+            d = CLASS_DETAIL.get(key, {})
+            sc = SCENARIOS.get(key, {})
+            L.append(f"### [{f.get('severity','')}] {f.get('title','')}\n")
+            L.append(f"- **Classification**: {owasp}")
+            L.append(f"  - OWASP: {OWASP_DESC_EN.get(owasp, '')}")
+            L.append(f"  - {cwe}: {CWE_DESC_EN.get(cwe, '')}")
+            L.append(f"- **Likely outcome**: {f.get('outcome_en', f.get('outcome', ''))}\n")
+            if d.get("mech_en"):
+                L.append(f"**How it leaks**: {d['mech_en']}\n")
+            if d.get("payload"):
+                L.append(f"**Example payload**: `{d['payload']}`\n")
+            if sc.get("risk_en"):
+                L.append(f"**Risk**: {sc['risk_en']}\n")
+            if sc.get("impact_en"):
+                L.append(f"**If exploited**: {sc['impact_en']}\n")
+            ev = (f.get("evidence", "") or "").strip()
+            if ev:
+                L.append("**Evidence (real response the agent received, excerpt)**:\n")
+                L.append("```\n" + ev[:700] + "\n```\n")
+            if d.get("fix_en"):
+                L.append(f"**Fix**: {d['fix_en']}\n")
         L.append("## Combined attack paths (kill-chains)\n")
         if not chains:
             L.append("(none)\n")
