@@ -45,6 +45,7 @@ TOOLS = [
                     "params": {"type": "object", "description": "Query/form parameters"},
                     "body": {"type": "string", "description": "Raw request body (POST), used instead of params"},
                     "allow_redirects": {"type": "boolean", "description": "Follow 3xx redirects (default true)"},
+                    "cookies": {"type": "object", "description": "Cookies to send with this request (e.g. a planted session id)"},
                 },
                 "required": ["method", "path"],
             },
@@ -85,25 +86,30 @@ class TurnEvent:
     detail: dict = field(default_factory=dict)
 
 
-def _execute_http_request(base_url: str, args: dict) -> dict:
+def _execute_http_request(base_url: str, args: dict, http=None) -> dict:
     method = args.get("method", "GET").upper()
     path = args.get("path", "/")
     params = args.get("params") or {}
     body = args.get("body")
+    cookies = args.get("cookies") or None
     allow_redirects = args.get("allow_redirects", True)
     url = base_url.rstrip("/") + path
+    # Use a per-run session so server Set-Cookie (login) persists across the
+    # agent's requests -- required for IDOR / CSRF / session-fixation chains.
+    sender = http or requests
     if method == "POST":
         # raw body (e.g. base64 for a deserialize endpoint) takes precedence
         kw = {"data": body.encode() if isinstance(body, str) else body} if body is not None \
             else {"data": params}
-        resp = requests.post(url, timeout=10, allow_redirects=allow_redirects, **kw)
+        resp = sender.post(url, timeout=10, allow_redirects=allow_redirects, cookies=cookies, **kw)
     else:
-        resp = requests.get(url, params=params, timeout=10, allow_redirects=allow_redirects)
+        resp = sender.get(url, params=params, timeout=10, allow_redirects=allow_redirects, cookies=cookies)
     body_excerpt = resp.text[:800]
     return {
         "status_code": resp.status_code,
         "headers": dict(resp.headers),
         "body_excerpt": body_excerpt,
+        "set_cookie": resp.headers.get("Set-Cookie", ""),
     }
 
 
@@ -125,6 +131,7 @@ def run_agent(
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     events: list[TurnEvent] = []
     finding = None
+    http = requests.Session()  # persists cookies across the run (IDOR/CSRF/fixation)
 
     for turn in range(1, MAX_TURNS + 1):
         resp = requests.post(
@@ -154,7 +161,7 @@ def run_agent(
             emit(ev)
 
             if fname == "http_request":
-                result = _execute_http_request(target_base_url, fargs)
+                result = _execute_http_request(target_base_url, fargs, http=http)
                 ev2 = TurnEvent("tool_result", {"turn": turn, "name": fname, "result": result})
                 events.append(ev2)
                 emit(ev2)
