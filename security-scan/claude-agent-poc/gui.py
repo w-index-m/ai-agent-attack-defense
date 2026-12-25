@@ -530,9 +530,9 @@ function buildReconScene(container, run) {
   const W = container.clientWidth || 840, H = 320;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x080604, 0.012);
-  const camera = new THREE.PerspectiveCamera(48, W / H, 0.1, 400);
-  camera.position.set(0, 60, 104);
-  camera.lookAt(0, 0, -6);
+  const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 400);
+  camera.position.set(6, 70, 124);
+  camera.lookAt(0, 10, -4);
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(W, H);
@@ -551,6 +551,7 @@ function buildReconScene(container, run) {
     return (order[b.level] || 0) - (order[a.level] || 0);
   });
   const C = 5;
+  const targets = [];  // open-port tops, for attack arcs
   ports.forEach((p, i) => {
     const col = i % C, row = Math.floor(i / C);
     const x = (col - (C - 1) / 2) * 22;
@@ -572,7 +573,33 @@ function buildReconScene(container, run) {
       new THREE.EdgesGeometry(geo),
       new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: p.open ? 0.9 : 0.3}));
     edges.position.copy(mesh.position); group.add(edges);
-    if (p.open) group.add(makeLabel(':' + p.port + ' ' + p.service, x, hgt + 6, z, col3));
+    if (p.open) {
+      group.add(makeLabel(':' + p.port + ' ' + p.service, x, hgt + 6, z, col3));
+      targets.push({pos: new THREE.Vector3(x, hgt, z), color: col3});
+    }
+  });
+  // --- attack arcs: an attacker lobs trajectories onto each open port, with a
+  // glowing pulse travelling along each arc (NIRVANA-style) ---
+  const attacker = new THREE.Vector3(-56, 4, 54);
+  const am = new THREE.Mesh(
+    new THREE.OctahedronGeometry(4),
+    new THREE.MeshStandardMaterial({color: 0xff2d2d, emissive: 0xff2d2d, emissiveIntensity: 0.9}));
+  am.position.copy(attacker); group.add(am);
+  group.add(makeLabel('ATTACKER', attacker.x, attacker.y + 9, attacker.z, 0xff2d2d));
+  const pulses = [];
+  targets.forEach((t, i) => {
+    const mid = attacker.clone().lerp(t.pos, 0.5);
+    mid.y += 34 + t.pos.y * 0.5;  // arc apex height
+    const curve = new THREE.QuadraticBezierCurve3(attacker.clone(), mid, t.pos.clone());
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)),
+      new THREE.LineBasicMaterial({color: t.color, transparent: true, opacity: 0.6}));
+    group.add(line);
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(1.8, 10, 10),
+      new THREE.MeshBasicMaterial({color: t.color}));
+    group.add(head);
+    pulses.push({curve, head, t: i / Math.max(1, targets.length)});
   });
   // interaction: drag to orbit + slow auto-rotate
   let dragging = false, px = 0, rotY = 0, auto = true;
@@ -586,6 +613,13 @@ function buildReconScene(container, run) {
     raf = requestAnimationFrame(tick);
     if (auto) rotY += 0.0028;
     group.rotation.y = rotY;
+    pulses.forEach(pl => {
+      pl.t += 0.006;
+      if (pl.t > 1) pl.t -= 1;
+      pl.head.position.copy(pl.curve.getPoint(pl.t));
+      const sc = 1 + 0.6 * Math.sin(pl.t * Math.PI);  // swell mid-flight
+      pl.head.scale.setScalar(sc);
+    });
     renderer.render(scene, camera);
   }
   tick();
