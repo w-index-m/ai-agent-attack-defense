@@ -525,14 +525,14 @@ PAGE = """
   .ghdr { color: var(--green); font-size: 12px; letter-spacing: 1px; margin-bottom: 0.5rem;
     text-shadow: 0 0 6px rgba(255,106,0,0.4); }
   svg.kgraph { display: block; }
-  .kgraph .gnode rect { fill: #140d07; stroke-width: 1.4; }
+  .kgraph .gnode polygon { fill: #140d07; stroke-width: 1.4; }
   .kgraph .gnode text { fill: var(--fg); font-family: inherit; font-size: 11px; }
-  .kgraph .gnode.host rect { stroke: var(--green); } .kgraph .gnode.host text { fill: var(--green); }
-  .kgraph .gnode.crit rect { stroke: var(--crit); fill: rgba(255,45,45,0.12); }
+  .kgraph .gnode.host polygon { stroke: var(--green); } .kgraph .gnode.host text { fill: var(--green); }
+  .kgraph .gnode.crit polygon { stroke: var(--crit); fill: rgba(255,45,45,0.12); }
   .kgraph .gnode.crit text { fill: var(--crit); }
-  .kgraph .gnode.high rect { stroke: var(--high); } .kgraph .gnode.high text { fill: var(--high); }
-  .kgraph .gnode.med rect { stroke: var(--med); } .kgraph .gnode.med text { fill: var(--med); }
-  .kgraph .gnode.info rect { stroke: var(--cyan); } .kgraph .gnode.info text { fill: var(--cyan); }
+  .kgraph .gnode.high polygon { stroke: var(--high); } .kgraph .gnode.high text { fill: var(--high); }
+  .kgraph .gnode.med polygon { stroke: var(--med); } .kgraph .gnode.med text { fill: var(--med); }
+  .kgraph .gnode.info polygon { stroke: var(--cyan); } .kgraph .gnode.info text { fill: var(--cyan); }
   .kgraph .gedge { fill: none; stroke-width: 1.4; opacity: 0.7; }
   .kgraph .gedge.crit { stroke: var(--crit); } .kgraph .gedge.high { stroke: var(--high); }
   .kgraph .gedge.med { stroke: var(--med); } .kgraph .gedge.info { stroke: var(--cyan); }
@@ -1206,9 +1206,13 @@ function renderGraph(g) {
   const rows = Math.max(1, ports.length, findings.length);
   const H = rows * rowH + 24;
   const hostY = H / 2 - boxH / 2;
-  const node = (x, y, cls, label) =>
-    `<g class="gnode ${cls}"><rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="5"/>`
-    + `<text x="${x + 8}" y="${y + boxH / 2 + 4}">${esc((label || '').slice(0, 20))}</text></g>`;
+  const node = (x, y, cls, label) => {
+    const c = 12, my = y + boxH / 2;  // flat-top hexagon (points left/right)
+    const pts = `${x + c},${y} ${x + boxW - c},${y} ${x + boxW},${my} `
+      + `${x + boxW - c},${y + boxH} ${x + c},${y + boxH} ${x},${my}`;
+    return `<g class="gnode ${cls}"><polygon points="${pts}"/>`
+      + `<text x="${x + boxW / 2}" y="${my + 4}" text-anchor="middle">${esc((label || '').slice(0, 20))}</text></g>`;
+  };
   const edge = (x1, y1, x2, y2, cls) =>
     `<path class="gedge ${cls}" d="M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}"/>`;
   const portY = ports.map((_, i) => 12 + i * rowH);
