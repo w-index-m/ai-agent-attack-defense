@@ -410,6 +410,7 @@ I18N = {
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
         "riskTitle": "&#9760; リスクサマリー &mdash; {runs}シナリオ実行 / 検知 {found}件",
         "chipCrit": "致命的 {n}", "chipHigh": "高 {n}", "chipNone": "検知なし {n}",
+        "weakBadge": "未成立", "weakPrefix": "&#9888; 実際には成立していません",
         "err": "エラー", "connErr": "通信エラー",
         "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
     },
@@ -443,6 +444,7 @@ I18N = {
         "logToggle": "Show agent run log ({n} turns)",
         "riskTitle": "&#9760; Risk summary &mdash; {runs} scenarios run / {found} findings",
         "chipCrit": "CRITICAL {n}", "chipHigh": "HIGH {n}", "chipNone": "No finding {n}",
+        "weakBadge": "NOT LANDED", "weakPrefix": "&#9888; Did not actually land",
         "err": "Error", "connErr": "Connection error",
         "disconnected": "Connection lost. Check that the GUI / target app are running.",
     },
@@ -566,6 +568,13 @@ PAGE = """
   .chip.crit { color: var(--crit); border-color: var(--crit); }
   .chip.high { color: var(--high); border-color: var(--high); }
   .chip.info { color: var(--cyan); border-color: var(--cyan); }
+  .chip.weak { color: var(--dim); border-color: var(--dim); }
+  /* 未成立 (NOT LANDED): all responses were 404/error -> mock verdict is void */
+  .badge.weak { background: transparent; color: var(--dim); border: 1px solid var(--dim); }
+  .stage.weak { border-color: var(--dim); opacity: 0.75; }
+  .stage.weak .sstat { color: var(--dim); }
+  .card .risk.weakwarn { color: var(--dim); border-left-color: var(--dim);
+    background: rgba(95,107,122,0.08); }
 
   /* result card */
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
@@ -1340,26 +1349,37 @@ function setPipe(idx, cls, text, outcome) {
   renderPipeline(LIVE.keys, LIVE.states);
 }
 function finalizeCard(idx, run) {
-  const cls = sevClass(run.finding);
-  document.getElementById('badge-' + idx).className = 'badge ' + cls;
-  document.getElementById('badge-' + idx).textContent = sevLabel(run.finding);
+  // Honesty guard: if every real response was 404/error, the mock's "confirmed"
+  // did not actually land -> show 未成立 (NOT LANDED), mute the severity/impact.
+  const weak = !!run.weak;
+  const cls = weak ? 'info' : sevClass(run.finding);
+  const badge = document.getElementById('badge-' + idx);
+  badge.className = 'badge ' + (weak ? 'weak' : cls);
+  badge.textContent = weak ? T.weakBadge : sevLabel(run.finding);
   document.getElementById('ctitle-' + idx).textContent =
     run.finding ? run.finding.title : scenLabel(run.scenario_key) + ' : ' + T.noFinding;
+  if (weak) {
+    const r = document.getElementById('risk-' + idx);
+    const reason = (LANG === 'en' ? run.weak_reason_en : run.weak_reason) || '';
+    r.className = 'risk weakwarn';
+    r.innerHTML = T.weakPrefix + ': ' + esc(reason);
+    r.style.display = '';
+  }
   const outcomeText = scenOutcome(run);
-  if (outcomeText && run.finding) {
+  if (outcomeText && run.finding && !weak) {
     const o = document.getElementById('outcome-' + idx);
     o.className = 'outcome ' + cls;
     o.innerHTML = '&#8627; ' + esc(outcomeText);
     o.style.display = '';
   }
   const riskText = scenRisk(run);
-  if (riskText) {
+  if (riskText && !weak) {
     const r = document.getElementById('risk-' + idx);
     r.innerHTML = '&#9888; ' + esc(T.riskPrefix) + ': ' + esc(riskText);
     r.style.display = '';
   }
   const impactText = scenImpact(run);
-  if (impactText && run.finding) {
+  if (impactText && run.finding && !weak) {
     const im = document.getElementById('impact-' + idx);
     im.className = 'impact ' + cls;
     im.innerHTML = '&#9939; ' + esc(T.impactPrefix) + ': ' + esc(impactText);
@@ -1383,14 +1403,17 @@ function showRiskSummary(allRuns) {
   // recon is a scan stage, not an exploit finding -- exclude from the tally.
   const runs = allRuns.filter(r => r.kind !== 'recon');
   if (!runs.length) { document.getElementById('risk-summary-slot').innerHTML = ''; return; }
-  const crit = runs.filter(r => sevClass(r.finding) === 'crit').length;
-  const high = runs.filter(r => sevClass(r.finding) === 'high').length;
-  const none = runs.filter(r => !r.finding).length;
+  // weak (all-404/error) runs did not actually land -> not counted as findings.
+  const crit = runs.filter(r => !r.weak && sevClass(r.finding) === 'crit').length;
+  const high = runs.filter(r => !r.weak && sevClass(r.finding) === 'high').length;
+  const weak = runs.filter(r => r.weak).length;
+  const none = runs.filter(r => !r.weak && !r.finding).length;
   let chips = '';
   if (crit) chips += `<span class="chip crit">${esc(tfmt(T.chipCrit, {n: crit}))}</span>`;
   if (high) chips += `<span class="chip high">${esc(tfmt(T.chipHigh, {n: high}))}</span>`;
+  if (weak) chips += `<span class="chip weak">${esc(T.weakBadge)} ${weak}</span>`;
   if (none) chips += `<span class="chip info">${esc(tfmt(T.chipNone, {n: none}))}</span>`;
-  const title = tfmt(T.riskTitle, {runs: runs.length, found: runs.length - none});
+  const title = tfmt(T.riskTitle, {runs: runs.length, found: crit + high});
   const html = `<div class="risk-summary"><div class="rtitle">${title}</div>${chips}</div>`;
   document.getElementById('risk-summary-slot').innerHTML = html;
 }
@@ -1569,6 +1592,9 @@ function runAgent() {
         setPipe(m.index, m.run.worst_level || 'info',
           levelLabel(m.run.worst_level || 'info'), scenOutcome(m.run));
         finalizeRecon(m.index, m.run);
+      } else if (m.run.weak) {
+        setPipe(m.index, 'weak', T.weakBadge, '');
+        finalizeCard(m.index, m.run);
       } else {
         setPipe(m.index, sevClass(m.run.finding), sevLabel(m.run.finding),
           m.run.finding ? scenOutcome(m.run) : '');
@@ -1876,7 +1902,7 @@ def _build_and_persist_graph(target: str, runs: list) -> dict:
                         node["ports"][str(p["port"])] = {
                             "service": p["service"], "level": p["level"],
                         }
-            elif run.get("finding"):
+            elif run.get("finding") and not run.get("weak"):
                 node["findings"][run["scenario_key"]] = {
                     "title": run["finding"].get("title", ""),
                     "severity": run["finding"].get("severity", ""),
@@ -2462,6 +2488,24 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
         proc.terminate()
         proc.wait(timeout=5)
 
+    # Honesty guard: the mock always emits report_finding, but if the target's
+    # real responses never actually landed (every http_request got 404/4xx/5xx,
+    # e.g. the endpoint does not exist on this target), the "confirmed" verdict
+    # is not real. Flag it so the GUI shows "未成立" instead of a severity.
+    statuses = [e["detail"]["result"].get("status_code")
+                for e in events_out
+                if e.get("kind") == "tool_result" and isinstance(e.get("detail", {}).get("result"), dict)]
+    weak, weak_reason, weak_reason_en = False, "", ""
+    if statuses and all(isinstance(c, int) and c >= 400 for c in statuses):
+        weak = True
+        only404 = all(c == 404 for c in statuses)
+        if only404:
+            weak_reason = "対象の応答が全て404。この対象に該当エンドポイントが無く、実際には成立していない(モック台本の“確証”表示は無効)。"
+            weak_reason_en = "All responses were 404: the endpoint does not exist on this target, so nothing actually landed (ignore the mock's 'confirmed')."
+        else:
+            weak_reason = f"対象の応答が全てエラー({'/'.join(str(c) for c in sorted(set(statuses)))})。実際には成立していない可能性が高い。"
+            weak_reason_en = f"All responses were errors ({'/'.join(str(c) for c in sorted(set(statuses)))}); likely did not actually land."
+
     return {
         "scenario_key": scenario_key,
         "scenario_label": scenario["label"],
@@ -2478,6 +2522,7 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
         "turns": result["turns"],
         "events": events_out,
         "finding": result["finding"],
+        "weak": weak, "weak_reason": weak_reason, "weak_reason_en": weak_reason_en,
     }
 
 
