@@ -146,6 +146,7 @@ I18N = {
         "reconSummary": "host {host} &mdash; 開放 {open} / 検査 {total} ポート",
         "portOpen": "開放", "portClosed": "閉",
         "rotateBtn": "\u27F2 回転", "replayBtn": "\u25B6 攻撃リプレイ",
+        "globeBtn": "\U0001F30F 地球儀", "planeBtn": "\u25A6 平面",
         "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
@@ -169,6 +170,7 @@ I18N = {
         "reconSummary": "host {host} &mdash; {open} open / {total} probed",
         "portOpen": "OPEN", "portClosed": "closed",
         "rotateBtn": "\u27F2 Rotate", "replayBtn": "\u25B6 Replay attack",
+        "globeBtn": "\U0001F30F Globe", "planeBtn": "\u25A6 Plane",
         "graphHdr": "&#11043; Knowledge graph (Fact-Intent) &mdash; {runs} runs / {facts} facts (accumulated across runs)",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
@@ -553,17 +555,38 @@ function reconShell(idx) {
 // NIRVANA-style 3D port plane (three.js). Responding (open) ports rise as
 // glowing hex pillars on a perspective grid; drag to orbit, auto-rotates.
 const HEXCOL = {crit: 0xff2d2d, high: 0xff7a1a, med: 0xffc23b, info: 0xffb020, closed: 0x3a2410};
-let RECON3D = null;  // {renderer, raf, dispose}
+let RECON3D = null;           // {renderer, raf, dispose}
+let RECON_MODE = 'plane';     // 'plane' | 'globe' (pewview-style)
+let RECON_LASTRUN = null, RECON_CONTAINER = null, RECON_VULN = {};
+const GLOBE_R = 42;
+// lat/long (deg) -> point on a sphere of radius r
+function llToVec(lat, lon, r) {
+  const phi = (90 - lat) * Math.PI / 180, theta = (lon + 180) * Math.PI / 180;
+  return new THREE.Vector3(
+    -r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+}
+// great-circle-ish arc between two surface points, lifted above the surface
+function greatCircleCurve(a, b, r, lift, n) {
+  const va = a.clone().normalize(), vb = b.clone().normalize(), pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, v = va.clone().lerp(vb, t).normalize();
+    pts.push(v.multiplyScalar(r + Math.sin(t * Math.PI) * lift));
+  }
+  return new THREE.CatmullRomCurve3(pts);
+}
 
-function buildReconScene(container, run) {
+function buildReconScene(container, run, mode) {
   if (RECON3D) { RECON3D.dispose(); RECON3D = null; }
   if (typeof THREE === 'undefined') return;  // vendor script missing -> skip
+  RECON_MODE = mode || RECON_MODE;
+  RECON_LASTRUN = run; RECON_CONTAINER = container;
+  const globe = (RECON_MODE === 'globe');
   const W = container.clientWidth || 840, H = 320;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x080604, 0.005);  // lighter fog -> clearer colors
-  const camera = new THREE.PerspectiveCamera(54, W / H, 0.1, 400);
-  camera.position.set(-10, 72, 132);
-  camera.lookAt(-22, 9, -4);
+  const camera = new THREE.PerspectiveCamera(globe ? 46 : 54, W / H, 0.1, 400);
+  if (globe) { camera.position.set(0, 24, 128); camera.lookAt(0, 0, 0); }
+  else { camera.position.set(-10, 72, 132); camera.lookAt(-22, 9, -4); }
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(W, H);
@@ -572,16 +595,13 @@ function buildReconScene(container, run) {
   scene.add(new THREE.AmbientLight(0xffffff, 0.75));
   const key = new THREE.PointLight(0xffb060, 1.4, 320); key.position.set(0, 64, 48); scene.add(key);
   const group = new THREE.Group(); scene.add(group);
-  // grid plane
-  const grid = new THREE.GridHelper(120, 24, 0xff6a00, 0x5a3410);
-  grid.material.transparent = true; grid.material.opacity = 0.35; group.add(grid);
-  // --- ambience: starfield + enclosing dome + ground radar sweep ---
+  // starfield (both modes)
   (function () {
     const n = 420, pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       const r = 120 + Math.random() * 120, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
       pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-      pos[i * 3 + 1] = Math.abs(r * Math.cos(ph)) * 0.6 + 4;
+      pos[i * 3 + 1] = (globe ? r * Math.cos(ph) : Math.abs(r * Math.cos(ph)) * 0.6 + 4);
       pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
     }
     const g = new THREE.BufferGeometry();
@@ -589,15 +609,30 @@ function buildReconScene(container, run) {
     scene.add(new THREE.Points(g, new THREE.PointsMaterial({
       color: 0xffb020, size: 0.9, transparent: true, opacity: 0.6, sizeAttenuation: true})));
   })();
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(92, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
-    new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.08}));
-  group.add(dome);
-  const radar = new THREE.Mesh(
-    new THREE.CircleGeometry(90, 40, 0, 0.5),
-    new THREE.MeshBasicMaterial({color: 0xff7a1a, transparent: true, opacity: 0.1,
-      side: THREE.DoubleSide, depthWrite: false}));
-  radar.rotation.x = -Math.PI / 2; radar.position.y = 0.3; group.add(radar);
+  let radar = null;
+  if (globe) {
+    // wireframe Earth + lat/long grid
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 40, 28),
+      new THREE.MeshStandardMaterial({color: 0x120b06, emissive: 0x2a1708,
+        emissiveIntensity: 0.6, roughness: 0.9, metalness: 0.1})));
+    group.add(new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.SphereGeometry(GLOBE_R + 0.2, 24, 16)),
+      new THREE.LineBasicMaterial({color: 0xff6a00, transparent: true, opacity: 0.18})));
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R + 7, 24, 16),
+      new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.05})));
+  } else {
+    // grid plane + enclosing dome + ground radar sweep
+    const grid = new THREE.GridHelper(120, 24, 0xff6a00, 0x5a3410);
+    grid.material.transparent = true; grid.material.opacity = 0.35; group.add(grid);
+    group.add(new THREE.Mesh(
+      new THREE.SphereGeometry(92, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.08})));
+    radar = new THREE.Mesh(
+      new THREE.CircleGeometry(90, 40, 0, 0.5),
+      new THREE.MeshBasicMaterial({color: 0xff7a1a, transparent: true, opacity: 0.1,
+        side: THREE.DoubleSide, depthWrite: false}));
+    radar.rotation.x = -Math.PI / 2; radar.position.y = 0.3; group.add(radar);
+  }
   // ports -> hex pillars; open sorted toward the front/center
   const order = {crit: 3, high: 2, med: 1, info: 0};
   const ports = (run.ports || []).slice().sort((a, b) => {
@@ -608,7 +643,45 @@ function buildReconScene(container, run) {
   const targets = [];  // open-port tops, for attack arcs
   const hexByPort = {};  // port -> {mat, baseEmissive, pos}
   const chost = run.host || '127.0.0.1';
-  ports.forEach((p, i) => {
+  // soft radial glow texture (shared) for additive halos
+  const glowTex = (function () {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.3, 'rgba(255,255,255,0.6)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(cv);
+  })();
+  function makeGlow(color, size) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false}));
+    s.scale.setScalar(size);
+    return s;
+  }
+  if (globe) {
+    const openP = ports.filter(p => p.open);
+    const baseLat = 35.68, baseLon = 139.69;  // host location (Tokyo, demo)
+    openP.forEach((p, i) => {
+      const lat = baseLat + (i - (openP.length - 1) / 2) * 9;
+      const pos = llToVec(lat, baseLon, GLOBE_R + 2);
+      const col3 = HEXCOL[p.level];
+      const mat = new THREE.MeshStandardMaterial({color: col3, emissive: col3,
+        emissiveIntensity: 1.0, roughness: 0.3, metalness: 0.1});
+      const m = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 16), mat);
+      m.position.copy(pos); group.add(m);
+      m.add(makeGlow(col3, 10));
+      // pin from surface to marker
+      group.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([llToVec(lat, baseLon, GLOBE_R), pos]),
+        new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: 0.6})));
+      const lp = pos.clone().multiplyScalar(1.12);
+      group.add(makeLabel(chost + ':' + p.port, lp.x, lp.y, lp.z, col3));
+      targets.push({pos: pos.clone(), color: col3, port: p.port});
+      hexByPort[p.port] = {mat, baseEmissive: 1.0, pos: pos.clone()};
+    });
+  } else ports.forEach((p, i) => {
     const col = i % C, row = Math.floor(i / C);
     const x = (col - (C - 1) / 2) * 30;   // wider spacing so labels don't overlap
     const z = 30 - row * 28;
@@ -642,12 +715,15 @@ function buildReconScene(container, run) {
   // Attacker source uses a documentation IP (RFC 5737, non-routable) for the demo.
   const ATTACKER_ADDR = '203.0.113.66';
   const host = run.host || '127.0.0.1';
-  const attacker = new THREE.Vector3(-78, 4, 56);
+  const attacker = globe ? llToVec(8, -74, GLOBE_R + 2)   // far-side origin on the globe
+                         : new THREE.Vector3(-78, 4, 56);
   const am = new THREE.Mesh(
-    new THREE.OctahedronGeometry(4),
+    new THREE.OctahedronGeometry(globe ? 2.6 : 4),
     new THREE.MeshStandardMaterial({color: 0xff2d2d, emissive: 0xff2d2d, emissiveIntensity: 0.9}));
   am.position.copy(attacker); group.add(am);
-  group.add(makeLabel('ATTACKER ' + ATTACKER_ADDR, attacker.x, attacker.y + 9, attacker.z, 0xff2d2d));
+  am.add(makeGlow(0xff2d2d, globe ? 9 : 16));
+  const amLabel = globe ? attacker.clone().multiplyScalar(1.14) : attacker.clone().add(new THREE.Vector3(0, 9, 0));
+  group.add(makeLabel('ATTACKER ' + ATTACKER_ADDR, amLabel.x, amLabel.y, amLabel.z, 0xff2d2d));
   // from -> to route overlay (HTML) on top of the canvas
   const routeEl = document.createElement('div');
   routeEl.className = 'recroutes';
@@ -682,28 +758,16 @@ function buildReconScene(container, run) {
     feedEl.innerHTML = feedLog.join('');
   }
   container.appendChild(feedEl);
-  // soft radial glow texture (shared) for additive halos
-  const glowTex = (function () {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
-    const g = cv.getContext('2d');
-    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.3, 'rgba(255,255,255,0.6)');
-    grd.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(cv);
-  })();
-  function makeGlow(color, size) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTex, color, transparent: true, opacity: 0.85,
-      blending: THREE.AdditiveBlending, depthWrite: false}));
-    s.scale.setScalar(size);
-    return s;
-  }
   const pulses = [];
   targets.forEach((t, i) => {
-    const mid = attacker.clone().lerp(t.pos, 0.5);
-    mid.y += 34 + t.pos.y * 0.5;  // arc apex height
-    const curve = new THREE.QuadraticBezierCurve3(attacker.clone(), mid, t.pos.clone());
+    let curve;
+    if (globe) {
+      curve = greatCircleCurve(attacker, t.pos, GLOBE_R + 2, 26, 48);
+    } else {
+      const mid = attacker.clone().lerp(t.pos, 0.5);
+      mid.y += 34 + t.pos.y * 0.5;  // arc apex height
+      curve = new THREE.QuadraticBezierCurve3(attacker.clone(), mid, t.pos.clone());
+    }
     const line = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)),
       new THREE.LineBasicMaterial({color: t.color, transparent: true, opacity: 0.6}));
@@ -716,21 +780,21 @@ function buildReconScene(container, run) {
     pulses.push({curve, head, color: t.color, pos: t.pos, port: t.port,
       t: i / Math.max(1, targets.length)});
   });
-  // attacker glow
-  am.add(makeGlow(0xff2d2d, 16));
   // impact shockwaves (ring expands + fades on each landing)
   const shocks = [];
   const bursts = [];  // debris particles on impact
   let vuln = {};  // port -> severity color, set via setVulnerable()
   function spawnShock(pos, color, big) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.5, 2.6, 28),
-      new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.9,
-        side: THREE.DoubleSide, depthWrite: false}));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(pos.x, 0.6, pos.z);
-    group.add(ring);
-    shocks.push({ring, age: 0, max: big ? 26 : 15, life: 0});
+    if (!globe) {  // ground shockwave ring (plane mode only)
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 2.6, 28),
+        new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.9,
+          side: THREE.DoubleSide, depthWrite: false}));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, 0.6, pos.z);
+      group.add(ring);
+      shocks.push({ring, age: 0, max: big ? 26 : 15, life: 0});
+    }
     spawnBurst(pos, color, big ? 18 : 10);
     // bright flash at the impact point
     const fl = makeGlow(color, big ? 26 : 16);
@@ -768,7 +832,15 @@ function buildReconScene(container, run) {
   const btnRep = document.createElement('button');
   btnRep.innerHTML = T.replayBtn;
   btnRep.onclick = () => { pulses.forEach((pl, i) => { pl.t = Math.min(0.4, 0.001 + i * 0.05); }); };
-  ctrlEl.appendChild(btnRot); ctrlEl.appendChild(btnRep);
+  const btnMode = document.createElement('button');
+  btnMode.innerHTML = globe ? T.planeBtn : T.globeBtn;  // button shows the OTHER mode
+  btnMode.onclick = () => {
+    const next = globe ? 'plane' : 'globe';
+    buildReconScene(RECON_CONTAINER, RECON_LASTRUN, next);
+    if (RECON3D && RECON3D.setVulnerable) RECON3D.setVulnerable(RECON_VULN);  // re-apply hit state
+  };
+  if (globe) btnMode.className = 'on';
+  ctrlEl.appendChild(btnMode); ctrlEl.appendChild(btnRot); ctrlEl.appendChild(btnRep);
   container.appendChild(ctrlEl);
   let raf = 0, clock = 0;
   function tick() {
@@ -816,7 +888,7 @@ function buildReconScene(container, run) {
       bu.pts.material.opacity = Math.max(0, 1 - bu.age / bu.max);
       if (bu.age >= bu.max) { group.remove(bu.pts); bu.pts.geometry.dispose(); bu.pts.material.dispose(); bursts.splice(i, 1); }
     }
-    radar.rotation.z -= 0.02;  // ground radar sweep
+    if (radar) radar.rotation.z -= 0.02;  // ground radar sweep (plane mode)
     // vulnerable hexes throb red
     Object.keys(vuln).forEach(port => {
       const h = hexByPort[port];
@@ -832,6 +904,7 @@ function buildReconScene(container, run) {
     renderer, raf,
     setVulnerable(map) {
       vuln = map || {};
+      RECON_VULN = vuln;  // remember for mode switches
       renderRoutes(vuln);  // tag the hit route(s) in the overlay
       Object.keys(vuln).forEach(port => {
         const h = hexByPort[port];
