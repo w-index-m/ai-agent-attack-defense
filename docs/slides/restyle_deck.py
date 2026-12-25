@@ -206,7 +206,8 @@ def box_of(el):
     if x is None or x.find("a:off", NS) is None:
         return None
     o, e = x.find("a:off", NS), x.find("a:ext", NS)
-    return [int(float(o.get(k))) for k in ("x", "y")] + [int(float(e.get(k))) for k in ("cx", "cy")]
+    # 大きさがマイナスの図形(PowerPoint が読めない)は 0 として扱い、出力では 0 に直す
+    return [int(float(o.get(k))) for k in ("x", "y")] + [max(0, int(float(e.get(k)))) for k in ("cx", "cy")]
 
 
 def set_box(el, b):
