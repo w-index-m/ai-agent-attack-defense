@@ -73,6 +73,88 @@ SCENARIOS = {
         "impact": "/etc/passwd・アプリのソース・設定ファイルを読取 → DB接続情報や秘密鍵を発見 → それを使って認証突破や次の攻撃の足がかり(読み取り単体ではroot奪取までは至らないが、得た情報が他の侵害の入口になる)。",
         "impact_en": "Read /etc/passwd, app source and config -> discover DB credentials and private keys -> use them to bypass auth or stage the next attack (read-only alone doesn't grab root, but the leaked info becomes the entry point for further compromise).",
     },
+    # --- Strix-parity classes (driven via mock_llm_server_extra.py <class>) ---
+    "xss": {
+        "label": "XSS(反射型 /search)", "label_en": "XSS (reflected /search)", "stage": "xss",
+        "script": "mock_llm_server_extra.py", "arg": "xss",
+        "risk": "入力がエスケープされずHTMLに反映。任意のJavaScriptを被害者のブラウザで実行できる。",
+        "risk_en": "Input reflected into HTML unescaped: run arbitrary JavaScript in the victim's browser.",
+        "outcome": "セッション乗っ取り", "outcome_en": "Session hijack",
+        "impact": "罠URLを踏ませる → 被害者のブラウザで任意JS実行 → Cookie/セッション窃取・画面改ざん・なりすまし操作。",
+        "impact_en": "Lure a victim to a crafted URL -> run arbitrary JS in their browser -> steal cookies/session, deface, act as them.",
+    },
+    "ssrf": {
+        "label": "SSRF(/fetch_url → 内部メタデータ)", "label_en": "SSRF (/fetch_url -> internal metadata)", "stage": "ssrf",
+        "script": "mock_llm_server_extra.py", "arg": "ssrf",
+        "risk": "サーバーに任意URLを取得させられる。外部から届かない内部サービス(メタデータ)へ到達し秘密を奪取。",
+        "risk_en": "Make the server fetch any URL: reach internal-only services (metadata) and exfiltrate secrets.",
+        "outcome": "内部シークレット奪取", "outcome_en": "Internal secret theft",
+        "impact": "url= に内部アドレスを指定 → サーバー経由で内部メタデータ(秘密鍵)取得 → クラウド認証情報の奪取 → 内部横展開。",
+        "impact_en": "Point url= at an internal address -> fetch internal metadata (secret key) via the server -> steal cloud creds -> pivot internally.",
+    },
+    "open_redirect": {
+        "label": "オープンリダイレクト(/open_redirect)", "label_en": "Open redirect (/open_redirect)", "stage": "open_redirect",
+        "script": "mock_llm_server_extra.py", "arg": "open_redirect",
+        "risk": "許可リストが部分一致のため、許可URLを紛れ込ませた攻撃者URLへ302が通る。フィッシングに悪用。",
+        "risk_en": "Allowlist uses substring match: a 302 goes to an attacker URL that merely contains an allowed one. Phishing enabler.",
+        "outcome": "フィッシング誘導", "outcome_en": "Phishing redirect",
+        "impact": "正規ドメインのリンクに見せかけて攻撃者サイトへ302誘導 → 認証情報入力をだまし取る・マルウェア配布。",
+        "impact_en": "A link that looks like the real domain 302-redirects to the attacker's site -> harvest credentials, deliver malware.",
+    },
+    "header_injection": {
+        "label": "ヘッダーインジェクション(/header_inject)", "label_en": "Header injection (/header_inject)", "stage": "header_injection",
+        "script": "mock_llm_server_extra.py", "arg": "header_injection",
+        "risk": "next値中のCR/LFがHTTP応答を分割し、任意のヘッダーを注入できる(レスポンススプリッティング)。",
+        "risk_en": "A CR/LF in next splits the HTTP response and injects arbitrary headers (response splitting).",
+        "outcome": "応答分割", "outcome_en": "Response splitting",
+        "impact": "応答ヘッダーを注入 → キャッシュ汚染・偽ヘッダー・後続XSSの足がかり。",
+        "impact_en": "Inject response headers -> cache poisoning, forged headers, a foothold for follow-on XSS.",
+    },
+    "mail_header_injection": {
+        "label": "メールヘッダーインジェクション(/contact)", "label_en": "Mail header injection (/contact)", "stage": "mail_header_injection",
+        "script": "mock_llm_server_extra.py", "arg": "mail_header_injection",
+        "risk": "to値中の改行で追加ヘッダー(Bcc等)を注入。意図しない宛先に送信できる。",
+        "risk_en": "A newline in to injects extra headers (Bcc, etc.): send to unintended recipients.",
+        "outcome": "不正メール送信", "outcome_en": "Mail abuse",
+        "impact": "Bccを注入 → 攻撃者に秘密裏にコピー送信 → スパム/フィッシングの踏み台・情報漏洩。",
+        "impact_en": "Inject a Bcc -> silently copy the attacker -> turn the form into a spam/phishing relay, leak data.",
+    },
+    "mass_assignment": {
+        "label": "マスアサインメント(/signup is_admin)", "label_en": "Mass assignment (/signup is_admin)", "stage": "mass_assignment",
+        "script": "mock_llm_server_extra.py", "arg": "mass_assignment",
+        "risk": "送信フィールドが無検証で束縛され、本来触れないis_adminを自分でtrueにできる(権限昇格)。",
+        "risk_en": "Submitted fields are blindly bound: set is_admin=true yourself (privilege escalation).",
+        "outcome": "権限昇格", "outcome_en": "Privilege escalation",
+        "impact": "is_admin=true を送るだけで管理者アカウント作成 → 管理機能を掌握 → データ改ざん・全体侵害。",
+        "impact_en": "Just send is_admin=true to create an admin account -> seize admin features -> tamper data, full compromise.",
+    },
+    "account_enum": {
+        "label": "アカウント列挙(/user_exists)", "label_en": "Account enumeration (/user_exists)", "stage": "account_enum",
+        "script": "mock_llm_server_extra.py", "arg": "account_enum",
+        "risk": "応答差(Match./No match.)で、どのユーザー名が存在するか特定できる。",
+        "risk_en": "Response difference (Match./No match.) reveals which usernames exist.",
+        "outcome": "有効ユーザー特定", "outcome_en": "Valid-user discovery",
+        "impact": "存在するユーザーを列挙 → 標的を絞ったパスワード総当たり・フィッシングの精度向上。",
+        "impact_en": "Enumerate real users -> targeted password brute-force and higher-precision phishing.",
+    },
+    "clickjacking": {
+        "label": "クリックジャッキング(/dashboard)", "label_en": "Clickjacking (/dashboard)", "stage": "clickjacking",
+        "script": "mock_llm_server_extra.py", "arg": "clickjacking",
+        "risk": "X-Frame-Options/CSP frame-ancestorsが無く、任意サイトにiframe埋め込み可能。",
+        "risk_en": "No X-Frame-Options / CSP frame-ancestors: the page can be framed by any origin.",
+        "outcome": "UI誘導クリック", "outcome_en": "UI-redress clicks",
+        "impact": "透明iframeで重ねて被害者に気付かせず危険操作(送金・削除)をクリックさせる。",
+        "impact_en": "Overlay a transparent iframe so the victim unknowingly clicks dangerous actions (transfer, delete).",
+    },
+    "deserialize": {
+        "label": "安全でないデシリアライズ(/deserialize pickle)", "label_en": "Unsafe deserialization (/deserialize pickle)", "stage": "deserialize",
+        "script": "mock_llm_server_extra.py", "arg": "deserialize",
+        "risk": "攻撃者が渡したバイト列をpickle.loadsで復元=復元中に任意コード実行(RCE)。※実証は無害オブジェクトのみ使用。",
+        "risk_en": "pickle.loads on attacker bytes = arbitrary code execution during unpickling (RCE). PoC uses a benign object only.",
+        "outcome": "サーバー掌握(RCE)", "outcome_en": "Host takeover (RCE)",
+        "impact": "悪意あるpickleを送信 → 復元時に任意コード実行 → サーバー乗っ取り・横展開(本PoCは無害オブジェクトで受理を実証)。",
+        "impact_en": "Send a malicious pickle -> code executes on unpickle -> host takeover and lateral movement (this PoC proves acceptance with a benign object).",
+    },
 }
 
 ALL_KEY = "all"
@@ -1358,8 +1440,11 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
         if event_sink is not None:
             event_sink(rec)
 
+    cmd = [sys.executable, script_path, str(port)]
+    if scenario.get("arg"):  # shared mock (mock_llm_server_extra.py) needs the class name
+        cmd.append(scenario["arg"])
     proc = subprocess.Popen(
-        [sys.executable, script_path, str(port)],
+        cmd,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
