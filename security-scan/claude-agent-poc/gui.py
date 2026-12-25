@@ -558,7 +558,7 @@ const HEXCOL = {crit: 0xff2d2d, high: 0xff7a1a, med: 0xffc23b, info: 0xffb020, c
 let RECON3D = null;           // {renderer, raf, dispose}
 let RECON_MODE = 'plane';     // 'plane' | 'globe' (pewview-style)
 let RECON_LASTRUN = null, RECON_CONTAINER = null, RECON_VULN = {};
-const GLOBE_R = 42;
+const GLOBE_R = 34;
 // lat/long (deg) -> point on a sphere of radius r
 function llToVec(lat, lon, r) {
   const phi = (90 - lat) * Math.PI / 180, theta = (lon + 180) * Math.PI / 180;
@@ -584,8 +584,8 @@ function buildReconScene(container, run, mode) {
   const W = container.clientWidth || 840, H = 320;
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x080604, 0.005);  // lighter fog -> clearer colors
-  const camera = new THREE.PerspectiveCamera(globe ? 46 : 54, W / H, 0.1, 400);
-  if (globe) { camera.position.set(0, 24, 128); camera.lookAt(0, 0, 0); }
+  const camera = new THREE.PerspectiveCamera(globe ? 42 : 54, W / H, 0.1, 400);
+  if (globe) { camera.position.set(0, 16, 150); camera.lookAt(0, 3, 0); }
   else { camera.position.set(-10, 72, 132); camera.lookAt(-22, 9, -4); }
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -617,9 +617,9 @@ function buildReconScene(container, run, mode) {
         emissiveIntensity: 0.6, roughness: 0.9, metalness: 0.1})));
     group.add(new THREE.LineSegments(
       new THREE.WireframeGeometry(new THREE.SphereGeometry(GLOBE_R + 0.2, 24, 16)),
-      new THREE.LineBasicMaterial({color: 0xff6a00, transparent: true, opacity: 0.18})));
-    group.add(new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R + 7, 24, 16),
-      new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.05})));
+      new THREE.LineBasicMaterial({color: 0xff7a1a, transparent: true, opacity: 0.3})));
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R + 6, 20, 14),
+      new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.06})));
   } else {
     // grid plane + enclosing dome + ground radar sweep
     const grid = new THREE.GridHelper(120, 24, 0xff6a00, 0x5a3410);
@@ -662,21 +662,21 @@ function buildReconScene(container, run, mode) {
   }
   if (globe) {
     const openP = ports.filter(p => p.open);
-    const baseLat = 35.68, baseLon = 139.69;  // host location (Tokyo, demo)
+    // target host markers on the front hemisphere (lon -95 faces the camera)
+    const baseLat = 22, baseLon = -95;
     openP.forEach((p, i) => {
-      const lat = baseLat + (i - (openP.length - 1) / 2) * 9;
-      const pos = llToVec(lat, baseLon, GLOBE_R + 2);
+      const lat = baseLat + (i - (openP.length - 1) / 2) * 20;
+      const pos = llToVec(lat, baseLon, GLOBE_R + 2.5);
       const col3 = HEXCOL[p.level];
       const mat = new THREE.MeshStandardMaterial({color: col3, emissive: col3,
         emissiveIntensity: 1.0, roughness: 0.3, metalness: 0.1});
-      const m = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 16), mat);
+      const m = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 16), mat);
       m.position.copy(pos); group.add(m);
-      m.add(makeGlow(col3, 10));
-      // pin from surface to marker
-      group.add(new THREE.Line(
+      m.add(makeGlow(col3, 11));
+      group.add(new THREE.Line(  // pin from surface to marker
         new THREE.BufferGeometry().setFromPoints([llToVec(lat, baseLon, GLOBE_R), pos]),
         new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: 0.6})));
-      const lp = pos.clone().multiplyScalar(1.12);
+      const lp = pos.clone().multiplyScalar(1.26);  // label pushed clearly outward
       group.add(makeLabel(chost + ':' + p.port, lp.x, lp.y, lp.z, col3));
       targets.push({pos: pos.clone(), color: col3, port: p.port});
       hexByPort[p.port] = {mat, baseEmissive: 1.0, pos: pos.clone()};
@@ -715,7 +715,7 @@ function buildReconScene(container, run, mode) {
   // Attacker source uses a documentation IP (RFC 5737, non-routable) for the demo.
   const ATTACKER_ADDR = '203.0.113.66';
   const host = run.host || '127.0.0.1';
-  const attacker = globe ? llToVec(8, -74, GLOBE_R + 2)   // far-side origin on the globe
+  const attacker = globe ? llToVec(-28, -55, GLOBE_R + 2.5)   // front-hemisphere origin
                          : new THREE.Vector3(-78, 4, 56);
   const am = new THREE.Mesh(
     new THREE.OctahedronGeometry(globe ? 2.6 : 4),
@@ -762,7 +762,7 @@ function buildReconScene(container, run, mode) {
   targets.forEach((t, i) => {
     let curve;
     if (globe) {
-      curve = greatCircleCurve(attacker, t.pos, GLOBE_R + 2, 26, 48);
+      curve = greatCircleCurve(attacker, t.pos, GLOBE_R + 2.5, 16, 48);
     } else {
       const mid = attacker.clone().lerp(t.pos, 0.5);
       mid.y += 34 + t.pos.y * 0.5;  // arc apex height
@@ -908,7 +908,10 @@ function buildReconScene(container, run, mode) {
       renderRoutes(vuln);  // tag the hit route(s) in the overlay
       Object.keys(vuln).forEach(port => {
         const h = hexByPort[port];
-        if (h) group.add(makeLabel('\u26A0 被弾 HIT', h.pos.x, h.pos.y + 13, h.pos.z, 0xff2d2d));
+        if (!h) return;
+        const lp = globe ? h.pos.clone().multiplyScalar(1.68)
+                         : new THREE.Vector3(h.pos.x, h.pos.y + 13, h.pos.z);
+        group.add(makeLabel('\u26A0 被弾 HIT', lp.x, lp.y, lp.z, 0xff2d2d));
       });
     },
     dispose() {
