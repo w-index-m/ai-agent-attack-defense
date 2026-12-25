@@ -404,7 +404,7 @@ I18N = {
         "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
         "chainHdr": "&#9876; キルチェーン(Strix探索 &times; Cairn相関) &mdash; 蓄積Factを連鎖させた攻撃経路 {n} 本",
         "chainNote": "個別の検知を組み合わせ、単体モジュールでは見えない複合攻撃経路をCairn流に合成(Fact未取得の経路は出さない)",
-        "graphLegend": "凡例: ホスト &#9654; 攻撃面(開放ポート) &#9654; 検知した攻撃(クラス:重大度) &#9654; リスク(結末)",
+        "graphLegend": "凡例: ホスト &#9654; 攻撃面(開放ポート) &#9654; <b>成立した攻撃</b>(クラス:重大度) &#9654; リスク(結末) &mdash; ※未成立(全404/応答同一)はグラフに出しません(カードで「未成立」表示)",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
@@ -437,7 +437,7 @@ I18N = {
         "rotateBtn": "\u27F2 Rotate", "replayBtn": "\u25B6 Replay attack",
         "globeBtn": "\U0001F30F Globe", "planeBtn": "\u25A6 Plane",
         "graphHdr": "&#11043; Knowledge graph (Fact-Intent) &mdash; {runs} runs / {facts} facts (accumulated across runs)",
-        "graphLegend": "Legend: host &#9654; attack surface (open ports) &#9654; detected attack (class:severity) &#9654; risk (outcome)",
+        "graphLegend": "Legend: host &#9654; attack surface (open ports) &#9654; <b>landed attack</b> (class:severity) &#9654; risk (outcome) &mdash; NOT-LANDED runs are excluded from the graph (shown as \"NOT LANDED\" on the card)",
         "chainHdr": "&#9876; Kill-chains (Strix recon &times; Cairn correlation) &mdash; {n} attack paths chained from accumulated facts",
         "chainNote": "Combine individual findings into multi-step attack paths that no single module reports (Cairn-style; paths with no supporting fact are omitted)",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
@@ -1362,8 +1362,13 @@ function finalizeCard(idx, run) {
   const badge = document.getElementById('badge-' + idx);
   badge.className = 'badge ' + (weak ? 'weak' : cls);
   badge.textContent = weak ? T.weakBadge : sevLabel(run.finding);
-  document.getElementById('ctitle-' + idx).textContent =
-    run.finding ? run.finding.title : scenLabel(run.scenario_key) + ' : ' + T.noFinding;
+  let titleText = run.finding ? run.finding.title : scenLabel(run.scenario_key) + ' : ' + T.noFinding;
+  if (weak && run.finding) {
+    // the mock title says "confirmed/probed"; neutralize it for a non-landed run
+    titleText = titleText.replace(/\\s*(confirmed|probed)\\s*$/i, '').replace(/\\s*[\u2014-]\\s*$/, '')
+      + ' \u2014 ' + T.weakBadge;
+  }
+  document.getElementById('ctitle-' + idx).textContent = titleText;
   if (weak) {
     const r = document.getElementById('risk-' + idx);
     const reason = (LANG === 'en' ? run.weak_reason_en : run.weak_reason) || '';
@@ -2524,11 +2529,13 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
     # real responses never actually landed (every http_request got 404/4xx/5xx,
     # e.g. the endpoint does not exist on this target), the "confirmed" verdict
     # is not real. Flag it so the GUI shows "未成立" instead of a severity.
-    statuses = [e["detail"]["result"].get("status_code")
-                for e in events_out
-                if e.get("kind") == "tool_result" and isinstance(e.get("detail", {}).get("result"), dict)]
+    results = [e["detail"]["result"] for e in events_out
+               if e.get("kind") == "tool_result" and isinstance(e.get("detail", {}).get("result"), dict)]
+    statuses = [r.get("status_code") for r in results]
+    bodies = [(r.get("body_excerpt", "") or "")[:400] for r in results]
     weak, weak_reason, weak_reason_en = False, "", ""
     if statuses and all(isinstance(c, int) and c >= 400 for c in statuses):
+        # (a) endpoint missing: every response was an error (404/4xx/5xx).
         weak = True
         only404 = all(c == 404 for c in statuses)
         if only404:
@@ -2537,6 +2544,13 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
         else:
             weak_reason = f"対象の応答が全てエラー({'/'.join(str(c) for c in sorted(set(statuses)))})。実際には成立していない可能性が高い。"
             weak_reason_en = f"All responses were errors ({'/'.join(str(c) for c in sorted(set(statuses)))}); likely did not actually land."
+    elif len(bodies) >= 2 and len(set(bodies)) == 1:
+        # (b) payload had no effect: every DIFFERENT payload returned the SAME
+        # body (e.g. a SPA like Juice Shop serves index.html for any path with
+        # HTTP 200). The attack did not actually land.
+        weak = True
+        weak_reason = "全ペイロードで応答が同一(ペイロードが効いていない)。SPA等が全URLで同じ画面を返すだけで、実際には成立していない。"
+        weak_reason_en = "Every (different) payload returned an identical response: the payload had no effect (e.g. a SPA serving index.html for any path), so nothing actually landed."
 
     return {
         "scenario_key": scenario_key,
