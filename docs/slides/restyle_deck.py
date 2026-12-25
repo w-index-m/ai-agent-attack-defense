@@ -206,7 +206,8 @@ def box_of(el):
     if x is None or x.find("a:off", NS) is None:
         return None
     o, e = x.find("a:off", NS), x.find("a:ext", NS)
-    return [int(float(o.get(k))) for k in ("x", "y")] + [int(float(e.get(k))) for k in ("cx", "cy")]
+    # 大きさがマイナスの図形(PowerPoint が読めない)は 0 として扱い、出力では 0 に直す
+    return [int(float(o.get(k))) for k in ("x", "y")] + [max(0, int(float(e.get(k)))) for k in ("cx", "cy")]
 
 
 def set_box(el, b):
@@ -609,8 +610,9 @@ def restyle_slide(slide, idx, theme, en, deck_label, state):
                 continue
             ms = max_sz(el) or 0
             pt = ph_type(el)
-            if pt in ("title", "ctrTitle") or (b[1] < 1.7 * E and b[2] >= 0.35 * W and ms >= 19.5):
-                cands.append((0 if pt in ("title", "ctrTitle") else 1, -ms, b[1], el))
+            top_ph = pt is not None and not ms and b[1] < 1.0 * E and b[2] >= 0.5 * W  # 大きさを継承する上端のプレースホルダー
+            if pt in ("title", "ctrTitle") or top_ph or (b[1] < 1.7 * E and b[2] >= 0.35 * W and ms >= 19.5):
+                cands.append((0 if pt in ("title", "ctrTitle") or top_ph else 1, -ms, b[1], el))
         if cands:
             cands.sort(key=lambda c: c[:3])
             title = cands[0][3]
