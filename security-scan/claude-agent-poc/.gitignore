@@ -1,0 +1,3 @@
+# Runtime-generated persistent memory (Fact-Intent knowledge graph).
+# Accumulates across local runs; not part of the repo.
+agent_memory.json

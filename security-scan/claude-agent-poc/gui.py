@@ -145,6 +145,7 @@ I18N = {
         "reconLiveHdr": "&#9679; ポートスキャン中(開放ポートを順次検出)",
         "reconSummary": "host {host} &mdash; 開放 {open} / 検査 {total} ポート",
         "portOpen": "開放", "portClosed": "閉",
+        "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
@@ -166,6 +167,7 @@ I18N = {
         "reconLiveHdr": "&#9679; scanning ports (open ports appear as found)",
         "reconSummary": "host {host} &mdash; {open} open / {total} probed",
         "portOpen": "OPEN", "portClosed": "closed",
+        "graphHdr": "&#11043; Knowledge graph (Fact-Intent) &mdash; {runs} runs / {facts} facts (accumulated across runs)",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
         "logToggle": "Show agent run log ({n} turns)",
@@ -311,6 +313,23 @@ PAGE = """
   .ptile.info .pstat, .ptile.info .pdesc { color: var(--cyan); }
   .ptile.appear { animation: tilein 0.35s ease-out; }
   @keyframes tilein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  /* Fact-Intent knowledge graph (absorbed from Cairn) */
+  .graphwrap { background: var(--panel); border: 1px solid var(--line);
+    border-left: 3px solid var(--green); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
+  .ghdr { color: var(--green); font-size: 12px; letter-spacing: 1px; margin-bottom: 0.5rem;
+    text-shadow: 0 0 6px rgba(255,106,0,0.4); }
+  svg.kgraph { display: block; }
+  .kgraph .gnode rect { fill: #140d07; stroke-width: 1.4; }
+  .kgraph .gnode text { fill: var(--fg); font-family: inherit; font-size: 11px; }
+  .kgraph .gnode.host rect { stroke: var(--green); } .kgraph .gnode.host text { fill: var(--green); }
+  .kgraph .gnode.crit rect { stroke: var(--crit); fill: rgba(255,45,45,0.12); }
+  .kgraph .gnode.crit text { fill: var(--crit); }
+  .kgraph .gnode.high rect { stroke: var(--high); } .kgraph .gnode.high text { fill: var(--high); }
+  .kgraph .gnode.med rect { stroke: var(--med); } .kgraph .gnode.med text { fill: var(--med); }
+  .kgraph .gnode.info rect { stroke: var(--cyan); } .kgraph .gnode.info text { fill: var(--cyan); }
+  .kgraph .gedge { fill: none; stroke-width: 1.4; opacity: 0.7; }
+  .kgraph .gedge.crit { stroke: var(--crit); } .kgraph .gedge.high { stroke: var(--high); }
+  .kgraph .gedge.med { stroke: var(--med); } .kgraph .gedge.info { stroke: var(--cyan); }
 </style>
 </head>
 <body>
@@ -530,6 +549,42 @@ function showRiskSummary(allRuns) {
   const html = `<div class="risk-summary"><div class="rtitle">${title}</div>${chips}</div>`;
   document.getElementById('risk-summary-slot').innerHTML = html;
 }
+function renderGraph(g) {
+  if (!g) return;
+  const colX = [16, 220, 450, 672], rowH = 46, boxW = 156, boxH = 34;
+  const ports = g.ports || [], findings = g.findings || [];
+  const rows = Math.max(1, ports.length, findings.length);
+  const H = rows * rowH + 24;
+  const hostY = H / 2 - boxH / 2;
+  const node = (x, y, cls, label) =>
+    `<g class="gnode ${cls}"><rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="5"/>`
+    + `<text x="${x + 8}" y="${y + boxH / 2 + 4}">${esc((label || '').slice(0, 20))}</text></g>`;
+  const edge = (x1, y1, x2, y2, cls) =>
+    `<path class="gedge ${cls}" d="M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}"/>`;
+  const portY = ports.map((_, i) => 12 + i * rowH);
+  const findY = findings.map((_, i) => 12 + i * rowH);
+  let svg = '';
+  // edges first (under nodes)
+  ports.forEach((p, i) => { svg += edge(colX[0] + boxW, hostY + boxH / 2, colX[1], portY[i] + boxH / 2, p.level); });
+  findings.forEach((fd, i) => {
+    const cls = sevClass({severity: fd.severity});
+    svg += edge(colX[0] + boxW, hostY + boxH / 2, colX[2], findY[i] + boxH / 2, cls);
+    svg += edge(colX[2] + boxW, findY[i] + boxH / 2, colX[3], findY[i] + boxH / 2, cls);
+  });
+  // nodes
+  svg += node(colX[0], hostY, 'host', g.host);
+  ports.forEach((p, i) => { svg += node(colX[1], portY[i], p.level, ':' + p.port + ' ' + p.service); });
+  findings.forEach((fd, i) => {
+    const cls = sevClass({severity: fd.severity});
+    svg += node(colX[2], findY[i], cls, (fd.stage || fd.key) + ': ' + fd.severity);
+    const oc = (LANG === 'en' ? fd.outcome_en : fd.outcome) || '';
+    svg += node(colX[3], findY[i], cls, oc);
+  });
+  const hdr = tfmt(T.graphHdr, {runs: g.runs, facts: g.fact_count});
+  document.getElementById('graph-slot').innerHTML =
+    `<div class="graphwrap"><div class="ghdr">${hdr}</div>`
+    + `<svg viewBox="0 0 840 ${H}" class="kgraph" width="100%" height="${H}">${svg}</svg></div>`;
+}
 function endRun() {
   if (LIVE && LIVE.es) LIVE.es.close();
   document.getElementById('runBtn').disabled = false;
@@ -545,7 +600,8 @@ function runAgent() {
   LIVE = {keys: [], states: [], runs: [], es};
   document.getElementById('pipeline').innerHTML = '';
   document.getElementById('results').innerHTML =
-    `<div id="risk-summary-slot"></div><div id="cards"><div class="banner">${esc(T.connecting)}</div></div>`;
+    `<div id="risk-summary-slot"></div><div id="graph-slot"></div>`
+    + `<div id="cards"><div class="banner">${esc(T.connecting)}</div></div>`;
 
   es.onmessage = (e) => {
     const m = JSON.parse(e.data);
@@ -585,6 +641,7 @@ function runAgent() {
       }
     } else if (m.type === 'all_done') {
       showRiskSummary(LIVE.runs.filter(Boolean));
+      if (m.graph) renderGraph(m.graph);
       endRun();
     } else if (m.type === 'error') {
       const slot = document.getElementById('risk-summary-slot');
@@ -690,6 +747,61 @@ def _run_recon(target: str, port_sink=None) -> dict:
     }
 
 
+# --- Cairn-style Fact-Intent knowledge graph (persistent memory) -------------
+# Absorbed from Cairn: Cairn's "memory" is a server-side Fact-Intent graph that
+# accumulates across worker ticks. Here we keep a lightweight JSON graph on disk,
+# keyed by target host, that accumulates recon facts (open ports) and exploit
+# facts (findings) across runs, so repeated runs build up remembered knowledge.
+MEMORY_PATH = os.path.join(HERE, "agent_memory.json")
+MEMORY_LOCK = threading.Lock()
+
+
+def _load_memory() -> dict:
+    try:
+        with open(MEMORY_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _build_and_persist_graph(target: str, runs: list) -> dict:
+    """Merge this batch's facts into the on-disk memory for the target host and
+    return the accumulated Fact-Intent graph (host -> ports -> findings ->
+    outcomes)."""
+    host = urlparse(target).hostname or "127.0.0.1"
+    with MEMORY_LOCK:
+        mem = _load_memory()
+        node = mem.setdefault(host, {"runs": 0, "ports": {}, "findings": {}})
+        node["runs"] = node.get("runs", 0) + 1
+        for run in runs:
+            if run.get("kind") == "recon":
+                for p in run.get("ports", []):
+                    if p.get("open"):
+                        node["ports"][str(p["port"])] = {
+                            "service": p["service"], "level": p["level"],
+                        }
+            elif run.get("finding"):
+                node["findings"][run["scenario_key"]] = {
+                    "title": run["finding"].get("title", ""),
+                    "severity": run["finding"].get("severity", ""),
+                    "stage": run.get("stage", run["scenario_key"]),
+                    "outcome": run.get("outcome", ""),
+                    "outcome_en": run.get("outcome_en", ""),
+                }
+        try:
+            with open(MEMORY_PATH, "w", encoding="utf-8") as f:
+                json.dump(mem, f, ensure_ascii=False, indent=2)
+        except OSError:
+            pass
+        ports = [{"port": int(k), **v} for k, v in sorted(
+            node["ports"].items(), key=lambda kv: int(kv[0]))]
+        findings = [{"key": k, **v} for k, v in node["findings"].items()]
+        return {
+            "host": host, "runs": node["runs"], "ports": ports,
+            "findings": findings, "fact_count": len(ports) + len(findings),
+        }
+
+
 @app.route("/")
 def index():
     lang = request.args.get("lang", "ja")
@@ -781,7 +893,8 @@ def run():
             except RuntimeError as exc:
                 return jsonify({"error": str(exc)}), 500
 
-    return jsonify({"runs": runs})
+    graph = _build_and_persist_graph(target, runs)
+    return jsonify({"runs": runs, "graph": graph})
 
 
 def _resolve_keys(scenario_key):
@@ -825,6 +938,7 @@ def run_stream():
         SENTINEL = object()
 
         def worker():
+            batch_runs = []
             try:
                 for idx, key in enumerate(keys):
                     q.put({"type": "stage_start", "index": idx, "scenario_key": key})
@@ -841,8 +955,10 @@ def run_stream():
                     except RuntimeError as exc:
                         q.put({"type": "error", "error": str(exc)})
                         return
+                    batch_runs.append(run)
                     q.put({"type": "stage_done", "index": idx, "run": run})
-                q.put({"type": "all_done"})
+                graph = _build_and_persist_graph(target, batch_runs)
+                q.put({"type": "all_done", "graph": graph})
             finally:
                 q.put(SENTINEL)
 
