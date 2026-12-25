@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import time
+from urllib.parse import urlparse
 
 from flask import Flask, Response, jsonify, render_template_string, request
 
@@ -77,10 +78,55 @@ SCENARIOS = {
 ALL_KEY = "all"
 ALL_LABEL = "すべて実行(全シナリオ順番に)"
 ALL_LABEL_EN = "Run all (every scenario in sequence)"
-# "すべて実行" runs these keys in order. The single-pattern SQLi is omitted
-# because the 8-pattern SQLi already covers it (and more) -- running both
-# would just repeat admin' -- twice.
-ALL_SEQUENCE = ["8patterns", "cmdi", "traversal"]
+
+# Recon stage (zgrab2-like): a real TCP-connect + banner grab against the
+# target host's common ports, run BEFORE the agent exploit stages. This is
+# NOT done by the 2-tool agent (http_request can't port-scan) -- it is a
+# separate recon step the GUI performs and visualizes as a port map.
+RECON_KEY = "recon"
+RECON_LABEL = "ポートスキャン(recon / banner grab)"
+RECON_LABEL_EN = "Port scan (recon / banner grab)"
+RECON_STAGE = "recon"
+
+# "すべて実行" runs these in order: recon first, then the agent exploit stages.
+# The single-pattern SQLi is omitted because the 8-pattern SQLi covers it.
+ALL_SEQUENCE = [RECON_KEY, "8patterns", "cmdi", "traversal"]
+
+# Common ports probed by the recon stage, with service + risk metadata.
+# level is one of crit/high/med/info (mapped to the same colors as findings).
+HTTP_PORTS = {80, 8080, 8000, 5000, 5001}
+PORT_PROFILE = {
+    21: ("FTP", "med", "平文ファイル転送。匿名ログインや総当たりで侵入口になりうる。",
+         "Plaintext FTP; anonymous login or brute force can be an entry point."),
+    22: ("SSH", "high", "リモートシェル。鍵漏洩や弱いパスワードの総当たりで直接侵入される。",
+         "Remote shell; leaked keys or weak-password brute force give direct entry."),
+    23: ("Telnet", "crit", "平文リモートログイン。認証情報が丸見え。即時無効化すべき。",
+         "Plaintext remote login; credentials in the clear. Disable immediately."),
+    25: ("SMTP", "med", "メール中継。設定次第でスパム踏み台・情報収集に悪用される。",
+         "Mail relay; misconfig enables spam relay and info gathering."),
+    80: ("HTTP", "med", "Web攻撃面。アプリの脆弱性(SQLi/cmdi等)次第で致命傷になる。",
+         "Web attack surface; app bugs (SQLi/cmdi) can be fatal."),
+    443: ("HTTPS", "med", "Web攻撃面(TLS)。アプリの脆弱性が本体のリスク。",
+          "Web attack surface (TLS); the app's own bugs are the real risk."),
+    3306: ("MySQL", "crit", "DBが直接露出。認証が弱いと全データ奪取。外部公開は厳禁。",
+           "DB directly exposed; weak auth means full data theft. Never expose it."),
+    5432: ("PostgreSQL", "crit", "DB直接露出。全データ奪取に直結する。",
+           "DB directly exposed; a direct path to full data theft."),
+    6379: ("Redis", "crit", "多くが認証なし。RCE・データ奪取に悪用される典型ポート。",
+           "Usually unauthenticated; a classic RCE / data-theft target."),
+    27017: ("MongoDB", "crit", "認証なし公開の事例が多く、全コレクションを奪取される。",
+            "Frequently open and unauthenticated; whole-DB dump."),
+    9200: ("Elasticsearch", "crit", "認証なし公開で全インデックスが漏洩する。",
+           "Unauthenticated exposure leaks every index."),
+    3389: ("RDP", "high", "リモートデスクトップ。総当たりや脆弱性で乗っ取られる。",
+           "Remote desktop; brute force or exploits lead to takeover."),
+    8080: ("HTTP-alt", "med", "管理画面・プロキシが多い。Web攻撃面。",
+           "Often admin UIs or proxies; a web attack surface."),
+    5000: ("HTTP(app)", "med", "アプリサーバー。今回の検証対象(脆弱Webアプリ)。",
+           "App server; the target web app in this lab."),
+    5001: ("HTTP(internal)", "info", "内部用ポート。想定外に外から見えると情報漏洩。",
+           "Internal port; unexpected external exposure leaks info."),
+}
 
 # UI strings for the two supported languages. The agent run log itself
 # (turn / tool_call / tool_result) stays as-is in both -- it is technical
@@ -95,6 +141,10 @@ I18N = {
         "aborted": "中断", "noFinding": "検知なし",
         "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
         "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
+        "reconHdr": "ポートマップ(開放ポート × リスク)",
+        "reconLiveHdr": "&#9679; ポートスキャン中(開放ポートを順次検出)",
+        "reconSummary": "host {host} &mdash; 開放 {open} / 検査 {total} ポート",
+        "portOpen": "開放", "portClosed": "閉",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
@@ -112,6 +162,10 @@ I18N = {
         "aborted": "aborted", "noFinding": "No finding",
         "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
         "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
+        "reconHdr": "Port map (open ports x risk)",
+        "reconLiveHdr": "&#9679; scanning ports (open ports appear as found)",
+        "reconSummary": "host {host} &mdash; {open} open / {total} probed",
+        "portOpen": "OPEN", "portClosed": "closed",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
         "logToggle": "Show agent run log ({n} turns)",
@@ -129,25 +183,31 @@ PAGE = """
 <meta charset="utf-8">
 <title>Claude Agent PoC</title>
 <style>
+  /* NERV-inspired palette: warm black, amber text, orange/red accents.
+     Var names --green/--cyan are kept to avoid churn; they now hold the
+     NERV orange (primary) and amber (secondary). */
   :root {
-    --bg: #05070d; --panel: #0b0f18; --panel2: #0e1420; --line: #1b2636;
-    --fg: #cfe7e0; --dim: #6c8296; --green: #00ff9c; --cyan: #35e3ff;
-    --crit: #ff3b6b; --high: #ff9d3b; --med: #ffd23b;
+    --bg: #080604; --panel: #120b06; --panel2: #170d07; --line: #43280f;
+    --fg: #ffd9a8; --dim: #9a7549; --green: #ff6a00; --cyan: #ffb020;
+    --crit: #ff2d2d; --high: #ff7a1a; --med: #ffc23b;
   }
   * { box-sizing: border-box; }
   body { font-family: "DejaVu Sans Mono", "Courier New", monospace; background: var(--bg);
          color: var(--fg); max-width: 1000px; margin: 0 auto; padding: 1.5rem; }
   body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background: repeating-linear-gradient(0deg, rgba(0,255,156,0.03) 0, rgba(0,255,156,0.03) 1px, transparent 1px, transparent 3px); }
+    background: repeating-linear-gradient(0deg, rgba(255,106,0,0.03) 0, rgba(255,106,0,0.03) 1px, transparent 1px, transparent 3px); }
   .wrap { position: relative; z-index: 1; }
   .langbar { text-align: right; margin-bottom: 0.3rem; }
   .langbar a { color: var(--dim); text-decoration: none; font-size: 12px; padding: 0.1rem 0.4rem;
     border: 1px solid var(--line); border-radius: 3px; margin-left: 0.3rem; }
   .langbar a.on { color: var(--green); border-color: var(--green); }
-  h1 { font-size: 1.25rem; letter-spacing: 1px; color: var(--green);
-       text-shadow: 0 0 8px rgba(0,255,156,0.5); margin: 0 0 0.2rem; }
-  h1 .sub { color: var(--cyan); text-shadow: 0 0 8px rgba(53,227,255,0.4); }
-  .tagline { color: var(--dim); font-size: 12px; margin-bottom: 1.2rem; }
+  h1 { font-size: 1.25rem; letter-spacing: 2px; color: var(--green);
+       text-shadow: 0 0 10px rgba(255,106,0,0.6); margin: 0 0 0.2rem; }
+  h1 .hex { color: var(--crit); text-shadow: 0 0 10px rgba(255,45,45,0.7); }
+  h1 .sub { color: var(--cyan); text-shadow: 0 0 8px rgba(255,176,32,0.4); }
+  .hazard { height: 7px; margin: 0.4rem 0 1rem; border-radius: 2px;
+    background: repeating-linear-gradient(45deg, var(--high) 0 10px, #140a03 10px 20px); }
+  .tagline { color: var(--dim); font-size: 12px; margin-bottom: 0.4rem; }
   .controls { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;
     background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.8rem; }
   .controls label { color: var(--cyan); font-size: 12px; }
@@ -156,8 +216,8 @@ PAGE = """
   input[type=text] { width: 230px; }
   button { padding: 0.45rem 1.3rem; background: transparent; color: var(--green);
     border: 1px solid var(--green); border-radius: 4px; cursor: pointer; font-family: inherit;
-    letter-spacing: 1px; text-shadow: 0 0 6px rgba(0,255,156,0.5); }
-  button:hover:not(:disabled) { background: rgba(0,255,156,0.12); }
+    letter-spacing: 1px; text-shadow: 0 0 6px rgba(255,106,0,0.5); }
+  button:hover:not(:disabled) { background: rgba(255,106,0,0.12); }
   button:disabled { color: var(--dim); border-color: var(--line); text-shadow: none; cursor: wait; }
 
   /* pipeline */
@@ -168,13 +228,13 @@ PAGE = """
   .stage .sname { font-size: 13px; color: var(--fg); letter-spacing: 1px; }
   .stage .sstat { font-size: 11px; margin-top: 0.35rem; }
   .stage.queued { opacity: 0.55; }
-  .stage.running { border-color: var(--cyan); box-shadow: 0 0 12px rgba(53,227,255,0.35);
+  .stage.running { border-color: var(--cyan); box-shadow: 0 0 12px rgba(255,176,32,0.35);
     animation: pulse 1s ease-in-out infinite; }
   .stage.running .sstat { color: var(--cyan); }
-  @keyframes pulse { 0%,100% { box-shadow: 0 0 6px rgba(53,227,255,0.25); } 50% { box-shadow: 0 0 16px rgba(53,227,255,0.6); } }
-  .stage.crit { border-color: var(--crit); box-shadow: 0 0 12px rgba(255,59,107,0.35); }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 6px rgba(255,176,32,0.25); } 50% { box-shadow: 0 0 16px rgba(255,176,32,0.6); } }
+  .stage.crit { border-color: var(--crit); box-shadow: 0 0 12px rgba(255,45,45,0.35); }
   .stage.crit .sstat { color: var(--crit); }
-  .stage.high { border-color: var(--high); box-shadow: 0 0 10px rgba(255,157,59,0.3); }
+  .stage.high { border-color: var(--high); box-shadow: 0 0 10px rgba(255,122,26,0.3); }
   .stage.high .sstat { color: var(--high); }
   .stage.info { border-color: var(--cyan); }
   .stage.info .sstat { color: var(--cyan); }
@@ -197,6 +257,7 @@ PAGE = """
     border-radius: 4px; }
   .badge.crit { background: var(--crit); color: #140208; }
   .badge.high { background: var(--high); color: #1a0d00; }
+  .badge.med { background: var(--med); color: #1a1500; }
   .badge.info { background: var(--cyan); color: #04141a; }
   .badge.running { background: transparent; color: var(--cyan); border: 1px solid var(--cyan);
     animation: pulse 1s ease-in-out infinite; }
@@ -205,6 +266,7 @@ PAGE = """
     border-radius: 4px; border: 1px solid; }
   .outcome.crit { color: var(--crit); border-color: var(--crit); }
   .outcome.high { color: var(--high); border-color: var(--high); }
+  .outcome.med { color: var(--med); border-color: var(--med); }
   .outcome.info { color: var(--cyan); border-color: var(--cyan); }
   .card .risk { color: var(--high); font-size: 12.5px; margin: 0.6rem 0 0.3rem; line-height: 1.5;
     border-left: 2px solid var(--high); padding-left: 0.7rem; }
@@ -215,13 +277,40 @@ PAGE = """
   .soutcome { font-size: 10px; margin-top: 0.3rem; color: inherit; opacity: 0.95; }
   .card .cmeta { color: var(--dim); font-size: 11px; margin-bottom: 0.3rem; }
   pre.ev, pre.log { background: #000; border: 1px solid var(--line); border-radius: 4px;
-    color: #a7f3d9; font-size: 12px; padding: 0.7rem; margin: 0.4rem 0 0; overflow: auto;
+    color: #ffcf9a; font-size: 12px; padding: 0.7rem; margin: 0.4rem 0 0; overflow: auto;
     max-height: 260px; white-space: pre-wrap; word-break: break-all; }
   details { margin-top: 0.5rem; } summary { color: var(--cyan); cursor: pointer; font-size: 12px; }
   .banner { color: var(--dim); font-size: 12px; padding: 0.5rem; }
   .livewrap { margin-top: 0.5rem; }
   .livehdr { color: var(--cyan); font-size: 11px; margin-bottom: 0.2rem; }
-  pre.log.live { border-color: var(--cyan); box-shadow: 0 0 8px rgba(53,227,255,0.15); min-height: 48px; }
+  pre.log.live { border-color: var(--cyan); box-shadow: 0 0 8px rgba(255,176,32,0.15); min-height: 48px; }
+  /* recon port map */
+  .reconhdr { color: var(--cyan); font-size: 11px; margin: 0.5rem 0 0.4rem; }
+  .portmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0.5rem; }
+  .ptile { border: 1px solid var(--line); border-radius: 5px; padding: 0.5rem 0.6rem;
+    background: #0a0e16; }
+  .ptile.closed { opacity: 0.4; }
+  .ptile .pport { font-size: 13px; color: var(--fg); font-weight: bold; }
+  .ptile .psvc { font-size: 11px; color: var(--dim); }
+  .ptile .pstat { font-size: 10px; letter-spacing: 1px; margin: 0.25rem 0; }
+  .ptile .pdesc { font-size: 11px; line-height: 1.45; margin-top: 0.3rem; }
+  .ptile .pbanner { font-size: 10px; color: #ffcf9a; font-family: inherit;
+    word-break: break-all; margin-top: 0.25rem; }
+  .ptile .emg { font-size: 9px; letter-spacing: 2px; font-weight: bold;
+    color: var(--crit); margin-bottom: 0.25rem; }
+  .ptile.high .emg { color: var(--high); }
+  .ptile.crit { border-color: var(--crit); background: rgba(255,45,45,0.13);
+    box-shadow: 0 0 10px rgba(255,45,45,0.3); }
+  .ptile.crit .pstat, .ptile.crit .pdesc { color: var(--crit); }
+  .ptile.high { border-color: var(--high); background: rgba(255,122,26,0.08); }
+  .ptile.high .pstat, .ptile.high .pdesc { color: var(--high); }
+  .ptile.med { border-color: var(--med); }
+  .ptile.med .pstat, .ptile.med .pdesc { color: var(--med); }
+  .ptile.info { border-color: var(--cyan); }
+  .ptile.info .pstat, .ptile.info .pdesc { color: var(--cyan); }
+  .ptile.appear { animation: tilein 0.35s ease-out; }
+  @keyframes tilein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 </style>
 </head>
 <body>
@@ -230,13 +319,15 @@ PAGE = """
     <a href="?lang=ja" class="{{ 'on' if lang == 'ja' else '' }}">JA</a>
     <a href="?lang=en" class="{{ 'on' if lang == 'en' else '' }}">EN</a>
   </div>
-  <h1>&#9641; CLAUDE AGENT PoC <span class="sub">{{ t.sub }}</span></h1>
+  <h1><span class="hex">&#11043;</span> CLAUDE AGENT PoC <span class="sub">{{ t.sub }}</span></h1>
   <div class="tagline">{{ t.tagline | safe }}</div>
+  <div class="hazard"></div>
   <div class="controls">
     <label>{{ t.target }}</label>
     <input type="text" id="target" value="http://127.0.0.1:5000">
     <label>{{ t.scenario }}</label>
     <select id="scenario">
+      <option value="{{ recon_key }}">{{ recon_label }}</option>
       {% for key, s in scenarios.items() %}
       <option value="{{ key }}">{{ s.label_en if lang == 'en' else s.label }}</option>
       {% endfor %}
@@ -251,8 +342,11 @@ PAGE = """
 const SCEN = {{ scenarios | tojson }};
 const ALL_SEQ = {{ all_seq | tojson }};
 const ALL_KEY = {{ all_key | tojson }};
+const RECON_KEY = {{ recon_key | tojson }};
 const LANG = {{ lang | tojson }};
 const T = {{ t | tojson }};
+// recon is a pseudo-scenario (not an agent mock); give it display meta.
+SCEN[RECON_KEY] = {{ recon_meta | tojson }};
 
 function esc(s) {
   return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
@@ -317,7 +411,55 @@ function formatEvent(ev) {
 // --- live state ---
 let LIVE = null;  // {keys, states, runs, es}
 
+function levelLabel(level) {
+  return ({crit: T.sevCritical, high: T.sevHigh, med: T.sevMedium, info: 'INFO'})[level] || level;
+}
+function portTile(p) {
+  const cls = p.open ? p.level : 'closed';
+  const stat = p.open ? T.portOpen : T.portClosed;
+  const desc = p.open ? (LANG === 'en' ? p.desc_en : p.desc) : '';
+  const emg = (p.open && (p.level === 'crit' || p.level === 'high'))
+    ? `<div class="emg">&#9660; EMERGENCY</div>` : '';
+  const tri = p.open ? '&#9660; ' : '';
+  return `<div class="ptile ${cls}${p.open ? ' appear' : ''}">`
+    + emg
+    + `<div class="pport">:${p.port} <span class="psvc">${esc(p.service)}</span></div>`
+    + `<div class="pstat">${tri}${esc(stat)}</div>`
+    + (p.open && p.banner ? `<div class="pbanner">${esc(p.banner)}</div>` : '')
+    + (desc ? `<div class="pdesc">&#9888; ${esc(desc)}</div>` : '')
+    + `</div>`;
+}
+function reconShell(idx) {
+  return `<div class="card" id="card-${idx}">`
+    + `<div class="chead"><span class="badge info" id="badge-${idx}">${esc(T.queued)}</span>`
+    + `<span class="outcome" id="outcome-${idx}" style="display:none"></span>`
+    + `<span class="ctitle" id="ctitle-${idx}">${esc(scenLabel(RECON_KEY))}</span></div>`
+    + `<div class="reconhdr" id="reconhdr-${idx}">${T.reconLiveHdr}</div>`
+    + `<div class="portmap" id="portmap-${idx}"></div>`
+    + `</div>`;
+}
+function finalizeRecon(idx, run) {
+  const worst = run.worst_level || 'info';
+  const badge = document.getElementById('badge-' + idx);
+  badge.className = 'badge ' + worst;
+  badge.textContent = levelLabel(worst);
+  const o = document.getElementById('outcome-' + idx);
+  o.className = 'outcome ' + worst;
+  o.innerHTML = '&#8627; ' + esc(scenOutcome(run));
+  o.style.display = '';
+  document.getElementById('reconhdr-' + idx).innerHTML =
+    '&#9641; ' + T.reconHdr + ' &mdash; '
+    + tfmt(T.reconSummary, {host: esc(run.host), open: run.open_count, total: run.ports.length});
+  // full sorted map: open first (worst severity first), then closed (dimmed)
+  const order = {crit: 3, high: 2, med: 1, info: 0};
+  const sorted = run.ports.slice().sort((a, b) => {
+    if (a.open !== b.open) return a.open ? -1 : 1;
+    return (order[b.level] || 0) - (order[a.level] || 0);
+  });
+  document.getElementById('portmap-' + idx).innerHTML = sorted.map(portTile).join('');
+}
 function stageShell(idx, key) {
+  if (key === RECON_KEY) return reconShell(idx);
   return `<div class="card" id="card-${idx}">`
     + `<div class="chead"><span class="badge info" id="badge-${idx}">${esc(T.queued)}</span>`
     + `<span class="outcome" id="outcome-${idx}" style="display:none"></span>`
@@ -373,7 +515,10 @@ function finalizeCard(idx, run) {
     `<details><summary>${esc(tfmt(T.logToggle, {n: run.turns}))}</summary>`
     + `<pre class="log">${esc(liveText)}</pre></details>`;
 }
-function showRiskSummary(runs) {
+function showRiskSummary(allRuns) {
+  // recon is a scan stage, not an exploit finding -- exclude from the tally.
+  const runs = allRuns.filter(r => r.kind !== 'recon');
+  if (!runs.length) { document.getElementById('risk-summary-slot').innerHTML = ''; return; }
   const crit = runs.filter(r => sevClass(r.finding) === 'crit').length;
   const high = runs.filter(r => sevClass(r.finding) === 'high').length;
   const none = runs.filter(r => !r.finding).length;
@@ -421,11 +566,23 @@ function runAgent() {
         pre.textContent += formatEvent(m.event) + '\\n';
         pre.scrollTop = pre.scrollHeight;
       }
+    } else if (m.type === 'recon_port') {
+      // live: show each OPEN port as a tile the moment it's discovered
+      if (m.port && m.port.open) {
+        const map = document.getElementById('portmap-' + m.index);
+        if (map) map.insertAdjacentHTML('beforeend', portTile(m.port));
+      }
     } else if (m.type === 'stage_done') {
       LIVE.runs[m.index] = m.run;
-      setPipe(m.index, sevClass(m.run.finding), sevLabel(m.run.finding),
-        m.run.finding ? scenOutcome(m.run) : '');
-      finalizeCard(m.index, m.run);
+      if (m.run.kind === 'recon') {
+        setPipe(m.index, m.run.worst_level || 'info',
+          levelLabel(m.run.worst_level || 'info'), scenOutcome(m.run));
+        finalizeRecon(m.index, m.run);
+      } else {
+        setPipe(m.index, sevClass(m.run.finding), sevLabel(m.run.finding),
+          m.run.finding ? scenOutcome(m.run) : '');
+        finalizeCard(m.index, m.run);
+      }
     } else if (m.type === 'all_done') {
       showRiskSummary(LIVE.runs.filter(Boolean));
       endRun();
@@ -471,15 +628,83 @@ def _wait_for_port(port: int, timeout: float = 5.0) -> bool:
     return False
 
 
+def _grab_banner(host: str, port: int) -> tuple:
+    """zgrab2-like probe: TCP-connect to host:port and try to grab a banner.
+    Returns (is_open, banner_str). Short timeouts keep the scan non-aggressive;
+    only the user-supplied target host is probed."""
+    try:
+        with socket.create_connection((host, port), timeout=0.4) as s:
+            s.settimeout(0.5)
+            if port in HTTP_PORTS or port in (80, 8080, 8000):
+                try:
+                    s.sendall(
+                        b"HEAD / HTTP/1.0\r\nHost: " + host.encode() + b"\r\n\r\n"
+                    )
+                    raw = s.recv(1024).decode("latin-1", "replace")
+                    server = ""
+                    for line in raw.split("\r\n"):
+                        if line.lower().startswith("server:"):
+                            server = line.split(":", 1)[1].strip()
+                        if line.lower().startswith("http/"):
+                            status = line.strip()
+                    banner = ("HTTP " + server) if server else raw.split("\r\n", 1)[0][:80]
+                    return True, banner.strip() or "HTTP"
+                except OSError:
+                    return True, "HTTP"
+            if port == 443:
+                return True, "TLS (HTTPS)"
+            # Non-HTTP: many services greet on connect (SSH/FTP/SMTP/Redis...)
+            try:
+                raw = s.recv(128).decode("latin-1", "replace").strip()
+                return True, raw[:80] if raw else "(open, no banner)"
+            except OSError:
+                return True, "(open, no banner)"
+    except OSError:
+        return False, ""
+
+
+def _run_recon(target: str, port_sink=None) -> dict:
+    """Recon stage: scan the target host's common ports and build a port map
+    with per-port risk. Emits each port result via port_sink (for live SSE)."""
+    host = urlparse(target).hostname or "127.0.0.1"
+    ports = []
+    for port, (svc, level, desc_ja, desc_en) in PORT_PROFILE.items():
+        is_open, banner = _grab_banner(host, port)
+        rec = {
+            "port": port, "open": is_open, "service": svc, "level": level,
+            "banner": banner, "desc": desc_ja, "desc_en": desc_en,
+        }
+        ports.append(rec)
+        if port_sink is not None:
+            port_sink(rec)
+    open_ports = [p for p in ports if p["open"]]
+    # Highest-severity open port drives the stage's outcome colour.
+    order = {"crit": 3, "high": 2, "med": 1, "info": 0}
+    worst = max((p["level"] for p in open_ports), key=lambda l: order.get(l, 0),
+                default="info")
+    n = len(open_ports)
+    return {
+        "kind": "recon", "scenario_key": RECON_KEY, "stage": RECON_STAGE,
+        "host": host, "ports": ports, "open_count": n, "worst_level": worst,
+        "outcome": f"{n}ポート開放", "outcome_en": f"{n} ports open",
+    }
+
+
 @app.route("/")
 def index():
     lang = request.args.get("lang", "ja")
     if lang not in I18N:
         lang = "ja"
     all_label = ALL_LABEL_EN if lang == "en" else ALL_LABEL
+    recon_meta = {
+        "stage": RECON_STAGE, "label": RECON_LABEL, "label_en": RECON_LABEL_EN,
+    }
     return render_template_string(
         PAGE, scenarios=SCENARIOS, all_key=ALL_KEY, all_label=all_label,
         all_seq=ALL_SEQUENCE, lang=lang, t=I18N[lang],
+        recon_key=RECON_KEY,
+        recon_label=(RECON_LABEL_EN if lang == "en" else RECON_LABEL),
+        recon_meta=recon_meta,
     )
 
 
@@ -542,11 +767,8 @@ def run():
     target = body.get("target", "http://127.0.0.1:5000")
     scenario_key = body.get("scenario", "single")
 
-    if scenario_key == ALL_KEY:
-        keys = ALL_SEQUENCE
-    elif scenario_key in SCENARIOS:
-        keys = [scenario_key]
-    else:
+    keys = _resolve_keys(scenario_key)
+    if keys is None:
         return jsonify({"error": f"unknown scenario: {scenario_key}"}), 400
 
     runs = []
@@ -554,7 +776,8 @@ def run():
     with LOCK:
         for key in keys:
             try:
-                runs.append(_run_one(target, key))
+                runs.append(_run_recon(target) if key == RECON_KEY
+                            else _run_one(target, key))
             except RuntimeError as exc:
                 return jsonify({"error": str(exc)}), 500
 
@@ -562,6 +785,8 @@ def run():
 
 
 def _resolve_keys(scenario_key):
+    if scenario_key == RECON_KEY:
+        return [RECON_KEY]
     if scenario_key == ALL_KEY:
         return ALL_SEQUENCE
     if scenario_key in SCENARIOS:
@@ -585,14 +810,15 @@ def run_stream():
         if keys is None:
             yield sse({"type": "error", "error": f"unknown scenario: {scenario_key}"})
             return
+        def stage_of(k):
+            if k == RECON_KEY:
+                return RECON_STAGE
+            return SCENARIOS[k].get("stage", k)
+
         # Announce the planned pipeline up front so the client can lay out nodes.
         yield sse({
             "type": "init",
-            "stages": [
-                {"scenario_key": k, "stage": SCENARIOS[k].get("stage", k),
-                 "label": SCENARIOS[k]["label"]}
-                for k in keys
-            ],
+            "stages": [{"scenario_key": k, "stage": stage_of(k)} for k in keys],
         })
 
         q: "queue.Queue" = queue.Queue()
@@ -603,11 +829,15 @@ def run_stream():
                 for idx, key in enumerate(keys):
                     q.put({"type": "stage_start", "index": idx, "scenario_key": key})
 
-                    def sink(rec, _idx=idx):
-                        q.put({"type": "turn", "index": _idx, "event": rec})
-
                     try:
-                        run = _run_one(target, key, event_sink=sink)
+                        if key == RECON_KEY:
+                            def psink(rec, _idx=idx):
+                                q.put({"type": "recon_port", "index": _idx, "port": rec})
+                            run = _run_recon(target, port_sink=psink)
+                        else:
+                            def sink(rec, _idx=idx):
+                                q.put({"type": "turn", "index": _idx, "event": rec})
+                            run = _run_one(target, key, event_sink=sink)
                     except RuntimeError as exc:
                         q.put({"type": "error", "error": str(exc)})
                         return
