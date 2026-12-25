@@ -120,6 +120,33 @@
 本体での実機駆動」で揃った**(cmdi/traversalも、当初の手動curl検証だけでなくエージェント経由で
 再現済み)。GUIのシナリオ選択にも`cmdi 8パターン`・`traversal 8パターン`を追加済み。
 
+- `mock_llm_server_extra.py <port> <class>` — **Strixと同等の脆弱性クラスをカバーする共有モック**。
+  `strix-local-poc`のモック群(xss / ssrf / open_redirect / header_injection /
+  mail_header_injection / mass_assignment / account_enum / clickjacking / deserialize)に
+  合わせ、自作PoC本体の2ツールだけで同じ9クラスを**実機駆動**する。各クラスは
+  `vulnerable_app.py`の対応エンドポイントへ実プローブを送り、**最終報告の証拠は
+  実レスポンスから組み立てる**(捏造しない)方針は他モックと同じ。1ファイルで
+  クラスをコマンド引数で切り替える形にし、GUIのシナリオ選択にも9クラスすべてを追加した。
+  - 実測の成立例(すべてエージェント経由):
+    - **xss** `/search?q=` → 生の`<script>`がHTML反映。
+    - **ssrf** `/fetch_url?url=http://127.0.0.1:5001/latest/meta-data/secret-key` →
+      `Fetched: INTERNAL-SECRET-KEY-DO-NOT-EXPOSE`(内部メタデータ奪取)。
+    - **mass_assignment** `/signup?username=mallory&is_admin=true` →
+      `Account created: {... 'is_admin': 'true'}`(権限昇格)。
+    - **mail_header_injection** `/contact?to=…%0aBcc:…` → 本文に注入された`Bcc:`行。
+    - **deserialize** `POST /deserialize`(base64 pickle) →
+      `Deserialized object: {...}`(untrusted pickleを受理=RCEプリミティブ。**実証は無害オブジェクトのみ**)。
+    - **open_redirect / header_injection** → 302(許可リスト部分一致バイパス / CRLFによる応答分割)。
+    - **account_enum** `/user_exists` → `Match.`/`No match.`の応答差で有効ユーザー特定。
+    - **clickjacking** `/dashboard` → `X-Frame-Options`/CSP欠如(フレーム埋め込み可)。
+  - この9クラス追加にあたり、エージェント本体(`agent_core.py`)の`http_request`に
+    **`allow_redirects`(302を追わず見る)と生`body`(deserializeのbase64送信用)**の
+    2オプションを足した。これで「受ける側で2ツールだけの最小エージェントでも、Strixが
+    カバーする主要クラスを一通り実証できる」ことを確認。
+
+→ **合計12クラス(SQLi/cmdi/traversal + 上記9)が自作PoCエージェントで実機駆動**でき、
+Strixのモックセットと同等のカバレッジになった。
+
 ## 実行方法
 
 ```bash

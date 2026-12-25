@@ -43,6 +43,8 @@ TOOLS = [
                     "method": {"type": "string", "enum": ["GET", "POST"]},
                     "path": {"type": "string", "description": "Path, e.g. /login"},
                     "params": {"type": "object", "description": "Query/form parameters"},
+                    "body": {"type": "string", "description": "Raw request body (POST), used instead of params"},
+                    "allow_redirects": {"type": "boolean", "description": "Follow 3xx redirects (default true)"},
                 },
                 "required": ["method", "path"],
             },
@@ -87,11 +89,16 @@ def _execute_http_request(base_url: str, args: dict) -> dict:
     method = args.get("method", "GET").upper()
     path = args.get("path", "/")
     params = args.get("params") or {}
+    body = args.get("body")
+    allow_redirects = args.get("allow_redirects", True)
     url = base_url.rstrip("/") + path
     if method == "POST":
-        resp = requests.post(url, data=params, timeout=10)
+        # raw body (e.g. base64 for a deserialize endpoint) takes precedence
+        kw = {"data": body.encode() if isinstance(body, str) else body} if body is not None \
+            else {"data": params}
+        resp = requests.post(url, timeout=10, allow_redirects=allow_redirects, **kw)
     else:
-        resp = requests.get(url, params=params, timeout=10)
+        resp = requests.get(url, params=params, timeout=10, allow_redirects=allow_redirects)
     body_excerpt = resp.text[:800]
     return {
         "status_code": resp.status_code,
