@@ -162,6 +162,22 @@ Strixのモックセットと同等のカバレッジになった。
 
 → **合計16クラス**(SQLi/cmdi/traversal + Strix相当9 + 独自4)を自作エージェントで実機駆動。
 
+### reconのバナー→既知CVE候補チェック(`_banner_cve`)
+
+ポートスキャンで取得したバナー(`Server:` に加え `X-Powered-By` / `X-Jenkins` 等の
+版数露出ヘッダも取得)から、**サービス種別・バージョンを判定して既知CVE候補を突合**する。
+ポートタイルのホバーに「`<port>/tcp 調査結果`: サービス/バナー/CVE候補/検査種別」を表示。
+対応製品(抜粋):
+- Web: **Apache**(2.4.49→CVE-2021-41773 / 2.4.50→42013)、**nginx**(<1.21→CVE-2021-23017)、
+  **IIS**(6.0→CVE-2017-7269)、**Microsoft-HTTPAPI/2.0**(MS15-034 CVE-2015-1635 / CVE-2021-31166)、
+  **Tomcat/Coyote**(Ghostcat CVE-2020-1938)、**Jetty**、**lighttpd**、**Squid**、**Werkzeug**(開発サーバ注意)
+- 言語/製品: **PHP**(<5.4.2→CVE-2012-1823)、**Jenkins**(CVE-2024-23897)、**OpenSSL 1.0.1〜1.0.1f**(Heartbleed CVE-2014-0160)
+- SSH/FTP/メール/DB: **OpenSSH**(8.5-9.7→regreSSHion CVE-2024-6387)、**vsftpd 2.3.4**(CVE-2011-2523)、
+  **ProFTPD**(CVE-2015-3306)、**Pure-FTPd**、**Exim**(<4.92→CVE-2019-10149)、**Dovecot**、**Sendmail**、**MySQL/MariaDB**、**Redis**
+
+※ **CVE候補はバナー版数からの推定(要確認)**であり、能動的に悪用して確認したものではない
+(「候補≠確証」。確証は実スキャン/手動確認で取る)。
+
 ### 実スキャン(auto_vuln_scanner連携=Juice Shop等の“本物の確証”)
 
 モックLLM型シナリオは`:5000`の脆弱ラボアプリ向けの固定台本なので、Juice Shop等の実アプリに
