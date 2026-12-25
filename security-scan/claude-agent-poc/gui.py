@@ -18,6 +18,7 @@ separate terminal happened to have been left running.
 import json
 import os
 import queue
+import re
 import socket
 import subprocess
 import sys
@@ -226,7 +227,7 @@ ALL_FULL_SEQUENCE = [RECON_KEY] + [k for k in SCENARIOS if k != "single"]
 
 # Common ports probed by the recon stage, with service + risk metadata.
 # level is one of crit/high/med/info (mapped to the same colors as findings).
-HTTP_PORTS = {80, 8080, 8000, 5000, 5001}
+HTTP_PORTS = {80, 8080, 8000, 8008, 8888, 5000, 5001, 3000, 9000, 9200, 5601, 15672}
 PORT_PROFILE = {
     21: ("FTP", "med", "平文ファイル転送。匿名ログインや総当たりで侵入口になりうる。",
          "Plaintext FTP; anonymous login or brute force can be an entry point."),
@@ -258,6 +259,102 @@ PORT_PROFILE = {
            "App server; the target web app in this lab."),
     5001: ("HTTP(internal)", "info", "内部用ポート。想定外に外から見えると情報漏洩。",
            "Internal port; unexpected external exposure leaks info."),
+    53: ("DNS", "med", "名前解決。設定次第でゾーン転送や増幅DDoSに悪用される。",
+         "DNS; misconfig enables zone transfer or amplification DDoS."),
+    110: ("POP3", "med", "平文メール受信。認証情報が盗聴されうる。",
+          "Plaintext POP3; credentials can be sniffed."),
+    111: ("RPCbind", "high", "RPCサービス一覧を露出。NFS等の攻撃入口になる。",
+          "Exposes RPC services; an entry point to NFS and more."),
+    135: ("MSRPC", "high", "Windows RPC。横展開・既知脆弱性の標的。",
+          "Windows RPC; a lateral-movement and exploit target."),
+    139: ("NetBIOS", "high", "SMB/NetBIOS。共有やセッションの悪用口。",
+          "SMB/NetBIOS; share and session abuse."),
+    143: ("IMAP", "med", "平文メール。認証情報の盗聴リスク。",
+          "Plaintext IMAP; credential-sniffing risk."),
+    161: ("SNMP", "high", "機器情報を露出。community名が既定だと内部情報が丸見え。",
+          "Leaks device info; default community exposes internals."),
+    389: ("LDAP", "high", "ディレクトリ。匿名バインドで組織情報が漏れる。",
+          "Directory; anonymous bind leaks org info."),
+    445: ("SMB", "crit", "ファイル共有。EternalBlue系など致命的脆弱性の常連。",
+          "File sharing; home of critical bugs like EternalBlue."),
+    465: ("SMTPS", "med", "メール送信(TLS)。設定次第で踏み台化。",
+          "Mail submission (TLS); misconfig enables relay abuse."),
+    512: ("exec", "crit", "rexec系。平文の遠隔実行。即時無効化すべき。",
+          "r-services remote exec in the clear; disable immediately."),
+    513: ("rlogin", "crit", "平文の遠隔ログイン。信頼関係を悪用される。",
+          "Plaintext rlogin; trust relationships get abused."),
+    514: ("syslog/shell", "high", "rsh/ログ。平文実行やログ注入の口。",
+          "rsh/syslog; plaintext exec or log injection."),
+    587: ("SMTP(submission)", "med", "メール投稿。オープンリレーだと踏み台。",
+          "Mail submission; open relay becomes a spam hop."),
+    631: ("IPP/CUPS", "med", "印刷。既知のCUPS脆弱性でRCEの事例。",
+          "Printing; CUPS bugs have led to RCE."),
+    993: ("IMAPS", "info", "IMAP over TLS。アプリ側設定が本体のリスク。",
+          "IMAP over TLS; app config is the real risk."),
+    995: ("POP3S", "info", "POP3 over TLS。",
+          "POP3 over TLS."),
+    1099: ("Java RMI", "crit", "RMIレジストリ。安全でないデシリアライズでRCE。",
+           "Java RMI registry; unsafe deserialization -> RCE."),
+    1433: ("MSSQL", "crit", "DB直接露出。弱い認証で全データ奪取。",
+           "SQL Server exposed; weak auth = full data theft."),
+    1521: ("Oracle DB", "crit", "DB直接露出。既定資格情報やTNSの悪用。",
+           "Oracle DB exposed; default creds / TNS abuse."),
+    2049: ("NFS", "high", "ネットワークファイル共有。no_root_squash等で奪取。",
+           "Network file share; misconfig (no_root_squash) = theft."),
+    2181: ("ZooKeeper", "high", "分散協調。認証なしで設定・データ露出。",
+           "ZooKeeper; unauthenticated config/data exposure."),
+    2375: ("Docker API", "crit", "認証なしだとホストのroot相当を奪取できる最悪級。",
+           "Unauthenticated Docker API = host root. Worst case."),
+    2376: ("Docker API(TLS)", "crit", "Docker API。資格情報が漏れればホスト掌握。",
+           "Docker API (TLS); creds leak -> host takeover."),
+    3000: ("HTTP(dev/Grafana)", "high", "開発サーバ/Grafana。既知の認証バイパス事例。",
+           "Dev server / Grafana; known auth-bypass bugs."),
+    3268: ("LDAP(GC)", "high", "グローバルカタログ。ディレクトリ情報の露出。",
+           "AD Global Catalog; directory exposure."),
+    3389: ("RDP", "high", "リモートデスクトップ。総当たりや脆弱性で乗っ取られる。",
+           "Remote desktop; brute force or exploits lead to takeover."),
+    4444: ("Metasploit/backdoor", "crit", "C2/バックドアの定番ポート。要即時調査。",
+           "Common C2 / backdoor port; investigate immediately."),
+    5060: ("SIP", "med", "VoIP。総当たり・トール詐欺の標的。",
+           "VoIP; brute force / toll-fraud target."),
+    5432: ("PostgreSQL", "crit", "DB直接露出。全データ奪取に直結する。",
+           "DB directly exposed; a direct path to full data theft."),
+    5601: ("Kibana", "high", "ES管理UI。過去にRCE脆弱性。認証必須。",
+           "Kibana; past RCE bugs. Must require auth."),
+    5672: ("AMQP/RabbitMQ", "high", "メッセージキュー。既定資格情報で乗っ取り。",
+           "Message queue; default creds = takeover."),
+    5900: ("VNC", "crit", "画面共有。無認証/弱認証で遠隔操作を奪われる。",
+           "Screen sharing; no/weak auth = remote control stolen."),
+    6000: ("X11", "high", "Xディスプレイ。無認証だとキー入力/画面を奪取。",
+           "X11; unauthenticated keylog/screen capture."),
+    6379: ("Redis", "crit", "多くが認証なし。RCE・データ奪取に悪用される典型ポート。",
+           "Usually unauthenticated; a classic RCE / data-theft target."),
+    7001: ("WebLogic", "crit", "既知のデシリアライズRCEが多数。要パッチ確認。",
+           "WebLogic; many deserialization RCEs. Check patches."),
+    8000: ("HTTP-alt", "med", "開発/管理Web。Web攻撃面。",
+           "Dev/admin web; a web attack surface."),
+    8008: ("HTTP-alt", "med", "代替HTTP。Web攻撃面。",
+           "Alternate HTTP; a web attack surface."),
+    8443: ("HTTPS-alt", "med", "代替HTTPS。管理UIが多い。",
+           "Alternate HTTPS; often admin UIs."),
+    8888: ("HTTP-alt/Jupyter", "high", "Jupyter等。トークン無しだと任意コード実行。",
+           "Jupyter etc.; no token = arbitrary code exec."),
+    9000: ("PHP-FPM/SonarQube", "high", "FastCGI等。設定次第でRCE。",
+           "FastCGI etc.; misconfig can be RCE."),
+    9092: ("Kafka", "high", "メッセージ基盤。認証なしでデータ露出。",
+           "Kafka; unauthenticated data exposure."),
+    9200: ("Elasticsearch", "crit", "認証なし公開で全インデックスが漏洩する。",
+           "Unauthenticated exposure leaks every index."),
+    9300: ("ES(transport)", "high", "ESノード間通信。内部露出に注意。",
+           "ES transport; internal exposure risk."),
+    11211: ("Memcached", "crit", "認証なし。増幅DDoSや内部データ露出の常連。",
+            "Memcached; unauth, amplification DDoS / data exposure."),
+    15672: ("RabbitMQ(UI)", "high", "管理UI。既定 guest/guest で乗っ取り。",
+            "RabbitMQ mgmt UI; default guest/guest = takeover."),
+    27017: ("MongoDB", "crit", "認証なし公開の事例が多く、全コレクションを奪取される。",
+            "Frequently open and unauthenticated; whole-DB dump."),
+    50000: ("SAP/DB2", "high", "SAP/DB2等。既知脆弱性と既定資格情報の標的。",
+            "SAP/DB2 etc.; known bugs and default creds."),
 }
 
 # UI strings for the two supported languages. The agent run log itself
@@ -462,6 +559,11 @@ PAGE = """
   .ptile .pdesc { font-size: 11px; line-height: 1.45; margin-top: 0.3rem; }
   .ptile .pbanner { font-size: 10px; color: #ffcf9a; font-family: inherit;
     word-break: break-all; margin-top: 0.25rem; }
+  .ptile .pcve { font-size: 10px; font-weight: bold; margin-top: 0.3rem; color: var(--crit);
+    border-top: 1px dashed var(--line); padding-top: 0.2rem; }
+  .ptile .pnov { font-size: 10px; margin-top: 0.3rem; color: var(--dim);
+    border-top: 1px dashed var(--line); padding-top: 0.2rem; }
+  .ptile[title] { cursor: help; }
   .ptile .emg { font-size: 9px; letter-spacing: 2px; font-weight: bold;
     color: var(--crit); margin-bottom: 0.25rem; }
   .ptile.high .emg { color: var(--high); }
@@ -698,12 +800,32 @@ function portTile(p) {
   const emg = (p.open && (p.level === 'crit' || p.level === 'high'))
     ? `<div class="emg">&#9660; EMERGENCY</div>` : '';
   const tri = p.open ? '&#9660; ' : '';
-  return `<div class="ptile ${cls}${p.open ? ' appear' : ''}">`
+  const cve = p.cve || [];
+  const probe = (LANG === 'en' ? p.probe_en : p.probe) || '';
+  // hover tooltip: per-port investigation result (nmap/zgrab2-like summary)
+  let tip = '';
+  if (p.open) {
+    const svc = p.product || p.service || '';
+    const cveLine = cve.length ? ('既知CVE候補:\\n  - ' + cve.join('\\n  - '))
+                               : '既知CVE候補: なし';
+    tip = `${p.port}/tcp 調査結果\nサービス: ${svc}\nバナー: ${p.banner || '-'}\n${cveLine}\n${probe}`;
+  } else {
+    tip = `${p.port}/tcp: ${LANG === 'en' ? 'closed/filtered' : '閉/フィルタ(応答なし)'}`;
+  }
+  // inline investigation line (shown in open tiles)
+  let inv = '';
+  if (p.open) {
+    inv = cve.length
+      ? `<div class="pcve">&#128737; ${LANG === 'en' ? 'CVE candidates' : '既知CVE候補'} ${cve.length}&#20214;</div>`
+      : `<div class="pnov">&#10003; ${LANG === 'en' ? 'no CVE candidate' : '既知CVE候補なし'}</div>`;
+  }
+  return `<div class="ptile ${cls}${p.open ? ' appear' : ''}" title="${esc(tip)}">`
     + emg
     + `<div class="pport">:${p.port} <span class="psvc">${esc(p.service)}</span></div>`
     + `<div class="pstat">${tri}${esc(stat)}</div>`
     + (p.open && p.banner ? `<div class="pbanner">${esc(p.banner)}</div>` : '')
     + (desc ? `<div class="pdesc">&#9888; ${esc(desc)}</div>` : '')
+    + inv
     + `</div>`;
 }
 function reconShell(idx) {
@@ -1393,6 +1515,76 @@ def _wait_for_port(port: int, timeout: float = 5.0) -> bool:
     return False
 
 
+def _ver_tuple(v: str) -> tuple:
+    try:
+        return tuple(int(x) for x in re.findall(r"\d+", v)[:4])
+    except ValueError:
+        return ()
+
+
+def _banner_cve(banner: str) -> dict:
+    """Heuristic banner-version -> known-CVE candidate lookup (a light version
+    check in the spirit of nmap --script vuln / vulners). Parses a product and
+    version from the banner and returns CANDIDATE CVEs for human confirmation --
+    this is NOT confirmed exploitation. Returns {product, candidates:[...]}.
+    Only the user-supplied target's banner is inspected."""
+    b = banner or ""
+    product, cands = "", []
+
+    def add(cve, note):
+        cands.append(f"{cve}（{note}）")
+
+    m = re.search(r"Apache/(\d+\.\d+\.\d+)", b)
+    if m:
+        v = m.group(1); product = f"Apache httpd {v}"
+        if v == "2.4.49":
+            add("CVE-2021-41773", "パストラバーサル→RCE")
+        elif v == "2.4.50":
+            add("CVE-2021-42013", "パストラバーサル→RCE")
+        elif _ver_tuple(v) and _ver_tuple(v) < (2, 4, 54):
+            add("要確認", "2.4.x旧版は複数の既知CVE(mod_proxy SSRF等)あり")
+    m = re.search(r"nginx/(\d+\.\d+\.\d+)", b)
+    if m:
+        v = m.group(1); product = f"nginx {v}"
+        if _ver_tuple(v) and _ver_tuple(v) < (1, 21, 0):
+            add("CVE-2021-23017", "resolver off-by-one(1.21.0未満)")
+    m = re.search(r"squid/?(\d+\.\d+(?:\.\d+)?)", b, re.I)
+    if m:
+        v = m.group(1); product = f"Squid {v}"
+        add("CVE-2023-46846/46847/46848等", "HTTPリクエストスマグリング/DoS。要版数確認")
+    m = re.search(r"OpenSSH[_/](\d+\.\d+(?:p\d+)?)", b, re.I)
+    if m:
+        v = m.group(1); product = f"OpenSSH {v}"
+        vt = _ver_tuple(v)
+        if vt and (8, 5) <= vt[:2] <= (9, 7):
+            add("CVE-2024-6387", "regreSSHion: 事前認証RCE(8.5p1〜9.7p1)")
+        if vt and vt[:2] < (7, 7):
+            add("CVE-2018-15473", "ユーザー名列挙(7.7未満)")
+    m = re.search(r"vsftpd (\d+\.\d+\.\d+)", b, re.I)
+    if m:
+        v = m.group(1); product = f"vsftpd {v}"
+        if v == "2.3.4":
+            add("CVE-2011-2523", "バックドア(2.3.4)→RCE")
+    m = re.search(r"ProFTPD (\d+\.\d+\.\d+)", b, re.I)
+    if m:
+        v = m.group(1); product = f"ProFTPD {v}"
+        if _ver_tuple(v) and (1, 3, 5) <= _ver_tuple(v) <= (1, 3, 5):
+            add("CVE-2015-3306", "mod_copy 任意ファイル書き込み→RCE")
+    m = re.search(r"Exim[ /](\d+\.\d+(?:\.\d+)?)", b, re.I)
+    if m:
+        v = m.group(1); product = f"Exim {v}"
+        if _ver_tuple(v) and _ver_tuple(v) < (4, 92):
+            add("CVE-2019-10149", "The Return of the WIZard: RCE(4.92未満)")
+    m = re.search(r"(?:MySQL|MariaDB).*?(\d+\.\d+\.\d+)", b, re.I)
+    if m:
+        v = m.group(1); product = f"MySQL/MariaDB {v}"
+        add("要確認", "DB直接露出。版数依存の既知CVE・既定/弱資格情報を確認")
+    if re.search(r"Redis", b, re.I) or ("-ERR" in b and "redis" in b.lower()):
+        product = product or "Redis"
+        add("要確認", "無認証なら即RCE/データ奪取(CVE-2022-0543 Lua砂箱脱出等)")
+    return {"product": product, "candidates": cands}
+
+
 def _grab_banner(host: str, port: int) -> tuple:
     """zgrab2-like probe: TCP-connect to host:port and try to grab a banner.
     Returns (is_open, banner_str). Short timeouts keep the scan non-aggressive;
@@ -1416,8 +1608,8 @@ def _grab_banner(host: str, port: int) -> tuple:
                     return True, banner.strip() or "HTTP"
                 except OSError:
                     return True, "HTTP"
-            if port == 443:
-                return True, "TLS (HTTPS)"
+            if port in (443, 465, 993, 995, 2376, 8443):
+                return True, "TLS (encrypted; no plaintext banner)"
             # Non-HTTP: many services greet on connect (SSH/FTP/SMTP/Redis...)
             try:
                 raw = s.recv(128).decode("latin-1", "replace").strip()
@@ -1434,12 +1626,28 @@ def _run_recon(target: str, port_sink=None) -> dict:
     host = urlparse(target).hostname or "127.0.0.1"
     ports = []
     total = len(PORT_PROFILE)
+    target_port = urlparse(target).port or 5000
     for i, (port, (svc, level, desc_ja, desc_en)) in enumerate(PORT_PROFILE.items()):
         is_open, banner = _grab_banner(host, port)
         rec = {
             "port": port, "open": is_open, "service": svc, "level": level,
             "banner": banner, "desc": desc_ja, "desc_en": desc_en,
         }
+        if is_open:
+            cve = _banner_cve(banner)
+            rec["product"] = cve["product"]
+            rec["cve"] = cve["candidates"]
+            # investigation note: the agent actively tests only the lab target
+            # port; other open ports get a passive banner-version CVE check.
+            if port == target_port:
+                rec["probe"] = "能動検査: エージェントがSQLi/cmdi/traversal等を実行(攻撃対象)"
+                rec["probe_en"] = "Active test: agent runs SQLi/cmdi/traversal (the lab target)"
+            elif cve["candidates"]:
+                rec["probe"] = "追加検査: バナー版数から既知CVE候補を突合(能動攻撃は未実施・要確認)"
+                rec["probe_en"] = "Passive: banner-version CVE candidates (not actively exploited; confirm)"
+            else:
+                rec["probe"] = "追加検査: 既知CVE候補なし(能動攻撃は未実施)"
+                rec["probe_en"] = "Passive: no CVE candidate from banner (not actively exploited)"
         ports.append(rec)
         if port_sink is not None:
             port_sink(rec, i + 1, total)
