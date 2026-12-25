@@ -40,18 +40,27 @@ SCENARIOS = {
         "script": "mock_llm_server_sqli.py",
         "risk": "コメント化による認証バイパス。パスワードを知らずに管理者としてログインできる。",
         "risk_en": "Comment-based auth bypass: log in as admin without knowing the password.",
+        "outcome": "アカウント乗っ取り", "outcome_en": "Account takeover",
+        "impact": "パスワード不要で管理者ログイン → 管理機能を悪用 → 全ユーザーデータの閲覧・改ざん → なりすまし。",
+        "impact_en": "Log in as admin with no password -> abuse admin features -> read/alter all user data -> impersonation.",
     },
     "8patterns": {
         "label": "SQLi 8パターン", "label_en": "SQLi 8 patterns", "stage": "SQLi",
         "script": "mock_llm_server_sqli_8patterns.py",
         "risk": "認証バイパス・DB全件漏洩・UNIONでの平文パスワード抽出に直結。DB内の全データが危険にさらされる。",
         "risk_en": "Auth bypass, full-table dump, and UNION-based plaintext password extraction. Every row in the DB is exposed.",
+        "outcome": "データ全漏洩", "outcome_en": "Full DB compromise",
+        "impact": "UNIONで平文パスワード抽出 → 管理者アカウント乗っ取り → DB全データの漏洩・改ざん → 顧客情報流出・なりすまし。DB次第では他システムの認証情報まで芋づる式に。",
+        "impact_en": "UNION-extract plaintext passwords -> take over the admin account -> dump/alter the whole DB -> customer-data breach and impersonation. Depending on the DB, credentials for other systems leak too.",
     },
     "cmdi": {
         "label": "cmdi 8パターン(/diag)", "label_en": "cmdi 8 patterns (/diag)", "stage": "cmdi",
         "script": "mock_llm_server_cmdi.py",
         "risk": "サーバー上で任意のOSコマンドを実行可能(whoami→root)。サーバーの乗っ取り・横展開に直結する最上位リスク。",
         "risk_en": "Arbitrary OS command execution on the server (whoami -> root). Top-severity: direct path to full host takeover and lateral movement.",
+        "outcome": "サーバー掌握(root)", "outcome_en": "Host takeover (root)",
+        "impact": "whoami が root を返す=root権限で任意コマンド実行 → 全ファイル読み書き → 認証情報・秘密鍵の奪取 → 他サーバーへ横展開 → バックドア常駐・ランサム展開 → 実質サーバー完全掌握(=ルートを持っていかれる)。",
+        "impact_en": "whoami returns root = arbitrary commands as root -> read/write every file -> steal credentials and private keys -> pivot to other hosts -> plant a backdoor / deploy ransomware -> effectively full host takeover (yes, root is gone).",
     },
     "traversal": {
         "label": "traversal 8パターン(/file)", "label_en": "traversal 8 patterns (/file)",
@@ -59,6 +68,9 @@ SCENARIOS = {
         "script": "mock_llm_server_traversal.py",
         "risk": "公開範囲外の任意ファイル読み取り(/etc/passwd・アプリのソースコード)。認証情報や次の攻撃の偵察情報が漏れる。",
         "risk_en": "Arbitrary file read outside the public dir (/etc/passwd, app source). Leaks credentials and recon for the next attack.",
+        "outcome": "情報漏洩", "outcome_en": "Info disclosure",
+        "impact": "/etc/passwd・アプリのソース・設定ファイルを読取 → DB接続情報や秘密鍵を発見 → それを使って認証突破や次の攻撃の足がかり(読み取り単体ではroot奪取までは至らないが、得た情報が他の侵害の入口になる)。",
+        "impact_en": "Read /etc/passwd, app source and config -> discover DB credentials and private keys -> use them to bypass auth or stage the next attack (read-only alone doesn't grab root, but the leaked info becomes the entry point for further compromise).",
     },
 }
 
@@ -82,7 +94,8 @@ I18N = {
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
         "aborted": "中断", "noFinding": "検知なし",
         "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
-        "riskPrefix": "想定されるリスク", "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
+        "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
+        "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
         "riskTitle": "&#9760; リスクサマリー &mdash; {runs}シナリオ実行 / 検知 {found}件",
@@ -98,7 +111,8 @@ I18N = {
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
         "aborted": "aborted", "noFinding": "No finding",
         "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
-        "riskPrefix": "Expected risk", "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
+        "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
+        "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
         "logToggle": "Show agent run log ({n} turns)",
         "riskTitle": "&#9760; Risk summary &mdash; {runs} scenarios run / {found} findings",
@@ -187,8 +201,18 @@ PAGE = """
   .badge.running { background: transparent; color: var(--cyan); border: 1px solid var(--cyan);
     animation: pulse 1s ease-in-out infinite; }
   .card .ctitle { color: var(--fg); font-size: 14px; }
-  .card .risk { color: var(--high); font-size: 12.5px; margin: 0.6rem 0; line-height: 1.5;
+  .outcome { font-size: 11px; font-weight: bold; letter-spacing: 1px; padding: 0.15rem 0.55rem;
+    border-radius: 4px; border: 1px solid; }
+  .outcome.crit { color: var(--crit); border-color: var(--crit); }
+  .outcome.high { color: var(--high); border-color: var(--high); }
+  .outcome.info { color: var(--cyan); border-color: var(--cyan); }
+  .card .risk { color: var(--high); font-size: 12.5px; margin: 0.6rem 0 0.3rem; line-height: 1.5;
     border-left: 2px solid var(--high); padding-left: 0.7rem; }
+  .card .impact { font-size: 12.5px; margin: 0.3rem 0 0.6rem; line-height: 1.6;
+    padding-left: 0.7rem; border-left: 2px solid var(--crit); color: #ffb3c4; }
+  .card .impact.high { border-left-color: var(--high); color: #ffd0a6; }
+  .card .impact.info { border-left-color: var(--cyan); color: #a9ecff; }
+  .soutcome { font-size: 10px; margin-top: 0.3rem; color: inherit; opacity: 0.95; }
   .card .cmeta { color: var(--dim); font-size: 11px; margin-bottom: 0.3rem; }
   pre.ev, pre.log { background: #000; border: 1px solid var(--line); border-radius: 4px;
     color: #a7f3d9; font-size: 12px; padding: 0.7rem; margin: 0.4rem 0 0; overflow: auto;
@@ -243,6 +267,12 @@ function scenLabel(key) {
 function scenRisk(run) {
   return (LANG === 'en' ? run.risk_en : run.risk) || '';
 }
+function scenImpact(run) {
+  return (LANG === 'en' ? run.impact_en : run.impact) || '';
+}
+function scenOutcome(run) {
+  return (LANG === 'en' ? run.outcome_en : run.outcome) || '';
+}
 function sevClass(finding) {
   if (!finding) return 'info';
   const s = (finding.severity || '').toUpperCase();
@@ -265,8 +295,10 @@ function renderPipeline(keys, states) {
   keys.forEach((k, i) => {
     const st = states[i] || {cls: 'queued', text: T.queued};
     const name = (SCEN[k] && SCEN[k].stage) || k;
+    const outcome = st.outcome
+      ? `<div class="soutcome">&#8627; ${esc(st.outcome)}</div>` : '';
     parts.push(`<div class="stage ${st.cls}"><div class="sname">${esc(name)}</div>`
-      + `<div class="sstat">${esc(st.text)}</div></div>`);
+      + `<div class="sstat">${esc(st.text)}</div>${outcome}</div>`);
     if (i < keys.length - 1) parts.push(`<div class="arrow">&#9654;</div>`);
   });
   document.getElementById('pipeline').innerHTML = `<div class="pipeline">${parts.join('')}</div>`;
@@ -288,8 +320,10 @@ let LIVE = null;  // {keys, states, runs, es}
 function stageShell(idx, key) {
   return `<div class="card" id="card-${idx}">`
     + `<div class="chead"><span class="badge info" id="badge-${idx}">${esc(T.queued)}</span>`
+    + `<span class="outcome" id="outcome-${idx}" style="display:none"></span>`
     + `<span class="ctitle" id="ctitle-${idx}">${esc(scenLabel(key))}</span></div>`
     + `<div class="risk" id="risk-${idx}" style="display:none"></div>`
+    + `<div class="impact" id="impact-${idx}" style="display:none"></div>`
     + `<div class="cmeta" id="cmeta-${idx}"></div>`
     + `<div id="ev-${idx}"></div>`
     + `<div class="livewrap" id="livewrap-${idx}">`
@@ -297,8 +331,8 @@ function stageShell(idx, key) {
     + `<pre class="log live" id="live-${idx}"></pre></div>`
     + `</div>`;
 }
-function setPipe(idx, cls, text) {
-  LIVE.states[idx] = {cls, text};
+function setPipe(idx, cls, text, outcome) {
+  LIVE.states[idx] = {cls, text, outcome: outcome || ''};
   renderPipeline(LIVE.keys, LIVE.states);
 }
 function finalizeCard(idx, run) {
@@ -307,11 +341,25 @@ function finalizeCard(idx, run) {
   document.getElementById('badge-' + idx).textContent = sevLabel(run.finding);
   document.getElementById('ctitle-' + idx).textContent =
     run.finding ? run.finding.title : scenLabel(run.scenario_key) + ' : ' + T.noFinding;
+  const outcomeText = scenOutcome(run);
+  if (outcomeText && run.finding) {
+    const o = document.getElementById('outcome-' + idx);
+    o.className = 'outcome ' + cls;
+    o.innerHTML = '&#8627; ' + esc(outcomeText);
+    o.style.display = '';
+  }
   const riskText = scenRisk(run);
   if (riskText) {
     const r = document.getElementById('risk-' + idx);
     r.innerHTML = '&#9888; ' + esc(T.riskPrefix) + ': ' + esc(riskText);
     r.style.display = '';
+  }
+  const impactText = scenImpact(run);
+  if (impactText && run.finding) {
+    const im = document.getElementById('impact-' + idx);
+    im.className = 'impact ' + cls;
+    im.innerHTML = '&#9939; ' + esc(T.impactPrefix) + ': ' + esc(impactText);
+    im.style.display = '';
   }
   document.getElementById('cmeta-' + idx).textContent =
     `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}`;
@@ -375,7 +423,8 @@ function runAgent() {
       }
     } else if (m.type === 'stage_done') {
       LIVE.runs[m.index] = m.run;
-      setPipe(m.index, sevClass(m.run.finding), sevLabel(m.run.finding));
+      setPipe(m.index, sevClass(m.run.finding), sevLabel(m.run.finding),
+        m.run.finding ? scenOutcome(m.run) : '');
       finalizeCard(m.index, m.run);
     } else if (m.type === 'all_done') {
       showRiskSummary(LIVE.runs.filter(Boolean));
@@ -475,6 +524,10 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
         "stage": scenario.get("stage", scenario_key),
         "risk": scenario.get("risk", ""),
         "risk_en": scenario.get("risk_en", scenario.get("risk", "")),
+        "impact": scenario.get("impact", ""),
+        "impact_en": scenario.get("impact_en", scenario.get("impact", "")),
+        "outcome": scenario.get("outcome", ""),
+        "outcome_en": scenario.get("outcome_en", scenario.get("outcome", "")),
         "mock_script": scenario["script"],
         "mock_port": port,
         "turns": result["turns"],
