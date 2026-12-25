@@ -726,7 +726,7 @@ function buildReconScene(container, run) {
     bursts.push({pts, vel, age: 0, max: 40});
   }
   // interaction: drag to orbit + slow auto-rotate
-  let dragging = false, px = 0, rotY = 0, auto = true;
+  let dragging = false, px = 0, rotY = 0, auto = false;  // default: static (toggle to rotate)
   const el = renderer.domElement;
   el.style.cursor = 'grab';
   el.addEventListener('pointerdown', e => { dragging = true; auto = false; if (btnRot) btnRot.className = ''; px = e.clientX; el.style.cursor = 'grabbing'; });
