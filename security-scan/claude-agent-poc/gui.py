@@ -411,7 +411,7 @@ I18N = {
         "riskTitle": "&#9760; リスクサマリー &mdash; {runs}シナリオ実行 / 検知 {found}件",
         "chipCrit": "致命的 {n}", "chipHigh": "高 {n}", "chipNone": "検知なし {n}",
         "weakBadge": "未成立", "weakPrefix": "&#9888; 実際には成立していません",
-        "resetBtn": "&#8635; グラフをリセット", "resetDone": "蓄積(知識グラフ)をリセットしました。次の実行から作り直します。",
+        "resetOnRun": "実行時に前回分をリセット", "resetDone": "蓄積(知識グラフ)をリセットしました。次の実行から作り直します。",
         "err": "エラー", "connErr": "通信エラー",
         "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
     },
@@ -446,7 +446,7 @@ I18N = {
         "riskTitle": "&#9760; Risk summary &mdash; {runs} scenarios run / {found} findings",
         "chipCrit": "CRITICAL {n}", "chipHigh": "HIGH {n}", "chipNone": "No finding {n}",
         "weakBadge": "NOT LANDED", "weakPrefix": "&#9888; Did not actually land",
-        "resetBtn": "&#8635; Reset graph", "resetDone": "Accumulated knowledge graph reset; it will be rebuilt from the next run.",
+        "resetOnRun": "Reset before each run", "resetDone": "Accumulated knowledge graph reset; it will be rebuilt from the next run.",
         "err": "Error", "connErr": "Connection error",
         "disconnected": "Connection lost. Check that the GUI / target app are running.",
     },
@@ -516,6 +516,9 @@ PAGE = """
     letter-spacing: 1px; text-shadow: 0 0 6px rgba(255,106,0,0.5); }
   button:hover:not(:disabled) { background: rgba(255,106,0,0.12); }
   button:disabled { color: var(--dim); border-color: var(--line); text-shadow: none; cursor: wait; }
+  .rschk { color: var(--cyan); font-size: 12px; display: inline-flex; align-items: center; gap: 0.3rem;
+    cursor: pointer; user-select: none; }
+  .rschk input { accent-color: var(--green); cursor: pointer; }
 
   /* real-scan panel */
   .rswrap { margin-top: 0.7rem; background: var(--panel); border: 1px solid var(--line);
@@ -755,7 +758,7 @@ PAGE = """
     </select>
     <button id="runBtn" onclick="runAgent()">{{ t.run | safe }}</button>
     <button id="reportBtn" onclick="downloadReport()" title="Markdown report">{{ t.reportBtn | safe }}</button>
-    <button id="resetBtn" onclick="resetGraph()" title="clear accumulated graph">{{ t.resetBtn | safe }}</button>
+    <label class="rschk" title="clear accumulated graph on each run"><input type="checkbox" id="resetOnRun" checked> {{ t.resetOnRun }}</label>
   </div>
   <details class="rswrap">
     <summary>{{ t.rsTitle | safe }}</summary>
@@ -1498,15 +1501,6 @@ function downloadReport() {
   const target = document.getElementById('target').value;
   window.location = '/report?target=' + encodeURIComponent(target) + '&lang=' + encodeURIComponent(LANG);
 }
-function resetGraph() {
-  fetch('/reset_memory', {method: 'POST'}).then(r => r.json()).then(m => {
-    const g = document.getElementById('graph-slot'); if (g) g.innerHTML = '';
-    const c = document.getElementById('chain-slot'); if (c) c.innerHTML = '';
-    const rs = document.getElementById('risk-summary-slot'); if (rs) rs.innerHTML = '';
-    const res = document.getElementById('results');
-    if (res) res.insertAdjacentHTML('afterbegin', `<div class="banner">${esc(T.resetDone)}</div>`);
-  }).catch(() => {});
-}
 function fillJuice() {
   document.getElementById('rsUrl').value = 'http://127.0.0.1:3000/rest/products/search';
   document.getElementById('rsClass').value = 'sqli_union';
@@ -1552,6 +1546,18 @@ function runRealScan() {
 function runAgent() {
   const btn = document.getElementById('runBtn');
   btn.disabled = true;
+  // By default each Run starts fresh: clear the accumulated graph first so the
+  // knowledge graph / kill-chains reflect only THIS run (uncheck to accumulate,
+  // = the Cairn-style cross-run memory mode).
+  const chk = document.getElementById('resetOnRun');
+  if (chk && chk.checked) {
+    fetch('/reset_memory', {method: 'POST'}).finally(_runAgentStart);
+  } else {
+    _runAgentStart();
+  }
+}
+function _runAgentStart() {
+  const btn = document.getElementById('runBtn');
   const scenario = document.getElementById('scenario').value;
   const target = document.getElementById('target').value;
   const url = '/run_stream?scenario=' + encodeURIComponent(scenario)
