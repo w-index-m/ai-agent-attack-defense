@@ -162,6 +162,23 @@ Strixのモックセットと同等のカバレッジになった。
 
 → **合計16クラス**(SQLi/cmdi/traversal + Strix相当9 + 独自4)を自作エージェントで実機駆動。
 
+### 実スキャン(auto_vuln_scanner連携=Juice Shop等の“本物の確証”)
+
+モックLLM型シナリオは`:5000`の脆弱ラボアプリ向けの固定台本なので、Juice Shop等の実アプリに
+当てても“手法デモ”であって確証にはならない。そこで、GUIに**実スキャンパネル**を追加した:
+- `/realscan`エンドポイントが`security-scan/sqli-lab/auto_vuln_scanner.py`(**実際にペイロードを
+  送って応答差で検知する本物のスキャナ**)をサブプロセス実行し、`--stream`のJSON Lines検知を
+  パースして返す。
+- GUIのフォームで URL / クラス(sqli_union等) / fuzzパラメータ / baseline を指定して実行。
+  「Juice Shop例を入れる」ボタンで`http://127.0.0.1:3000/rest/products/search` + `sqli_union` +
+  `q` + `q=apple`を自動入力。
+- **スコープはスキャナ側のlocalhost/RFC1918制限をそのまま使う**(`--i-own-this-target`は渡さない)
+  ので、外部ホストはスキャナが拒否する。
+- 結果は「脆弱性あり(実検知)/検知なし」と、実際のコマンド・検知ごとのペイロード・応答差を表示。
+  ラボ`:5000`の`/search`に対しては反射型XSS(payloadが無害化されずHTML反映)を実検知できる。
+
+→ **モックのデモ(手法確認)と、auto_vuln_scannerの実スキャン(実アプリの確証)を1画面で併用**できる。
+
 ### Strix系 × Cairn系のミックス(キルチェーン相関)
 
 このPoCは**Strix系(クラス別の探索/攻撃モジュール)とCairn系(Fact-Intent知識グラフ=

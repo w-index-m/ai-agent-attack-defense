@@ -196,6 +196,14 @@ SCENARIOS = {
     },
 }
 
+# Vulnerability classes the REAL scanner (auto_vuln_scanner.py) supports, for
+# the "real scan" panel. Kept in sync with that script's VULN_CLASSES.
+REAL_CLASSES = [
+    "sqli", "sqli_union", "sqli_inline", "sqli_blind_boolean", "sqli_blind_time",
+    "xss", "cmdi", "traversal", "ssrf", "open_redirect", "header_injection",
+    "mail_header_injection", "mass_assignment", "account_enum", "clickjacking",
+]
+
 ALL_KEY = "all"
 ALL_LABEL = "クイックスキャン(主要クラス: recon→SQLi→cmdi→traversal)"
 ALL_LABEL_EN = "Quick scan (core: recon -> SQLi -> cmdi -> traversal)"
@@ -366,6 +374,11 @@ I18N = {
         "tagline": "http_request と report_finding の2ツールだけで駆動する自作エージェント &mdash; モックLLM(オフライン)で検証",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; 実行",
         "reportBtn": "&#8681; レポート出力(MD)",
+        "rsTitle": "&#128269; 実スキャン(auto_vuln_scanner / 本物の差分検知)",
+        "rsNote": "モック台本ではなく、対象へ実際にペイロードを送って応答差で検知する本物のスキャナ。Juice Shop等の実アプリの“確証”はこちら。対象はlocalhost/RFC1918のみ(スキャナ側で制限)。",
+        "rsUrl": "URL", "rsClass": "クラス", "rsFuzz": "fuzzパラメータ", "rsBaseline": "baseline(KEY=VALUE)",
+        "rsRun": "&#9654; 実スキャン", "rsPreset": "Juice Shop例を入れる",
+        "rsVuln": "脆弱性あり(実検知)", "rsSafe": "検知なし", "rsRunning": "実スキャン中...",
         "idle": "(未実行) &mdash; シナリオを選んで「実行」を押してください",
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
         "aborted": "中断", "noFinding": "検知なし",
@@ -394,6 +407,11 @@ I18N = {
         "tagline": "A from-scratch agent driven by just two tools, http_request and report_finding &mdash; verified against an offline mock LLM",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; Run",
         "reportBtn": "&#8681; Report (MD)",
+        "rsTitle": "&#128269; Real scan (auto_vuln_scanner / genuine differential detection)",
+        "rsNote": "Not a mock script: actually sends payloads to the target and detects by response difference. Use this for real confirmation on apps like Juice Shop. Target is localhost/RFC1918 only (enforced by the scanner).",
+        "rsUrl": "URL", "rsClass": "Class", "rsFuzz": "fuzz param", "rsBaseline": "baseline (KEY=VALUE)",
+        "rsRun": "&#9654; Real scan", "rsPreset": "Fill Juice Shop example",
+        "rsVuln": "Vulnerable (real detection)", "rsSafe": "Not detected", "rsRunning": "Scanning...",
         "idle": "(not run) &mdash; pick a scenario and press Run",
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
         "aborted": "aborted", "noFinding": "No finding",
@@ -484,6 +502,25 @@ PAGE = """
   button:hover:not(:disabled) { background: rgba(255,106,0,0.12); }
   button:disabled { color: var(--dim); border-color: var(--line); text-shadow: none; cursor: wait; }
 
+  /* real-scan panel */
+  .rswrap { margin-top: 0.7rem; background: var(--panel); border: 1px solid var(--line);
+    border-left: 3px solid var(--cyan); border-radius: 6px; padding: 0.5rem 0.8rem; }
+  .rswrap summary { color: var(--cyan); cursor: pointer; font-size: 13px; letter-spacing: 1px; }
+  .rsnote { color: var(--dim); font-size: 11px; margin: 0.4rem 0 0.5rem; line-height: 1.5; }
+  .rsform { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+  .rsform label { color: var(--cyan); font-size: 11px; }
+  .rsform input[type=text] { width: auto; min-width: 90px; }
+  .rsform #rsUrl { min-width: 280px; flex: 1 1 280px; }
+  .rspreset { font-size: 11px; padding: 0.35rem 0.7rem; }
+  #rsResult { margin-top: 0.6rem; }
+  .rscard { border: 1px solid var(--line); border-radius: 6px; padding: 0.7rem 0.9rem; }
+  .rscard.vuln { border-left: 3px solid var(--crit); }
+  .rscard.safe { border-left: 3px solid var(--cyan); }
+  .rshdr { font-size: 13px; font-weight: bold; margin-bottom: 0.3rem; }
+  .rscard.vuln .rshdr { color: var(--crit); } .rscard.safe .rshdr { color: var(--cyan); }
+  .rscmd { color: var(--dim); font-size: 11px; margin-bottom: 0.4rem; word-break: break-all; }
+  .rsf { font-size: 12px; color: #ffcf9a; border-top: 1px dashed var(--line); padding: 0.3rem 0; }
+  .rsf b { color: var(--fg); }
   /* pipeline */
   .pipeline { display: flex; align-items: stretch; gap: 0; margin: 1.3rem 0 0.6rem; flex-wrap: wrap; }
   .stage { flex: 1 1 0; min-width: 120px; background: var(--panel2); border: 1px solid var(--line);
@@ -691,6 +728,22 @@ PAGE = """
     <button id="runBtn" onclick="runAgent()">{{ t.run | safe }}</button>
     <button id="reportBtn" onclick="downloadReport()" title="Markdown report">{{ t.reportBtn | safe }}</button>
   </div>
+  <details class="rswrap">
+    <summary>{{ t.rsTitle | safe }}</summary>
+    <div class="rsnote">{{ t.rsNote }}</div>
+    <div class="rsform">
+      <label>{{ t.rsUrl }}</label><input type="text" id="rsUrl" value="http://127.0.0.1:5000/search">
+      <label>{{ t.rsClass }}</label>
+      <select id="rsClass">
+        {% for c in real_classes %}<option value="{{ c }}"{{ ' selected' if c == 'xss' else '' }}>{{ c }}</option>{% endfor %}
+      </select>
+      <label>{{ t.rsFuzz }}</label><input type="text" id="rsFuzz" value="q" size="8">
+      <label>{{ t.rsBaseline }}</label><input type="text" id="rsBaseline" value="q=apple" size="10">
+      <button id="rsBtn" onclick="runRealScan()">{{ t.rsRun | safe }}</button>
+      <button onclick="fillJuice()" class="rspreset">{{ t.rsPreset }}</button>
+    </div>
+    <div id="rsResult"></div>
+  </details>
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
 </div>
@@ -1401,6 +1454,38 @@ function endRun() {
 function downloadReport() {
   const target = document.getElementById('target').value;
   window.location = '/report?target=' + encodeURIComponent(target) + '&lang=' + encodeURIComponent(LANG);
+}
+function fillJuice() {
+  document.getElementById('rsUrl').value = 'http://127.0.0.1:3000/rest/products/search';
+  document.getElementById('rsClass').value = 'sqli_union';
+  document.getElementById('rsFuzz').value = 'q';
+  document.getElementById('rsBaseline').value = 'q=apple';
+}
+function runRealScan() {
+  const btn = document.getElementById('rsBtn');
+  const url = document.getElementById('rsUrl').value;
+  const cls = document.getElementById('rsClass').value;
+  const fuzz = document.getElementById('rsFuzz').value;
+  const baseline = document.getElementById('rsBaseline').value;
+  const out = document.getElementById('rsResult');
+  btn.disabled = true;
+  out.innerHTML = `<div class="banner">${esc(T.rsRunning)}</div>`;
+  const q = '/realscan?url=' + encodeURIComponent(url) + '&class=' + encodeURIComponent(cls)
+    + '&fuzz=' + encodeURIComponent(fuzz) + '&baseline=' + encodeURIComponent(baseline);
+  fetch(q).then(r => r.json()).then(m => {
+    btn.disabled = false;
+    if (m.error) { out.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(m.error)}</div>`; return; }
+    const vuln = m.vulnerable;
+    let h = `<div class="rscard ${vuln ? 'vuln' : 'safe'}">`;
+    h += `<div class="rshdr">${vuln ? '&#9888; ' + esc(T.rsVuln) : '&#10003; ' + esc(T.rsSafe)} &mdash; ${esc(m.class)} @ ${esc(m.url)}</div>`;
+    h += `<div class="rscmd">$ auto_vuln_scanner.py ${esc(m.cmd.replace(/^[^ ]+ /, ''))}</div>`;
+    (m.findings || []).forEach(f => {
+      h += `<div class="rsf"><b>${esc(f.id)}</b> [${esc(f.param)}] payload=<code>${esc(f.payload)}</code> &rarr; HTTP ${esc(f.status_code)} (baseline ${esc(f.baseline_status_code)})<br>${esc(f.reason)}</div>`;
+    });
+    if (!vuln) h += `<div class="rsf">${esc((m.stderr || m.stdout_tail || '').slice(-400))}</div>`;
+    h += `</div>`;
+    out.innerHTML = h;
+  }).catch(e => { btn.disabled = false; out.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(e.message)}</div>`; });
 }
 function runAgent() {
   const btn = document.getElementById('runBtn');
@@ -2161,6 +2246,53 @@ def vendor(filename):
     return send_from_directory(os.path.join(HERE, "vendor"), filename)
 
 
+@app.route("/realscan")
+def realscan():
+    """Run the repo's REAL differential scanner (security-scan/sqli-lab/
+    auto_vuln_scanner.py) against the given URL/class and return its actual
+    findings. Unlike the mock-LLM scenarios (fixed scripts for the :5000 lab
+    app), this performs genuine detection against any target -- so it makes
+    Juice Shop etc. a real verification. The scanner keeps its own
+    localhost/RFC1918 scope check (we do NOT pass --i-own-this-target), so
+    external hosts are refused by the scanner itself."""
+    url = request.args.get("url", "").strip()
+    cls = request.args.get("class", "").strip()
+    fuzz = request.args.get("fuzz", "").strip()
+    baseline = request.args.get("baseline", "").strip()
+    if not url or not cls:
+        return jsonify({"error": "url と class は必須です"}), 400
+    scanner = os.path.normpath(os.path.join(HERE, "..", "sqli-lab", "auto_vuln_scanner.py"))
+    if not os.path.exists(scanner):
+        return jsonify({"error": f"scanner not found: {scanner}"}), 500
+    cmd = [sys.executable, scanner, "--url", url, "--class", cls, "--stream"]
+    if fuzz:
+        cmd += ["--fuzz", fuzz]
+    if baseline:
+        cmd += ["--baseline", baseline]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        return jsonify({"error": "scan timed out (90s)"}), 504
+    findings = []
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            if o.get("type") == "finding":
+                findings.append(o)
+    return jsonify({
+        "cmd": " ".join(cmd[1:]),
+        "class": cls, "url": url,
+        "findings": findings, "vulnerable": bool(findings),
+        "returncode": proc.returncode,
+        "stderr": (proc.stderr or "")[-2000:],
+        "stdout_tail": (proc.stdout or "")[-1500:],
+    })
+
+
 @app.route("/report")
 def report():
     """Download a Claude-authored Markdown pentest report built from the
@@ -2189,6 +2321,7 @@ def index():
         all_seq=ALL_SEQUENCE, lang=lang, t=I18N[lang],
         all_full_key=ALL_FULL_KEY, all_full_label=all_full_label,
         all_full_seq=ALL_FULL_SEQUENCE, framework=CLASS_FRAMEWORK,
+        real_classes=REAL_CLASSES,
         recon_key=RECON_KEY,
         recon_label=(RECON_LABEL_EN if lang == "en" else RECON_LABEL),
         recon_meta=recon_meta,
