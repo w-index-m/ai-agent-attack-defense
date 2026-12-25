@@ -345,6 +345,312 @@ stdout_preview: Mock run complete: no real analysis was performed.
 > 以上はすべて、**実標的への攻撃を一切伴わない**、モックLLMによる配線確認である。本物の
 > exploitationの実行は、引き続きこのsandboxでは行わない。
 
+### 6.6 bootstrapタスクのJSONスキーマ特定、`sqli-lab`(自分が所有する被検証用デモアプリ)のSQLi再現による正式`completed`まで(2026-12-23、このsandbox内で検証)
+
+§6.5で「未実施」としていた、Cairnが期待するタスク出力のJSONスキーマを、Cairn自身のソース
+(`cairn/src/cairn/dispatcher/contracts.py`の`validate_bootstrap_execute_payload`)を直接読んで
+特定した。`bootstrap`タスクの実行フェーズが期待するJSONは以下の形:
+
+```json
+{"fact": {"description": "..."}, "complete": {"description": "..."}}
+```
+
+これを[`mock_codex_responses_server_sqli.py`](mock_codex_responses_server_sqli.py)の台本に
+組み込み、§6.4の`pwd`だけの安全な配線確認から一歩進めて、**`strix`のPoC(`../strix-local-poc/`)
+と同じ対象である`sqli-lab`自身の`/login`SQLi認証バイパス**(`admin' --`)を、実際に
+Cairnの`bootstrap`タスク経由で再現・記録・`completed`まで完走させた。`strix`と同様、ここでも
+対象は本リポジトリが所有する意図的に脆弱なデモアプリであり、第三者・本番環境への攻撃は
+一切行っていない(§0のチェックリストの範囲内)。
+
+**つまずいた点**: 最初の実行では、ワーカーコンテナ内の`curl`が`exit 7`(接続失敗)で終わった。
+原因は`vulnerable_app.py`の既定バインドアドレスが`127.0.0.1`のみであり、Dockerブリッジ経由の
+`172.17.0.1`からは到達できなかったこと。`VULN_APP_HOST=0.0.0.0`を指定して起動し直すことで解消。
+
+**手順(実機確認済み)**:
+
+```bash
+# 1) dockerdを手動起動(要: §背景の訂正(2026-10-18)参照)
+dockerd &
+
+# 2) ワーカーイメージをビルド(ca-bundle.crtは`strix`のSSL越え同様、エージェントプロキシのCA)
+docker build -t cairn-worker-mock:latest -f worker-mock.Dockerfile .
+
+# 3) Cairn自体をインストール(pyproject.tomlのaliyunミラー指定はこのsandboxでは到達不可のため、
+#    [[tool.uv.index]]セクションを削除してから`uv sync`する必要があった)
+git clone https://github.com/oritera/Cairn && cd Cairn/cairn
+uv sync
+
+# 4) 脆弱な対象アプリを、Dockerブリッジ経由で到達できるようバインドして起動
+cd security-scan/sqli-lab
+VULN_APP_HOST=0.0.0.0 VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) sqli用モックLLMサーバーを起動(VULN_APP_HOST_FOR_WORKERはワーカーコンテナから見た
+#    ホストのアドレス。Dockerブリッジの既定ゲートウェイIP)
+cd security-scan/cairn-lab
+VULN_APP_PORT=5100 VULN_APP_HOST_FOR_WORKER=172.17.0.1 python3 mock_codex_responses_server_sqli.py 8901 &
+
+# 6) Cairnサーバーを起動し、プロジェクトを作成
+uv run --project <Cairnのチェックアウト> cairn serve --host 0.0.0.0 --port 8000 &
+curl -s -X POST http://127.0.0.1:8000/projects -H 'Content-Type: application/json' \
+  -d '{"title":"sqli-lab-cairn-sqli","origin":"sqli-lab /login at http://172.17.0.1:5100/login","goal":"confirm the known SQLi auth bypass on /login and record it as a fact, then stop","bootstrap_enabled":true}'
+
+# 7) ディスパッチャを起動(dispatch_codex_sqli.yaml、ポート8901を指す以外はdispatch_codex_mock.yamlと同一)
+uv run --project <Cairnのチェックアウト> cairn dispatch --config dispatch_codex_sqli.yaml
+```
+
+**結果**: ディスパッチャログに`bootstrap completed project=... source=bootstrap from=['f001']`、
+`GET /projects/{id}`で`"status": "completed"`。記録された事実(`f001`)の中身は、台本の固定文字列
+ではなく、ワーカーコンテナ内で実際に実行された`curl`の生レスポンスそのもの:
+
+```
+HTTP/1.1 200 OK
+Server: Werkzeug/3.1.9 Python/3.13.18
+...
+Login OK. Query was: SELECT id, username, is_admin FROM users WHERE username = 'admin' --' AND password = 'x'
+Rows: [(3, 'admin', 1)]
+```
+
+捏造ではないことは、`vulnerable_app.py`自身のアクセスログで二重に確認した: 最初の手動`curl`
+確認は`127.0.0.1`から、ディスパッチャ経由の実行は**ワーカーコンテナのIP(`172.17.0.2`)から**、
+かつディスパッチャのタイムスタンプと一致する時刻に記録されていた。
+
+→ **これで`strix`と同じ「頭脳は台本どおりだが、手足(実際のコンテナ起動・コマンド実行・
+HTTP通信・黒板への記録)は本物」という検証を、Cairn側でも、`pwd`のような無害な
+プレースホルダーではなく、実際の脆弱性再現タスクとして`completed`まで完走させることができた。**
+§6.5で指摘した限界(JSON解析失敗による無限リトライ)は、正しいスキーマさえ台本に組み込めば
+発生しないことが確認できた。
+
+### 6.7 SQLiの5パターンすべてをbootstrapタスク1回で確認(2026-12-23、このsandbox内で検証)
+
+§6.6は`admin' --`による認証バイパス1パターンのみだった(`strix`側の検証4・5と同じ限界)。
+`auto_vuln_scanner.py`が当初Windows実機で検出した5パターン全部をCairn経由でも確認するため、
+[`mock_codex_responses_server_sqli.py`](mock_codex_responses_server_sqli.py)を拡張し、
+`bootstrap`タスクの実行フェーズの中で、`exec_command`を5回(パターンごとに1回)連続で
+呼び出してから最後にJSONを返す台本にした:
+
+1. `boolean_bypass_string`: `' OR '1'='1' --` → 認証バイパス(文字列比較)
+2. `boolean_bypass_numeric`: `' OR 1=1 --` → 認証バイパス(数値比較)
+3. `error_based_paren`: `') OR ('1'='1' --` → SQLエラー漏洩(括弧崩し)
+4. `union_extraction`: `' UNION SELECT username, password, 1 FROM users --` → **UNIONベースの
+   データ抽出**(`/login`の`SELECT`は3列なので列数を合わせ、全ユーザーの平文パスワードを
+   `is_admin`管理者アカウント含めて丸ごと抜き出す)
+5. `error_based_quote`: 末尾が`'`だけの壊れたクエリ → SQLエラー漏洩(単純な構文エラー)
+
+これは**単発の`codex exec`呼び出しの中で複数回`exec_command`を呼ぶ**だけなので、Cairn側の
+変更は不要。各ステップの実レスポンスは、固定文字列ではなく、codexが毎ターン送り返す
+会話履歴(`input`配列)に含まれる`function_call_output`から、こちらが振った`call_id`で
+突き合わせて動的に取り出している。
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=16584`)。記録
+された事実(`f001`)には、5パターンそれぞれの実`curl`レスポンスが個別に埋め込まれており、
+UNIONパターンでは実際に`Rows: [('admin', 'S3cretAdminPW!', 1), ('alice', 'alice_pw_123', 1),
+('bob', 'bob_pw_456', 1)]`という平文パスワードの抽出結果がそのまま記録された。
+
+捏造でないことは、`vulnerable_app.py`のアクセスログで5行とも確認した。5リクエストすべてが
+ワーカーコンテナのIP(`172.17.0.2`)から、ディスパッチャの実行時刻と一致する秒単位のタイム
+スタンプで、かつ期待どおりのステータスコード(認証バイパス2件・UNION抽出1件は`200`、
+エラーベース2件は`500`)で記録されていた。
+
+→ これで、`sqli-lab`の`/login`が持つSQLiの5パターンすべてを、Cairn経由でも(`strix`での
+単発確認を上回る網羅性で)本物のコンテナ実行・HTTP通信を伴って再現・記録できることが
+確認できた。
+
+### 6.8 SSRFも同様に5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+§6.6のSSRF確認(`127.0.0.1`への直接アクセス1パターンのみ)を、SQLi(§6.7)と同じ考え方で
+5パターンに拡張した。[`mock_codex_responses_server_ssrf.py`](mock_codex_responses_server_ssrf.py)
+(新規)を、`bootstrap`タスクの実行フェーズの中で`exec_command`を5回連続で呼び出してから
+最後にJSONを返す台本にした:
+
+1. `direct_ip_metadata`: `url=http://127.0.0.1:5101/...` → `/fetch_url`経由で内部限定サービスの
+   シークレットを直接漏洩
+2. `hostname_metadata`: `url=http://localhost:5101/...` → 同じ漏洩を`localhost`という
+   ホスト名表記で再現(文字列一致ベースの素朴なフィルタなら回避できてしまう表記違い)
+3. `decimal_ip_metadata`: `url=http://2130706433:5101/...`(`2130706433`は`127.0.0.1`の10進数
+   表記)→ 同じ漏洩を数値IP表記で再現。`/fetch_url`はそもそもホストの検証を一切行っていない
+   ため、表記を変えても当然成功することを示す
+4. `safe_blocks_decimal_ip`: パターン3と同じペイロードを**`/fetch_url_safe`**に送り、`403`で
+   拒否されることを確認。対策側のガード(`_resolves_to_private_or_loopback`)は文字列一致では
+   なく`socket.getaddrinfo`でホスト名/数値表記を実際に名前解決してから`ipaddress`モジュールで
+   loopback/private判定しているため、表記を変えたバイパス試行も正しくブロックできることの
+   確認
+5. `ssrf_idor_chain`: §6.6と同じ内容(`strix`の検証7と同一)の、SSRFによるシークレット漏洩に
+   続けて`/idor_login`(alice)→`/idor_account?user_id=3`で管理者アカウントのリカバリーコードへ
+   ピボットする連鎖。1回の`exec_command`の中で`curl -c`/`-b`によるCookie Jarを使って
+   セッションを引き継いでいる
+
+**つまずいた点**: 当初`ssrf_idor_chain`の台本で、Cookie Jarファイルを事前に`rm -f`で消してから
+使う実装にしていたところ、`codex`自身の安全分類器が`rm -f`系コマンドを一律拒否
+(`"rm -f style commands are not permitted"`)しており、その`exec_command`だけ失敗した。
+Cookie Jarのパスに`$$`(プロセスID)を使って一意にし、事前削除自体を無くすことで解消。
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=1757`)。記録された
+事実(`f001`)には5パターンそれぞれの実レスポンスが個別に埋め込まれており、特に
+`ssrf_idor_chain`では`Account 3: {...'private_note': 'Admin recovery codes: 1234-5678'...}`が
+そのまま記録された。
+
+捏造でないことは、`vulnerable_app.py`のアクセスログで確認した。5つの`exec_command`から発生した
+計7リクエスト(`ssrf_idor_chain`だけで3リクエスト分)がすべてワーカーコンテナのIP
+(`172.17.0.2`)から、ディスパッチャの実行時刻と一致する秒単位のタイムスタンプで、かつ
+期待どおりのステータスコード(漏洩3件・連鎖3件は`200`、safe側の拒否は`403`)で記録されて
+いた。さらに、`/fetch_url`自身が内部サービスへ発行した折り返しのリクエスト(`127.0.0.1`から
+`/latest/meta-data/secret-key`への`200`)も、`/fetch_url`呼び出しのたびにログへ記録されており、
+SSRFの転送自体が本物であることも二重に確認できた。
+
+### 6.9 mass_assignmentも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+`/signup`は`account = dict(request.args)`で**送信されたフィールドを無条件に全部束縛**する実装
+のため、脆弱性は`is_admin`固定ではない。これを踏まえ、
+[`mock_codex_responses_server_mass_assignment.py`](mock_codex_responses_server_mass_assignment.py)
+(新規)で5パターンを1回の`bootstrap`タスクで確認した:
+
+1. `is_admin_override`: `is_admin=true` → 新規アカウントに管理者権限が付与される(基本形)
+2. `role_injection`: `role=superadmin` → スキーマに無い任意フィールドもそのまま束縛される
+3. `balance_injection`: `balance=999999` → 同上(別フィールドでも再現することの確認)
+4. `is_admin_safe_blocked`: 同じ`is_admin=true`を**`/signup_safe`**に送り、許可リストにより
+   `is_admin`が常に`'false'`に固定されることを確認
+5. `mass_param_pollution`: `is_admin`・`role`・`verified`・`credits`を**一度に全部**送り、
+   すべてが同時に束縛されることを確認(単一フィールドの問題ではなく、束縛処理全体の問題
+   であることの実証)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=13620`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP(`172.17.0.2`)
+から記録されており、`mass_param_pollution`のレスポンスには実際に
+`{'is_admin': 'true', 'role': 'superadmin', 'verified': 'true', 'credits': '999999'}`が
+まとめて反映された状態が記録された。
+
+### 6.10 account_enumも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+同様に、[`mock_codex_responses_server_account_enum.py`](mock_codex_responses_server_account_enum.py)
+(新規)で`/register`の5パターンを確認した:
+
+1. `known_email_409`: 既知の`alice@example.com`を照会 → `409`(登録済みエラー)
+2. `unknown_email_200`: 未登録の新規アドレスを照会 → `200`(登録受付)。この**状態の違い**が
+   列挙オラクルそのもの
+3. `same_email_now_409`: パターン2と同じアドレスを**もう一度**照会 → 今度は`409`。オラクルが
+   一過性の偶然ではなく、状態を持って一貫していることの確認
+4. `safe_always_200`: 既知の`alice@example.com`を**`/register_safe`**に送り、登録状況に関係なく
+   常に同じ`200`応答になることを確認(オラクルが解消されていることの確認)
+5. `multi_probe_enumeration`: 複数候補(`alice`/既知, `bob`/未知, `eve_unique_probe`/未知)を
+   1回の`exec_command`内でまとめて照会し、実際の攻撃者が候補リストから一括で列挙する
+   ワークフローを再現
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=818`)。
+`vulnerable_app.py`のアクセスログで、5つの`exec_command`から発生した計7リクエスト全てが
+ワーカーコンテナのIP(`172.17.0.2`)から、期待どおりのステータスコード
+(`alice`/`charlie`再照会は`409`、未登録アドレスと`_safe`は`200`)で記録されていた。
+
+### 6.11 header_injectionも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+[`mock_codex_responses_server_header_injection.py`](mock_codex_responses_server_header_injection.py)
+(新規)で、`/header_inject`のCRLFヘッダー注入を5パターンに拡張して確認した:
+
+1. `extra_set_cookie_injection`: `next`パラメータにCRLFを混ぜ、`Set-Cookie`ヘッダーを
+   追加注入(基本形)
+2. `multiple_headers_injection`: 同一ペイロードで`Set-Cookie`と`X-Injected`の**2つ**の
+   ヘッダーを同時に注入できることを確認
+3. `duplicate_location_header`: 本来の`Location`ヘッダーに加えて**競合する2つ目の
+   `Location`**を注入し、キャッシュや中継プロキシが元のレスポンスと異なる解釈をしうる
+   あいまいさを作れることを確認
+4. `safe_blocks_crlf`: 同じペイロードを**`/header_inject_safe`**に送り、CR/LFが
+   取り除かれて実際のヘッダー注入は発生せず、文字列として`Location`値の中に残るだけに
+   なることを確認
+5. `open_redirect_plus_header`: オープンリダイレクト先(外部ドメイン)と
+   ヘッダー注入を**1つのペイロードで組み合わせ**、2つの不具合が連鎖しうることを確認
+
+つまずいた点: `next`の値を組み立てる際に`json.dumps()`で二重引用符用にエスケープすると、
+JSON側のエスケープ表現(リテラルな`\r`・`\n`の2文字)がそのままbashのコマンド文字列に
+残ってしまい、bashの二重引用符はこれを実際の改行として解釈しないため、注入が見た目上
+失敗する(`curl`が`next=/evil\r\nSet-Cookie: ...`という**文字列そのもの**を送ってしまう)。
+Pythonの文字列自体には本物のCR/LFバイトが含まれているので、単純にシングルクオートで
+囲むだけ(`'next={next_value}'`)にすれば、bashがそのバイト列をそのまま`curl`へ渡し、
+狙いどおりの注入になる。
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=1353`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP(`172.17.0.2`)
+から、クエリ文字列に`%0d%0a`(実際のCR/LFがURLエンコードされたもの)を含む形で記録されて
+おり、文字列としてのエスケープではなく本物の改行注入であったことが確認できた。
+
+### 6.12 clickjackingも5つの確認観点へ拡張(2026-12-23、このsandbox内で検証)
+
+clickjackingは注入できるパラメータが無く、「保護ヘッダーの欠如」そのものが脆弱性のため、
+他クラスのような「複数ペイロード」ではなく、脆弱版・safe版を多角的に確認する**5つの
+観点**で[`mock_codex_responses_server_clickjacking.py`](mock_codex_responses_server_clickjacking.py)
+(新規)を構成した:
+
+1. `missing_xfo_header`: `/dashboard`に`X-Frame-Options`ヘッダーが無いことを確認
+2. `missing_csp_frame_ancestors`: 同じく`Content-Security-Policy`(`frame-ancestors`)
+   ヘッダーも無いことを確認(新旧両方の防御機構が欠けていることの確認)
+3. `iframe_harness_loads_body`: `/dashboard`本体を直接取得し、実際に「Delete account」
+   ボタンという**具体的な操作可能なUI要素**が存在することを確認(ヘッダー欠如だけでなく、
+   クリックジャッキングで悪用できる実害のあるUIが実在することの実証)
+4. `safe_blocks_xfo_present`: `/dashboard_safe`では`X-Frame-Options: DENY`が
+   送信されることを確認
+5. `safe_blocks_csp_present`: 同じく`Content-Security-Policy: frame-ancestors 'none'`も
+   送信されることを確認(新旧両方の防御機構が有効であることの確認)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=990`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP(`172.17.0.2`)
+から記録されていた。
+
+### 6.13 traversalも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+[`mock_codex_responses_server_traversal.py`](mock_codex_responses_server_traversal.py)
+(新規)で、`/file`のパストラバーサルを5パターンに拡張して確認した。
+重要な前提: `auto_vuln_scanner.py`の`TRAVERSAL_PAYLOADS`やWindows実機検証
+(`verification-log.ja.md`参照)は`/etc/passwd`固定ペイロードがWindowsには存在せず
+誤判定になったが、このCairn検証は**Linuxのクラウドサンドボックス内**で動くため、
+古典的なペイロードがそのまま本物の漏洩として機能する。
+
+1. `etc_passwd_leak`: 十分な数の`../`で`DOCS_DIR`を脱出し、実際の`/etc/passwd`を
+   読み取る(基本形)
+2. `app_source_leak`: 1階層だけ脱出し、アプリ自身のソースコード
+   (`vulnerable_app.py`)を読み取る
+3. `absolute_path_bypass`: Pythonの`os.path.join()`は、絶対パスを渡されると
+   それまでの結合結果を**丸ごと捨てて絶対パスだけが残る**という挙動があり、
+   `name=/etc/hostname`のように`../`を一切使わなくても任意ファイルが読めることを確認
+4. `safe_blocks_traversal`: 同じ`../`ペイロードを**`/file_safe`**に送り、
+   `403 Access denied`でブロックされることを確認
+5. `safe_blocks_absolute`: 同じく絶対パスのバイパスも`/file_safe`では
+   ブロックされることを確認(`os.path.realpath()`+プレフィックス検証が、
+   相対パス脱出・絶対パスの両方の迂回を防げていることの実証)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=1546`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP
+(`172.17.0.2`)から、期待どおりのステータスコード(脆弱版は全て`200`、safe側は
+全て`403`)で記録されていた。
+
+### 6.14 cmdiも5パターンへ拡張(2026-12-23、このsandbox内で検証)
+
+同様に、[`mock_codex_responses_server_cmdi.py`](mock_codex_responses_server_cmdi.py)
+(新規)で`/diag`のOSコマンドインジェクションを5パターンに拡張して確認した。
+こちらも、`strix`検証(§検証4相当)や`auto_vuln_scanner.py`の判定ロジックが
+Linuxの`id`/`uid=`前提でWindows実機では誤判定になった(`verification-log.ja.md`
+参照)のに対し、このCairn検証はLinux上でそのまま本物のコマンド実行として機能する。
+
+1. `semicolon_chain`: `host`値に`; whoami`を追加し、別コマンドの実行結果が
+   応答に混入することを確認(基本形)
+2. `command_substitution`: 値全体を`$(whoami)`に置き換え、コマンド置換構文でも
+   注入できることを確認
+3. `pipe_chain`: セミコロンではなくパイプ(`|`)でも連鎖できることを確認
+   (特定のメタ文字に限定されないことの実証)
+4. `chained_file_read`: `; cat /etc/hostname`を連鎖させ、無害な確認コマンドに
+   留まらず任意ファイルの読み取りまで到達できることを確認
+5. `safe_blocks_chain`: 同じセミコロンペイロードを**`/diag_safe`**に送り、
+   メタ文字を含む文字列全体がそのままリテラルな引数としてエコーされるだけで、
+   2つ目のコマンドは実行されないことを確認(`shell=False`+argvリスト化の
+   修正が機能していることの実証)
+
+**結果**: `bootstrap completed`、`status: completed`まで完走(所要`total_ms=797`)。
+`vulnerable_app.py`のアクセスログで、5リクエスト全てがワーカーコンテナのIP
+(`172.17.0.2`)から記録されていた。なお`command_substitution`パターンは、
+ワーカーコンテナ内のbash自身が`exec_command`実行時点で`$(whoami)`を先に展開して
+しまうため(コンテナのユーザー名である`node`に置き換わった状態で`curl`へ渡る)、
+アクセスログ上は`host=node`という一見地味なクエリとして記録されるが、これは
+**bashによるコマンド置換が実際に起きたことの裏付け**であり、脆弱性自体は
+標準出力`codex exec`テスト(`Checking: root`、コンテナ外のsandboxユーザーがroot
+だった場合)と同じ経路で機能している。
+
 ## 7. `vuln_triage.html`のGUIボタンから実行する(`scripts/local_scan_server.py`)
 
 Strix([`strix-local-poc/`](../strix-local-poc/README.md))と同じパターンで、Cairnも

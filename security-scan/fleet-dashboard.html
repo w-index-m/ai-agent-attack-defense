@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホスト横断チェック ダッシュボード</title>
+<!--
+  run_checks.py / aggregate_host_checks.py の結果を俯瞰する、自己完結のローカルHTML(確認専用)。
+  読み込めるJSON:
+    - aggregate_host_checks.py --json-out の出力(複数ホストをまとめた {hosts:[...]})
+    - run_checks.py --json の出力(1ホスト分 {checks, summary})。複数ファイルをまとめて読める。
+  ネットワークには一切出ない。選んだJSONをブラウザ内で読むだけ。
+-->
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f4f6f6; --surface:#ffffff; --surface2:#eef2f2; --line:#d6dedf;
+  --ink:#0b0b0b; --ink2:#52514e; --muted:#7c8a8c;
+  --good:#1a8f4c; --warn:#b26a00; --crit:#c23934;
+  --chipbg:#eef2f2;
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#10191c; --surface:#172326; --surface2:#1f2f33; --line:#2c4045;
+  --ink:#ffffff; --ink2:#c3c2b7; --muted:#92a7ab;
+  --good:#4fc38a; --warn:#e8b55a; --crit:#ff8f8f;
+  --chipbg:#1f2f33;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  color-scheme: dark;
+  --bg:#10191c; --surface:#172326; --surface2:#1f2f33; --line:#2c4045;
+  --ink:#ffffff; --ink2:#c3c2b7; --muted:#92a7ab;
+  --good:#4fc38a; --warn:#e8b55a; --crit:#ff8f8f;
+  --chipbg:#1f2f33;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.65 system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 64px;}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:6px}
+h1{font-size:22px;margin:0}
+.sub{color:var(--ink2);font-size:13px;margin:2px 0 0}
+.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:8px;padding:7px 12px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;margin:16px 0}
+h2{font-size:17px;margin:0 0 10px}
+.note{color:var(--ink2);font-size:13px;margin:2px 0 14px}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--ink2);
+  background:var(--surface2);transition:border-color .15s}
+#drop.hot{border-color:var(--crit)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+textarea{width:100%;min-height:90px;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;
+  border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--surface2);color:var(--ink)}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface2)}
+.kpi .n{font-size:28px;font-weight:700;line-height:1.1}
+.kpi .l{font-size:12px;color:var(--muted);margin-top:2px}
+.kpi.crit .n{color:var(--crit)}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:6px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:middle}
+th{background:var(--surface2);position:sticky;top:0;z-index:1}
+td.c,th.c{text-align:center}
+.cell{display:inline-block;min-width:34px;text-align:center;border-radius:5px;font-size:12px;font-weight:700;padding:1px 6px}
+.sev-high{background:var(--crit);color:#fff}
+.sev-med{background:var(--warn);color:#fff}
+.ok{color:var(--good);font-weight:700}
+.skip{color:var(--muted)}
+.none{color:var(--line)}
+.hostcol{font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--ink2);margin-top:10px}
+.legend b{font-weight:700}
+.hide{display:none}
+.err{color:var(--crit);font-size:13px;margin-top:8px}
+tr.handled{opacity:.5}
+select.triage{font:inherit;font-size:12px;padding:3px 5px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+input.tnote{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface2);color:var(--ink);width:160px}
+.badge{display:inline-block;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;color:#fff}
+.b-new{background:var(--crit)} .b-fixed{background:var(--good)} .b-same{background:var(--muted)}
+.rem{font-size:12px;color:var(--ink2)}
+.pri{display:inline-block;min-width:34px;text-align:center;font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;color:#fff}
+.pri-high{background:var(--crit)} .pri-mid{background:var(--warn)} .pri-low{background:var(--muted)}
+#crit label{display:inline-flex;align-items:center;gap:6px;margin:0 14px 8px 0;font-size:13px;color:var(--ink2)}
+code{background:var(--chipbg);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>ホスト横断チェック ダッシュボード</h1>
+      <p class="sub">run_checks.py / aggregate_host_checks.py の結果を俯瞰(確認専用・ネットワークには出ません)</p>
+    </div>
+    <button class="btn" id="theme">テーマ切替</button>
+  </header>
+
+  <section id="loader">
+    <h2>データの読み込み</h2>
+    <p class="note">
+      <code>aggregate_host_checks.py --json-out</code> の出力、または各ホストの
+      <code>run_checks.py --json</code> の出力(複数可)を読み込みます。
+      ファイルを選ぶ・ここにドロップ・下欄に貼り付けのいずれでも。
+    </p>
+    <div id="drop">ここに JSON ファイルをドロップ、または
+      <label class="btn" style="display:inline-block">ファイルを選ぶ
+        <input id="file" type="file" accept=".json,application/json" multiple class="hide">
+      </label>
+    </div>
+    <div class="row">
+      <button class="btn" id="runlocal">このホストで今すぐ実行</button>
+      <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="netopt"> ネットワーク系も含める(OSV照合・外部送信あり)</label>
+      <span id="runstate" class="note" style="margin:0"></span>
+    </div>
+    <p class="note" style="margin:0 0 10px">
+      「このホストで今すぐ実行」には、同じPCでローカルサーバーの起動が必要:
+      <code>python3 scripts/local_scan_server.py</code>(127.0.0.1 限定・確認専用)。
+      起動後は <code>http://127.0.0.1:8766/</code> を開けば、この画面がそのまま出てボタンも使えます。
+      起動していない/別PCの結果を見たいときは、下のファイル読み込み・貼り付けを使ってください。
+    </p>
+    <div class="row">
+      <button class="btn" id="sample">サンプルを表示</button>
+      <button class="btn" id="clear">クリア</button>
+    </div>
+    <div class="row"><textarea id="paste" placeholder="ここに JSON を貼り付け(貼ると自動で読み込み)"></textarea></div>
+    <div class="err hide" id="err"></div>
+  </section>
+
+  <div id="report" class="hide">
+    <section>
+      <h2>フリート サマリ</h2>
+      <div class="grid" id="kpis"></div>
+    </section>
+
+    <section>
+      <h2>チェック × ホスト ヒートマップ</h2>
+      <div style="overflow:auto"><table id="heat"></table></div>
+      <div class="legend">
+        <span><b class="cell sev-high">H</b> high件数</span>
+        <span><b class="cell sev-med">M</b> medium件数</span>
+        <span><b class="ok">ok</b> 指摘なし</span>
+        <span><b class="skip">skip</b> 非該当</span>
+        <span><b class="none">—</b> そのホストに該当チェックなし</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>ホスト重要度(優先度に反映)</h2>
+      <p class="note">各ホストの業務重要度を設定すると、トリアージの「優先度」に反映されます
+        (重要度 × 影響ホスト数。この端末のブラウザに保存)。</p>
+      <div id="crit"></div>
+    </section>
+
+    <section>
+      <h2>トリアージ(対応が必要な high)</h2>
+      <p class="note">各指摘に「受容/緩和済み/誤検知」を記録できます(この端末のブラウザに保存)。
+        受容・緩和済み・誤検知にしたものは「未対応 high」から除外されます。</p>
+      <div class="row" style="margin-bottom:8px">
+        <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="hidehandled"> 対応済み/除外を隠す</label>
+        <label style="font-size:13px;color:var(--ink2)"><input type="checkbox" id="highonly"> 高優先のみ</label>
+        <button class="btn" id="exporttriage">トリアージをエクスポート(JSON)</button>
+        <button class="btn" id="exportticket">未対応をチケット用に(Markdown)</button>
+      </div>
+      <div id="rollup"></div>
+    </section>
+
+    <section>
+      <h2>再スキャン差分(ベースライン比較)</h2>
+      <p class="note">現在の結果を「ベースライン」として保存し、後日の再スキャン結果と比べて
+        「新規に出た high」「直った high」を確認します(この端末のブラウザに保存)。</p>
+      <div class="row">
+        <button class="btn" id="savebase">現在をベースラインに保存</button>
+        <button class="btn" id="cmpbase">ベースラインと比較</button>
+        <span id="basestate" class="note" style="margin:0"></span>
+      </div>
+      <div id="diff"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $=function(s){return document.querySelector(s);};
+
+  // テーマ切替
+  (function(){
+    var root=document.documentElement, key="aad-theme";
+    try{var s=localStorage.getItem(key); if(s) root.setAttribute("data-theme",s);}catch(e){}
+    $("#theme").addEventListener("click",function(){
+      var cur=root.getAttribute("data-theme");
+      var next=cur==="dark"?"light":(cur==="light"?"dark":
+        (matchMedia("(prefers-color-scheme: dark)").matches?"light":"dark"));
+      root.setAttribute("data-theme",next);
+      try{localStorage.setItem(key,next);}catch(e){}
+    });
+  })();
+
+  function hostStemFromName(name){
+    if(!name) return "host";
+    name=name.replace(/^.*[\\/]/,"");          // パス除去
+    name=name.replace(/\.(json|jsonl)$/i,"");  // 拡張子除去
+    return name||"host";
+  }
+
+  // 読み込んだ1ファイル(obj)を、ホスト配列へ変換して hosts に足す
+  function ingest(obj, fname, hosts){
+    if(obj && Array.isArray(obj.hosts)){          // aggregate 形式
+      obj.hosts.forEach(function(h){
+        hosts.push({host:h.host||hostStemFromName(fname), summary:h.summary||{}, checks:h.checks||{}});
+      });
+      return true;
+    }
+    if(obj && Array.isArray(obj.checks)){          // run_checks 1ホスト形式
+      var map={};
+      obj.checks.forEach(function(e){ map[e.name]=e; });
+      hosts.push({host:obj.host||hostStemFromName(fname), summary:obj.summary||{}, checks:map});
+      return true;
+    }
+    return false;
+  }
+
+  // 読み込んだホストを蓄積する(ボタン実行・ファイル読み込みの両方がここへ足す)。
+  // 同名ホストは新しい結果で置き換える。
+  var loaded=[];
+  function addHosts(newHosts){
+    newHosts.forEach(function(h){
+      loaded=loaded.filter(function(x){return x.host!==h.host;});
+      loaded.push(h);
+    });
+    render(loaded);
+  }
+
+  function cellInfo(entry){
+    if(!entry) return {label:"—", cls:"none"};
+    if(entry.status==="ran"){
+      var c=entry.counts||{}, high=c.error||0, med=c.warning||0;
+      if(high) return {label:"H"+high, cls:"cell sev-high", msg:entry.top_message||""};
+      if(med)  return {label:"M"+med, cls:"cell sev-med", msg:entry.top_message||""};
+      return {label:"ok", cls:"ok"};
+    }
+    if(entry.status==="skip") return {label:"skip", cls:"skip"};
+    return {label:entry.status||"?", cls:"skip"};
+  }
+
+  // 推奨対処(チェック名ごと)。指摘の横に短い対処方針を出す。
+  var REMEDIATION={
+    os_patch_linux:"dnf update でRHSA(未適用のセキュリティ更新)を適用する。",
+    os_patch_windows:"Windows Update で未適用の更新を適用する。",
+    php:"PHP を修正版(例 8.3.36 以降)へアップグレードする。",
+    node:"Node.js を修正版へアップグレードする。",
+    bind:"BIND 9 を2026-10-21リリースの修正版へ更新する。",
+    python_brotli:"brotli / brotlicffi パッケージを修正版へ更新する。",
+    linux_kernel_syn:"カーネルを更新し再起動する(CVE-2026-98432)。",
+    linux_kernel_infinitycore:"カーネルを更新し再起動する(Infinity Core)。",
+    nemesiis_iis:".NET Framework / IIS の更新を適用する(NemesIIS)。",
+    f5_bigip_apm:"BIG-IP を修正版へ更新し、侵害痕跡も確認する。",
+    java_cacerts:"該当するルートCAを Java 信頼ストアから削除する。",
+    ai_tool_config_secret:"設定ファイルから平文の秘密情報を除去し、鍵をローテーションする。",
+    llm_instruction_in_code:"埋め込まれた『LLM宛の指示』を除去し、取り込み経路を見直す。"
+  };
+  function remediationFor(name){ return REMEDIATION[name]||"該当CVE/設定の修正版適用・設定見直しを行う。"; }
+
+  // トリアージ(受容・緩和・誤検知)の保存。キーは host|check。
+  var TKEY="aad-fleet-triage";
+  function loadTriage(){ try{return JSON.parse(localStorage.getItem(TKEY)||"{}");}catch(e){return {};} }
+  function saveTriage(t){ try{localStorage.setItem(TKEY,JSON.stringify(t));}catch(e){} }
+  function triageOf(host,check){ var t=loadTriage(); return t[host+"|"+check]||{status:"open",note:""}; }
+  function setTriage(host,check,status,note){
+    var t=loadTriage(); t[host+"|"+check]={status:status,note:note||""}; saveTriage(t);
+  }
+  var HANDLED={accepted:1,mitigated:1,false_positive:1};
+  var STATUS_LABEL={open:"未対応",accepted:"受容",mitigated:"緩和済み",false_positive:"誤検知"};
+
+  // high の指摘を (host, check, msg) のフラットな配列にする。
+  function highFindings(hosts){
+    var out=[];
+    hosts.forEach(function(h){
+      Object.keys(h.checks).forEach(function(n){
+        var e=h.checks[n];
+        if(e&&e.status==="ran"&&e.counts&&e.counts.error){
+          out.push({host:h.host,check:n,msg:e.top_message||""});
+        }
+      });
+    });
+    return out;
+  }
+
+  // ベースライン(high の集合)。再スキャン差分に使う。
+  var BKEY="aad-fleet-baseline";
+  function highKeySet(hosts){ var s={}; highFindings(hosts).forEach(function(f){ s[f.host+"|"+f.check]=f.msg; }); return s; }
+
+  // ホスト重要度(業務上の重要度)。優先度の算出に使う。
+  var CKEY="aad-fleet-criticality";
+  var CRIT_WEIGHT={high:3,mid:2,low:1}, CRIT_LABEL={high:"高",mid:"中",low:"低"};
+  function loadCrit(){ try{return JSON.parse(localStorage.getItem(CKEY)||"{}");}catch(e){return {};} }
+  function critOf(host){ var c=loadCrit(); return c[host]||"mid"; }
+  function setCrit(host,level){ var c=loadCrit(); c[host]=level; try{localStorage.setItem(CKEY,JSON.stringify(c));}catch(e){} }
+
+  // 優先度 = 重要度(高3/中2/低1)×2 + 影響ホスト数(最大3)。高>=6 / 中>=4 / 低。
+  function priorityOf(host, exposure){
+    var score=CRIT_WEIGHT[critOf(host)]*2 + Math.min(exposure||1,3);
+    var bucket = score>=6 ? "high" : (score>=4 ? "mid" : "low");
+    return {score:score, bucket:bucket};
+  }
+  // チェックごとの影響ホスト数(high)
+  function exposureMap(findings){
+    var m={}; findings.forEach(function(f){ m[f.check]=(m[f.check]||0)+1; }); return m;
+  }
+
+  function renderCrit(hosts){
+    var c=$("#crit"), html="";
+    hosts.forEach(function(h){
+      var cur=critOf(h.host);
+      var opts=["high","mid","low"].map(function(l){
+        return '<option value="'+l+'"'+(cur===l?" selected":"")+'>'+CRIT_LABEL[l]+'</option>';
+      }).join("");
+      html+='<label>'+esc(h.host)+' <select class="triage critsel" data-host="'+esc(h.host)+'">'+opts+'</select></label>';
+    });
+    c.innerHTML=html;
+    [].slice.call(c.querySelectorAll("select.critsel")).forEach(function(sel){
+      sel.addEventListener("change",function(){ setCrit(sel.getAttribute("data-host"),sel.value); render(loaded); });
+    });
+  }
+
+  function render(hosts){
+    if(!hosts.length){ return; }
+    // チェック名の和(初出順)
+    var names=[], seen={};
+    hosts.forEach(function(h){
+      Object.keys(h.checks).forEach(function(n){ if(!seen[n]){seen[n]=1;names.push(n);} });
+    });
+
+    // KPI
+    var fleetHigh=0, hostsWithHigh=0;
+    hosts.forEach(function(h){
+      var hi=(h.summary&&h.summary.high)||0;
+      fleetHigh+=hi; if(hi) hostsWithHigh++;
+    });
+    var findings=highFindings(hosts);
+    var openHigh=findings.filter(function(f){ return !HANDLED[triageOf(f.host,f.check).status]; }).length;
+    var kpi=$("#kpis"); kpi.innerHTML="";
+    [["ホスト数",hosts.length,""],["チェック種別",names.length,""],
+     ["未対応 high",openHigh,openHigh?"crit":""],
+     ["high 合計",fleetHigh,""],["high ありホスト",hostsWithHigh,""]
+    ].forEach(function(k){
+      var d=document.createElement("div"); d.className="kpi"+(k[2]?" "+k[2]:"");
+      d.innerHTML='<div class="n">'+k[1]+'</div><div class="l">'+k[0]+'</div>'; kpi.appendChild(d);
+    });
+
+    // ヒートマップ
+    var t=$("#heat"), html="<thead><tr><th>チェック</th>";
+    hosts.forEach(function(h){ html+='<th class="c hostcol">'+esc(h.host)+'</th>'; });
+    html+="</tr></thead><tbody>";
+    names.forEach(function(n){
+      html+="<tr><td>"+esc(n)+"</td>";
+      hosts.forEach(function(h){
+        var ci=cellInfo(h.checks[n]);
+        var title=ci.msg?' title="'+esc(ci.msg)+'"':"";
+        html+='<td class="c"'+title+'><span class="'+ci.cls+'">'+esc(ci.label)+'</span></td>';
+      });
+      html+="</tr>";
+    });
+    html+="</tbody>"; t.innerHTML=html;
+
+    // ホスト重要度UI + トリアージ表(1指摘=1行。host×check の high)
+    renderCrit(hosts);
+    renderTriage(findings);
+
+    $("#report").classList.remove("hide");
+  }
+
+  var PRI_LABEL={high:"高",mid:"中",low:"低"};
+  function renderTriage(findings){
+    var r=$("#rollup");
+    if(!findings.length){ r.innerHTML='<p class="note">high の指摘はどのホストにもありませんでした。</p>'; return; }
+    var hideHandled=$("#hidehandled").checked, highOnly=$("#highonly").checked;
+    var exp=exposureMap(findings);
+    findings.forEach(function(f){ f._pri=priorityOf(f.host, exp[f.check]); });
+    // 未対応を上に、優先度スコアの高い順、次にチェック名
+    findings.sort(function(a,b){
+      var ha=HANDLED[triageOf(a.host,a.check).status]?1:0, hb=HANDLED[triageOf(b.host,b.check).status]?1:0;
+      if(ha!==hb) return ha-hb;
+      if(b._pri.score!==a._pri.score) return b._pri.score-a._pri.score;
+      return a.check<b.check?-1:(a.check>b.check?1:0);
+    });
+    var rows=0;
+    var rh='<table><thead><tr><th>優先度</th><th>ホスト</th><th>チェック</th><th>推奨対処</th><th>状態</th><th>メモ</th></tr></thead><tbody>';
+    findings.forEach(function(f){
+      var tr=triageOf(f.host,f.check), handled=!!HANDLED[tr.status];
+      if(hideHandled && handled) return;
+      if(highOnly && f._pri.bucket!=="high") return;
+      rows++;
+      var opts=["open","accepted","mitigated","false_positive"].map(function(s){
+        return '<option value="'+s+'"'+(tr.status===s?" selected":"")+'>'+STATUS_LABEL[s]+'</option>';
+      }).join("");
+      rh+='<tr class="'+(handled?"handled":"")+'">'
+        +'<td><span class="pri pri-'+f._pri.bucket+'">'+PRI_LABEL[f._pri.bucket]+'</span></td>'
+        +'<td>'+esc(f.host)+'</td><td>'+esc(f.check)+'</td>'
+        +'<td class="rem" title="'+esc(f.msg)+'">'+esc(remediationFor(f.check))+'</td>'
+        +'<td><select class="triage" data-host="'+esc(f.host)+'" data-check="'+esc(f.check)+'">'+opts+'</select></td>'
+        +'<td><input class="tnote" data-host="'+esc(f.host)+'" data-check="'+esc(f.check)+'" value="'+esc(tr.note)+'" placeholder="受容理由・対応予定など"></td>'
+        +'</tr>';
+    });
+    rh+="</tbody></table>";
+    if(!rows) rh='<p class="note">(すべて対応済み/除外として隠れています)</p>'+rh;
+    r.innerHTML=rh;
+    // トリアージ変更ハンドラ
+    [].slice.call(r.querySelectorAll("select.triage")).forEach(function(sel){
+      sel.addEventListener("change",function(){
+        var host=sel.getAttribute("data-host"), check=sel.getAttribute("data-check");
+        var note=r.querySelector('input.tnote[data-host="'+CSS.escape(host)+'"][data-check="'+CSS.escape(check)+'"]');
+        setTriage(host,check,sel.value,note?note.value:"");
+        render(loaded);  // KPI(未対応high)と並び替えを更新
+      });
+    });
+    [].slice.call(r.querySelectorAll("input.tnote")).forEach(function(inp){
+      inp.addEventListener("change",function(){
+        var host=inp.getAttribute("data-host"), check=inp.getAttribute("data-check");
+        setTriage(host,check,triageOf(host,check).status,inp.value);
+      });
+    });
+  }
+
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
+    return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c];}); }
+
+  function showErr(m){ var e=$("#err"); e.textContent=m; e.classList.remove("hide"); }
+  function clrErr(){ $("#err").classList.add("hide"); }
+
+  // 複数ファイル/テキストをまとめて読み込む
+  function loadMany(items){ // items: [{text, name}]
+    clrErr();
+    var hosts=[], bad=[];
+    items.forEach(function(it){
+      var obj;
+      try{ obj=JSON.parse(it.text); }catch(e){ bad.push(it.name+": JSONパース失敗"); return; }
+      if(!ingest(obj, it.name, hosts)) bad.push(it.name+": run_checks/aggregate の形式ではありません");
+    });
+    if(!hosts.length){ showErr("有効なデータがありませんでした。"+(bad.length?" ("+bad.join(" / ")+")":"")); return; }
+    if(bad.length) showErr("一部読み込めませんでした: "+bad.join(" / "));
+    addHosts(hosts);
+  }
+
+  // ファイル入力
+  $("#file").addEventListener("change",function(ev){
+    var fs=[].slice.call(ev.target.files); readFiles(fs);
+  });
+  function readFiles(fs){
+    var items=[], left=fs.length; if(!left) return;
+    fs.forEach(function(f){
+      var fr=new FileReader();
+      fr.onload=function(){ items.push({text:fr.result,name:f.name}); if(--left===0) loadMany(items); };
+      fr.onerror=function(){ if(--left===0) loadMany(items); };
+      fr.readAsText(f);
+    });
+  }
+
+  // ドラッグ&ドロップ
+  var drop=$("#drop");
+  ["dragover","dragenter"].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.add("hot");});});
+  ["dragleave","drop"].forEach(function(e){drop.addEventListener(e,function(ev){ev.preventDefault();drop.classList.remove("hot");});});
+  drop.addEventListener("drop",function(ev){
+    var fs=[].slice.call(ev.dataTransfer.files); if(fs.length) readFiles(fs);
+  });
+
+  // 貼り付け
+  $("#paste").addEventListener("input",function(){
+    var v=this.value.trim(); if(v.length>1) loadMany([{text:v,name:"(貼り付け)"}]);
+  });
+
+  // このホストで実行(ローカルサーバー経由)
+  // サーバー自身が配ったページ(http://127.0.0.1:8766/)なら同一オリジンの相対パス、
+  // file:// で開いた場合は 127.0.0.1:8766 を直接叩く。
+  var SERVER=(location.protocol==="http:"||location.protocol==="https:")
+    ? "/scan/run_checks"
+    : "http://127.0.0.1:8766/scan/run_checks";
+  $("#runlocal").addEventListener("click",function(){
+    var st=$("#runstate"); st.textContent="実行中…(初回は1分ほどかかることがあります)"; clrErr();
+    var inc=$("#netopt").checked;
+    fetch(SERVER,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({include_network:inc})})
+      .then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+      .then(function(data){
+        if(data && data.error){ st.textContent=""; showErr("実行エラー: "+data.error); return; }
+        var hosts=[];
+        if(!ingest(data, data.host||"this-host", hosts)){ st.textContent=""; showErr("結果の形式が想定と違います。"); return; }
+        st.textContent="完了: "+(data.host||"this-host");
+        addHosts(hosts);
+      })
+      .catch(function(e){
+        st.textContent="";
+        showErr("ローカルサーバーに接続できませんでした("+e.message+")。"
+          +"同じPCで `python3 scripts/local_scan_server.py` を起動してから再実行してください。"
+          +"別PCの結果は、そのPCで run_checks.py --json を実行し、その出力をファイル/貼り付けで読み込んでください。");
+      });
+  });
+
+  // クリア
+  $("#clear").addEventListener("click",function(){
+    $("#paste").value=""; loaded=[]; $("#report").classList.add("hide"); clrErr(); $("#runstate").textContent="";
+  });
+
+  // トリアージ: 対応済みを隠す / 高優先のみ / エクスポート
+  $("#hidehandled").addEventListener("change",function(){ if(loaded.length) render(loaded); });
+  $("#highonly").addEventListener("change",function(){ if(loaded.length) render(loaded); });
+  $("#exporttriage").addEventListener("click",function(){
+    var blob=new Blob([JSON.stringify(loadTriage(),null,2)],{type:"application/json"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download="fleet-triage.json"; a.click(); URL.revokeObjectURL(a.href);
+  });
+  // 未対応の high を、チケットに貼れる Markdown として書き出す(優先度順)。
+  $("#exportticket").addEventListener("click",function(){
+    if(!loaded.length){ showErr("先に結果を読み込んでください。"); return; }
+    var findings=highFindings(loaded).filter(function(f){ return !HANDLED[triageOf(f.host,f.check).status]; });
+    var exp=exposureMap(highFindings(loaded));
+    findings.forEach(function(f){ f._pri=priorityOf(f.host, exp[f.check]); });
+    findings.sort(function(a,b){ return b._pri.score-a._pri.score; });
+    var md="# 脆弱性トリアージ: 未対応の high ("+findings.length+"件)\n\n";
+    if(!findings.length){ md+="未対応の high はありません。\n"; }
+    findings.forEach(function(f){
+      var tr=triageOf(f.host,f.check);
+      md+="## [優先度 "+PRI_LABEL[f._pri.bucket]+"] "+f.host+" / "+f.check+"\n";
+      md+="- 推奨対処: "+remediationFor(f.check)+"\n";
+      if(f.msg) md+="- 内容: "+String(f.msg).replace(/\n/g," ")+"\n";
+      if(tr.note) md+="- メモ: "+tr.note+"\n";
+      md+="\n";
+    });
+    var blob=new Blob([md],{type:"text/markdown"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download="fleet-tickets.md"; a.click(); URL.revokeObjectURL(a.href);
+  });
+
+  // 再スキャン差分(ベースライン)
+  $("#savebase").addEventListener("click",function(){
+    if(!loaded.length){ $("#basestate").textContent="先に結果を読み込んでください。"; return; }
+    var base={ts:new Date().toISOString(), keys:highKeySet(loaded)};
+    try{ localStorage.setItem(BKEY,JSON.stringify(base)); }catch(e){}
+    $("#basestate").textContent="ベースライン保存: "+base.ts+"(high "+Object.keys(base.keys).length+"件)";
+    $("#diff").innerHTML="";
+  });
+  $("#cmpbase").addEventListener("click",function(){
+    var raw; try{ raw=JSON.parse(localStorage.getItem(BKEY)||"null"); }catch(e){ raw=null; }
+    if(!raw){ $("#diff").innerHTML='<p class="note">ベースラインがありません。先に「現在をベースラインに保存」を押してください。</p>'; return; }
+    if(!loaded.length){ $("#diff").innerHTML='<p class="note">比較する現在の結果がありません。</p>'; return; }
+    var now=highKeySet(loaded), base=raw.keys||{};
+    var added=[], fixed=[], same=[];
+    Object.keys(now).forEach(function(k){ if(base[k]==null) added.push(k); else same.push(k); });
+    Object.keys(base).forEach(function(k){ if(now[k]==null) fixed.push(k); });
+    function keyCell(k){ var p=k.split("|"); return esc(p[0])+" / "+esc(p[1]); }
+    var h='<p class="note">ベースライン('+esc(raw.ts||"")+')との比較: '
+      +'<span class="badge b-new">新規 '+added.length+'</span> '
+      +'<span class="badge b-fixed">直った '+fixed.length+'</span> '
+      +'<span class="badge b-same">継続 '+same.length+'</span></p>';
+    function list(title,arr,cls){
+      if(!arr.length) return "";
+      var s='<p style="margin:8px 0 2px"><b>'+title+'</b></p><table><thead><tr><th>ホスト</th><th>チェック</th></tr></thead><tbody>';
+      arr.forEach(function(k){ var p=k.split("|"); s+="<tr><td>"+esc(p[0])+"</td><td>"+esc(p[1])+"</td></tr>"; });
+      return s+"</tbody></table>";
+    }
+    h+=list("新規に出た high(再発・新規)",added)+list("直った high(ベースラインにあり今回なし)",fixed);
+    $("#diff").innerHTML=h;
+  });
+
+  // サンプル(実際の run_checks の出力を模した2ホスト分)
+  var SAMPLE={hosts:[
+    {host:"web01", summary:{high:1,medium:0,info:2,by_status:{ran:3,skip:1}},
+     checks:{
+       os_patch_linux:{name:"os_patch_linux",status:"skip",reason:"dnf が見つかりません"},
+       php:{name:"php",status:"ran",counts:{error:1,warning:0,note:0},top_message:"PHP 8.3.6 は、このブランチの最初の修正版(8.3.36)未満です。至急アップグレードしてください。"},
+       node:{name:"node",status:"ran",counts:{error:0,warning:0,note:1},top_message:"Node.js は修正版以降に見えます。"},
+       bind:{name:"bind",status:"ran",counts:{error:0,warning:0,note:1},top_message:"named コマンドが見つかりません。"}
+     }},
+    {host:"db01", summary:{high:0,medium:1,info:1,by_status:{ran:3,skip:0}},
+     checks:{
+       os_patch_linux:{name:"os_patch_linux",status:"ran",counts:{error:0,warning:1,note:0},top_message:"未適用のセキュリティ更新が 1 件あります(RHSA)。"},
+       node:{name:"node",status:"ran",counts:{error:0,warning:0,note:1},top_message:"Node.js は修正版以降に見えます。"},
+       java_cacerts:{name:"java_cacerts",status:"ran",counts:{error:0,warning:0,note:0}}
+     }}
+  ]};
+  $("#sample").addEventListener("click",function(){ loaded=SAMPLE.hosts.slice(); render(loaded); });
+})();
+</script>
+</body>
+</html>

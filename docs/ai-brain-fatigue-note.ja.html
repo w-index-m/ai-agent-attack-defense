@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI を使うと頭が疲れる理由 図解まとめ</title>
+<meta name="claude:search" content="AIを使っていると頭が疲れる感覚を、認知負荷理論、タスク切り替えのコスト、注意の残り、自動化の皮肉、生成AIと批判的思考の調査などで説明する図解ページ。どこまでが確かでどこからが議論中かを表で分け、AIの並行作業や出力の確認、マージ承認の負担を減らす工夫と出典をまとめています。白地に黒と黄色の、報告書風のデザインです。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf2);--mute:light-dark(#4b5563,#a7b0bd);
+--slate:light-dark(#334155,#cbd5e1);--zone:light-dark(#f1f4f7,#182029);--line:light-dark(#d6dce3,#2a3440);
+--y:#ffd84a;--yt:#101418;--hot:light-dark(#c2410c,#ff9a62);--ok:light-dark(#0f766e,#5ad1c0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 Manrope,"Noto Sans JP","Hiragino Sans",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Manrope,"Noto Sans JP",sans-serif;font-weight:700;line-height:1.25;margin:0}
+h1{font-size:clamp(30px,5.6vw,46px);line-height:1.18}
+h2{font-size:clamp(23px,3.8vw,30px);margin-bottom:12px}
+h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--slate);text-underline-offset:3px}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+html{scroll-padding-top:72px}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:32px 0 36px;border-bottom:1px solid var(--line)}
+header .w{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){header .w{grid-template-columns:minmax(0,5fr) minmax(0,6fr);align-items:center}}
+.kick{font-size:14px;color:var(--mute);margin-bottom:10px}
+.lead{font-size:17px}
+.slab{background:var(--y);color:var(--yt);border-radius:10px;padding:14px 16px;margin-top:16px;max-width:60ch}
+.slab b{font-size:18px}
+figure{margin:16px 0}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:68ch}
+svg text{font-family:Manrope,"Noto Sans JP",sans-serif;fill:currentColor}
+svg .bx{fill:var(--bg);stroke:currentColor}
+svg .zf{fill:var(--zone);stroke:var(--line)}
+svg .yf{fill:var(--y)}svg .yt{fill:var(--yt)}
+svg .hf{fill:var(--hot)}svg .hs{stroke:var(--hot);fill:none}
+svg .s{stroke:currentColor;fill:none}svg .m{fill:var(--mute)}svg .ms{stroke:var(--mute);fill:none}
+svg .of{fill:var(--ok)}
+nav{background:var(--bg);border-bottom:1px solid var(--line)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+nav .scroll{display:flex;gap:4px;padding:8px 20px;max-width:1240px;margin:0 auto;white-space:nowrap}
+nav a{padding:10px 12px;border-radius:8px;text-decoration:none;font-size:15px;color:var(--ink)}
+nav a:hover,nav a:focus-visible{background:var(--zone)}
+section{padding:44px 0;border-bottom:1px solid var(--line)}
+section.z{background:var(--zone)}
+.two{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
+section.z .card{border-color:transparent}
+.card .src{font-size:13px;color:var(--mute);margin:0}
+.bars{display:grid;gap:10px;max-width:620px;margin:14px 0}
+.bar .lb{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.bar .lb span{color:var(--mute)}
+.track{display:flex;height:30px;border-radius:6px;overflow:hidden;background:var(--zone);border:1px solid var(--line)}
+section.z .track{background:var(--bg)}
+.track i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;white-space:nowrap;overflow:hidden;color:#fff}
+.c1{background:var(--slate)}.c2{background:var(--hot)}.c3{background:var(--ok)}.c4{background:var(--y);color:var(--yt)!important}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mute);margin-top:4px}
+.legend b{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.steps{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:14px 0}
+.steps div{flex:1 1 170px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}
+.steps div b{display:block}
+.steps div span{font-size:14px;color:var(--mute)}
+.note{border-left:4px solid var(--slate);padding:8px 14px;background:var(--zone);border-radius:0 8px 8px 0;margin:12px 0;max-width:68ch;font-size:15px}
+section.z .note{background:var(--bg)}
+.fig{font-size:34px;font-weight:700;line-height:1.1}
+.fig small{font-size:15px;font-weight:500;color:var(--mute);display:block;margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{font-weight:700}
+.pill{display:inline-block;font-size:13px;border-radius:999px;padding:1px 10px;white-space:nowrap}
+.p1{background:var(--ok);color:#fff}.p2{background:var(--y);color:var(--yt)}.p3{background:var(--hot);color:#fff}
+.tips{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.tip{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg)}
+.tip h3{display:flex;gap:10px;align-items:baseline}
+.tip .why{font-size:14px;color:var(--mute);margin:8px 0 0}
+.tip .why b{color:var(--ink)}
+ul{padding-left:1.2em;margin:0 0 12px}li{margin:4px 0}
+a:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+footer{padding:36px 0 52px;font-size:14px;color:var(--mute)}
+footer li{overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header>
+<div class="w">
+<div>
+<p class="kick">AI と頭の疲れ ・ 研究で分かっていること</p>
+<h1>AI は手作業を減らすが、「読む・確かめる・切り替える・見張る」という頭の仕事を増やす</h1>
+<p class="lead" style="margin-top:14px">疲れる感覚には、心理学と人間工学で昔から知られている説明がつきます。頭で一度に扱える量には限りがあり、知らない話はその枠を大きく使い、作業を行き来するたびに立て直しの手間がかかり、機械に任せた後に人に残るのは見張りと判断という難しい部分だからです。</p>
+<div class="slab"><b>ただし「AIで脳が弱る」とまでは言えません。</b><br>生成AIに絞った研究はまだ新しく、自己申告の調査や小さな実験が中心です。下の表で、確かなことと議論中のことを分けています。</div>
+</div>
+<figure style="margin:0">
+<svg viewBox="0 0 440 320" role="img" aria-label="頭の作業台には枠が4つしかなく、AIの出力、知らない用語、別の作業の通知、前の作業の気がかりが同時に入ってきてあふれる図。下の長期記憶にある知っていることは1つのかたまりとして小さく入る。">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<text x="300" y="22" text-anchor="middle" font-size="15" font-weight="700">頭の作業台（作業記憶）</text>
+<rect x="190" y="34" width="220" height="150" rx="12" class="zf"/>
+<rect x="204" y="48" width="92" height="56" rx="8" class="yf"/><text x="250" y="72" text-anchor="middle" font-size="12" class="yt">AIの出力を</text><text x="250" y="90" text-anchor="middle" font-size="12" class="yt">確かめる</text>
+<rect x="304" y="48" width="92" height="56" rx="8" class="hf"/><text x="350" y="72" text-anchor="middle" font-size="12" fill="#fff" style="fill:#fff">知らない</text><text x="350" y="90" text-anchor="middle" font-size="12" style="fill:#fff">用語が5つ</text>
+<rect x="204" y="114" width="92" height="56" rx="8" class="bx"/><text x="250" y="138" text-anchor="middle" font-size="12">別スレッドの</text><text x="250" y="156" text-anchor="middle" font-size="12">完了通知</text>
+<rect x="304" y="114" width="92" height="56" rx="8" class="bx"/><text x="350" y="138" text-anchor="middle" font-size="12">前の作業の</text><text x="350" y="156" text-anchor="middle" font-size="12">気がかり</text>
+<rect x="14" y="40" width="150" height="40" rx="8" class="bx" stroke-dasharray="4 3"/><text x="89" y="65" text-anchor="middle" font-size="12">マージしてよい？</text>
+<rect x="14" y="92" width="150" height="40" rx="8" class="bx" stroke-dasharray="4 3"/><text x="89" y="117" text-anchor="middle" font-size="12">次の判断を待つAI</text>
+<path d="M166 60 Q180 60 188 70" class="s" marker-end="url(#ar)"/>
+<path d="M166 112 Q180 112 188 120" class="s" marker-end="url(#ar)"/>
+<text x="89" y="152" text-anchor="middle" font-size="13" font-weight="700" class="m">入る場所がない</text>
+<rect x="190" y="230" width="220" height="74" rx="12" class="bx"/>
+<text x="300" y="252" text-anchor="middle" font-size="13" font-weight="700">長期記憶（知っていること）</text>
+<text x="300" y="274" text-anchor="middle" font-size="12" class="m">OSPF、VLAN、BIG-IP の設定…</text>
+<text x="300" y="292" text-anchor="middle" font-size="12" class="m">慣れた話は1かたまりで台に乗る</text>
+<path d="M300 228 V188" class="s" marker-end="url(#ar)" stroke-dasharray="3 3"/>
+<text x="14" y="216" font-size="12" class="m">台に乗るのは少数だけ。</text>
+<text x="14" y="234" font-size="12" class="m">知らない話はバラバラの部品のまま</text>
+<text x="14" y="252" font-size="12" class="m">乗るので、すぐに埋まる。</text>
+</svg>
+<figcaption>頭の作業台のイメージ。枠の数は説明のための簡略化で、測った値ではありません。</figcaption>
+</figure>
+</div>
+</header>
+
+<nav aria-label="目次"><div class="scroll">
+<a href="#load">認知負荷</a><a href="#switch">切り替え</a><a href="#irony">自動化の皮肉</a><a href="#genai">生成AIの研究</a><a href="#sure">確かさ</a><a href="#check">前の説明の確認</a><a href="#tips">減らす工夫</a><a href="#src">出典</a>
+</div></nav>
+
+<section id="load">
+<div class="w two">
+<div>
+<h2>1. 認知負荷理論：知らない話は作業台を大きく使う</h2>
+<p>教育心理学者のジョン・スウェラーが1988年に出した考え方です。人が新しい情報を処理する「作業記憶」は、一度に扱える要素が少なく、保てる時間も短いとされます。この限界がきついのは<b>なじみのない情報</b>に対してです。</p>
+<p>すでに知っていることは長期記憶にまとまった形で入っていて、作業台には1つのかたまりとして乗ります。だから慣れた分野の説明は楽に読めて、知らない分野の説明は同じ長さでも重く感じます。</p>
+<p>AIの出力は、頼んだ人がまだ知らないことを含みやすいので、読むだけで作業台を大きく使います。</p>
+</div>
+<div>
+<h3>同じ「1段落を読む」でも重さが違う</h3>
+<div class="bars">
+<div class="bar"><div class="lb">慣れた分野（例：OSPF の設計）<span>1〜2かたまり</span></div><div class="track"><i class="c1" style="width:28%">知識でまとまる</i></div></div>
+<div class="bar"><div class="lb">知らない分野（例：初見のフレームワーク）<span>部品がバラバラ</span></div><div class="track"><i class="c2" style="width:96%">用語・関係・前提を全部台に乗せる</i></div></div>
+</div>
+<h3 style="margin-top:20px">負荷には「減らせる分」と「減らせない分」がある</h3>
+<div class="bars">
+<div class="bar"><div class="lb">AIの長い回答を読む<span>イメージ</span></div><div class="track"><i class="c1" style="width:52%">内容そのものの難しさ</i><i class="c4" style="width:40%">見せ方のまずさ</i></div></div>
+</div>
+<div class="legend"><span><b class="c1"></b>内在的負荷：中身の難しさ。知識が増えると下がる</span><span><b class="c4"></b>外在的負荷：見せ方の悪さ。工夫で下げられる</span></div>
+<p class="note" style="margin-top:14px">見せ方の悪さの代表は「分割注意」です。差分と説明が別の画面にあって頭の中で突き合わせる必要があると、負荷が上がることが確かめられています。</p>
+</div>
+</div>
+</section>
+
+<section id="switch" class="z">
+<div class="w">
+<h2>2. 切り替えのコスト：行き来するたびに立て直しが要る</h2>
+<p>作業を切り替えると、たとえ次に何をするか分かっていても、同じ作業を続けるときより遅くなります。準備の時間を長くすると差は縮みますが、ゼロにはなりません。1回の差は数分の1秒ですが、何度も行き来すると積み重なります。</p>
+<figure>
+<svg viewBox="0 0 640 230" role="img" aria-label="3本のAIスレッドを並行で動かすと、完了通知のたびに注意がスレッド間を移り、毎回立て直しの時間と前の作業の残りが生じる時間軸の図">
+<text x="0" y="16" font-size="13" font-weight="700">AIを3本並行で動かしたときの、自分の注意の動き</text>
+<text x="0" y="56" font-size="13">スレッドA</text><text x="0" y="104" font-size="13">スレッドB</text><text x="0" y="152" font-size="13">スレッドC</text>
+<line x1="80" y1="51" x2="630" y2="51" class="ms" stroke-dasharray="2 4"/>
+<line x1="80" y1="99" x2="630" y2="99" class="ms" stroke-dasharray="2 4"/>
+<line x1="80" y1="147" x2="630" y2="147" class="ms" stroke-dasharray="2 4"/>
+<rect x="80" y="40" width="120" height="22" rx="4" class="yf"/>
+<rect x="200" y="88" width="22" height="22" class="hf"/><rect x="222" y="88" width="98" height="22" rx="4" class="yf"/>
+<rect x="320" y="136" width="22" height="22" class="hf"/><rect x="342" y="136" width="78" height="22" rx="4" class="yf"/>
+<rect x="420" y="40" width="22" height="22" class="hf"/><rect x="442" y="40" width="68" height="22" rx="4" class="yf"/>
+<rect x="510" y="88" width="22" height="22" class="hf"/><rect x="532" y="88" width="98" height="22" rx="4" class="yf"/>
+<rect x="222" y="66" width="98" height="8" rx="2" class="ms" stroke-dasharray="3 2"/>
+<rect x="342" y="114" width="78" height="8" rx="2" class="ms" stroke-dasharray="3 2"/>
+<path d="M200 51 L200 99 M320 99 L320 147 M420 147 L420 51 M510 51 L510 99" class="s" stroke-width="1.5"/>
+<rect x="80" y="182" width="16" height="14" rx="3" class="yf"/><text x="102" y="194" font-size="12">集中して読める時間</text>
+<rect x="250" y="182" width="16" height="14" class="hf"/><text x="272" y="194" font-size="12">切り替えの立て直し</text>
+<rect x="420" y="185" width="22" height="8" rx="2" class="ms" stroke-dasharray="3 2"/><text x="448" y="194" font-size="12">前の作業の残り</text>
+<text x="80" y="220" font-size="12" class="m">通知のたびに移ると、赤い立て直しと点線の「残り」が毎回つく。間隔はイメージです。</text>
+</svg>
+</figure>
+<div class="grid">
+<div class="card"><h3>注意の残り（attention residue）</h3><p>作業を移っても、前の作業のことが頭に残り、次の作業の成績が下がる現象です。前の作業を<b>やりかけのまま</b>離れたときに残りやすいとされます（Leroy 2009）。</p></div>
+<div class="card"><h3>戻る計画を書くと残りが減る</h3><p>離れる前に「どこまでやったか、次に何をするか」を1分ほどで書くと、残りが減り、割り込んだ側の作業の判断が良くなったという研究があります（Leroy と Glomb 2018）。</p></div>
+<div class="card"><h3>割り込まれると速くなるが、疲れる</h3><p>メール作業の実験では、割り込みがあると人は急いで仕上げて時間はむしろ短くなりましたが、ストレス・いら立ち・努力感が高くなりました（Mark ほか 2008、48人）。速さは保てても、負担は増えます。</p></div>
+</div>
+</div>
+</section>
+
+<section id="irony">
+<div class="w two">
+<div>
+<h2>3. 自動化の皮肉：人に残るのは難しい部分</h2>
+<p>リザンヌ・ベインブリッジが1983年に工場の制御などを題材に書いた論文です。実験の報告ではなく、自動化の設計についての論考で、その後も広く引用されています。</p>
+<ul>
+<li><b>人に残るのは自動化できなかった仕事</b>で、それは多くの場合、難しい判断です。</li>
+<li><b>見張る仕事は疲れる。</b>普段は何も起きないのに、まれな異常を見逃せません。</li>
+<li><b>自分でやらないと腕がなまる。</b>いざ手で直す場面で、必要な技能が落ちています。</li>
+<li>そのため、自動化した後のほうが<b>訓練はむしろ多く要る</b>。</li>
+</ul>
+<p>2024年には Microsoft の研究者らが、同じ見方を生成AIに当てはめた論文を出しています（査読前の公開版）。</p>
+</div>
+<div>
+<h3>仕事の中身の移り方（イメージ）</h3>
+<div class="bars">
+<div class="bar"><div class="lb">AIを使う前<span></span></div><div class="track"><i class="c1" style="width:70%">自分で作る</i><i class="c3" style="width:30%">確かめる</i></div></div>
+<div class="bar"><div class="lb">AIに任せた後<span></span></div><div class="track"><i class="c1" style="width:18%">作る</i><i class="c3" style="width:38%">確かめる</i><i class="c2" style="width:24%">見張る</i><i class="c4" style="width:20%">判断</i></div></div>
+</div>
+<p class="note">割合は考え方を示すためのもので、測った値ではありません。全体の量が減ることもありますが、残る部分は一つひとつが重くなります。</p>
+<h3 style="margin-top:18px">生成AIの4つの皮肉（Simkute ほか 2024）</h3>
+<div class="steps">
+<div><b>作る側から評価する側へ</b><span>出力を確かめる仕事が中心になる</span></div>
+<div><b>流れが崩れる</b><span>今のやり方に足すと、かえって手順が乱れる</span></div>
+<div><b>割り込み</b><span>AIとのやり取りが集中を切る</span></div>
+<div><b>難易度の二極化</b><span>簡単な仕事はより簡単に、難しい仕事はより難しく</span></div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="genai" class="z">
+<div class="w">
+<h2>4. 生成AIについての最近の研究</h2>
+<p>ここからは新しい研究です。どれも途中段階なので、確かさの度合いを添えています。</p>
+<div class="grid">
+<div class="card">
+<p class="fig">319人・936例<small>Microsoft Research ほか、CHI 2025</small></p>
+<h3>考える仕事が「確かめる・組み込む・舵取り」へ移る</h3>
+<p>知識労働者の自己申告では、生成AIで考える手間は減ったと感じる一方、考える中身は情報の確認、AIの答えを自分の仕事に組み込むこと、任せた作業の舵取りへ移っていました。AIを信頼している人ほど批判的に考えることが少なく、自分の腕に自信がある人ほど多く考えていました。</p>
+<p class="src">自己申告の調査。因果関係までは言えません。</p>
+</div>
+<div class="card">
+<p class="fig">1,488人<small>BCG の調査、Harvard Business Review 2026年3月</small></p>
+<h3>AIの見張りが多いほど「頭が焼けた」感覚が出る</h3>
+<p>「AI brain fry」を、能力を超えたAIの使用や見張りによる頭の疲れと定義しています。報告者は約14%。自己評価の生産性は使うAIの道具が3つのときが最も高く、4つ以上で下がりました。単調な作業をAIに任せた場合は、燃え尽き感がむしろ減っていました。</p>
+<p class="src">米国の正社員への調査で、査読付き論文ではありません。数字は全文が有料のため、要約記事で確認しました。</p>
+</div>
+<div class="card">
+<p class="fig">19% 遅く<small>METR の実験、2025年7月</small></p>
+<h3>速くなったと感じても、測ると遅かった例</h3>
+<p>慣れたリポジトリで作業する経験豊富な開発者16人が、AIを使った課題で19%時間がかかりました。本人たちは使った後も約20%速くなったと思っていました。感覚と実測がずれることがある、という点が大事です。</p>
+<p class="src">2025年初めの道具での小規模な結果で、METR 自身が今の状況には当てはまらないとしています。</p>
+</div>
+<div class="card">
+<p class="fig">任せると覚えにくい<small>Risko と Gilbert 2016、認知的オフロードの総説</small></p>
+<h3>外に預けると楽になるが、中身は残りにくい</h3>
+<p>メモや検索、GPS のように頭の外に預けると負担は減ります。一方で、預けた内容そのものは覚えにくくなり、「どこにあるか」だけを覚える傾向があります。自分の記憶に自信がない人ほど預けやすいことも分かっています。</p>
+<p class="src">AI以前の道具の研究を集めた総説で、比較的よく確かめられています。</p>
+</div>
+<div class="card">
+<p class="fig">54人<small>MIT Media Lab ほか、2025年、査読前の公開版</small></p>
+<h3>AIで書いた作文は、脳波のつながりが弱く、思い出しにくい</h3>
+<p>AIを使って作文した人は、自力で書いた人より脳波で見た脳のつながりが弱く、自分の文章を正確に引用しにくい傾向がありました。</p>
+<p class="src">人数が少なく、話題になりましたが結論はまだ出ていません。「脳が衰える」という意味ではありません。</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="sure">
+<div class="w">
+<h2>5. どこまで確かか</h2>
+<table class="stack">
+<thead><tr><th>考え方</th><th>確かさ</th><th>何で確かめられたか</th></tr></thead>
+<tbody>
+<tr><td>作業記憶の容量には限りがある</td><td><span class="pill p1">確立</span></td><td>多数の実験。ただし正確な数は研究によって違う</td></tr>
+<tr><td>切り替えのコスト</td><td><span class="pill p1">確立</span></td><td>1990年代から繰り返された実験</td></tr>
+<tr><td>知らない情報ほど重い（認知負荷理論）</td><td><span class="pill p1">確立</span></td><td>学習の研究が中心。仕事への当てはめは延長</td></tr>
+<tr><td>注意の残り</td><td><span class="pill p2">有力</span></td><td>主に1つの研究グループの実験と調査</td></tr>
+<tr><td>自動化の皮肉</td><td><span class="pill p2">有力</span></td><td>論考。航空や工場の事故の分析で広く支持</td></tr>
+<tr><td>生成AIで考える中身が確認へ移る</td><td><span class="pill p2">初期</span></td><td>自己申告の調査と論考</td></tr>
+<tr><td>AIの見張りが疲れを生む</td><td><span class="pill p2">初期</span></td><td>コンサル会社の調査1本</td></tr>
+<tr><td>AIを使うと脳の働きが落ちる</td><td><span class="pill p3">未確定</span></td><td>小規模で査読前の実験</td></tr>
+<tr><td>意志の力は使うと減る（自我消耗）</td><td><span class="pill p3">再現できず</span></td><td>23の研究室・2,141人で再現を試みたが、効果はほぼゼロ</td></tr>
+</tbody>
+</table>
+<p class="note" style="margin-top:16px">「判断を重ねると意志力が電池のように減る」という説（決定疲れ、自我消耗）は、大規模な再現実験で効果が見られませんでした。疲れの説明としては、作業台の容量と切り替えの手間で考えるほうが根拠がしっかりしています。</p>
+</div>
+</section>
+
+<section id="check" class="z">
+<div class="w">
+<h2>6. 先に送った説明の確認</h2>
+<p>チャットで挙げた3つの考え方は、元の文献と照らして大きな誤りはありませんでした。補っておきたい点は次のとおりです。</p>
+<div class="grid">
+<div class="card"><h3>認知負荷理論</h3><p>内容は合っています。もとは教育・学習の研究で、仕事の疲れに当てはめるのは延長だという点を補います。</p></div>
+<div class="card"><h3>切り替えのコスト</h3><p>内容は合っています。よく見る「生産的な時間の40%を失う」は研究者の見積もりとして紹介されているもので、実験で測った数字ではありません。</p></div>
+<div class="card"><h3>自動化の皮肉</h3><p>1983年の論文で合っています。実験ではなく論考で、題材はAIではなく工場などの制御です。</p></div>
+</div>
+</div>
+</section>
+
+<section id="tips">
+<div class="w">
+<h2>7. 負担を減らす工夫</h2>
+<p>AIを並行で動かす、知らない出力を読む、マージを承認する、という使い方に合わせて、上の考え方から導いたものです。研究で直接確かめられた方法と、考え方から導いた工夫が混ざっているので、根拠を添えています。</p>
+<div class="tips">
+<div class="tip"><h3>並行は2〜3本までにする</h3><p>同時に走らせるスレッドを絞り、残りは順番待ちにします。</p><p class="why"><b>根拠：</b>切り替えのコスト。BCG の調査でも、道具が4つ以上になると自己評価の生産性が下がっていました。</p></div>
+<div class="tip"><h3>通知ごとに見に行かない</h3><p>完了通知が来ても、今の作業の区切りまで続けます。見る時間を「30分ごと」などと決めてまとめて確認します。</p><p class="why"><b>根拠：</b>切り替えのコストと割り込みの研究。割り込まれると速さは保てても、ストレスが上がります。</p></div>
+<div class="tip"><h3>離れる前に「次にやること」を1行書く</h3><p>スレッドを離れるとき、どこまで見たか、次に何を確かめるかをメモします。</p><p class="why"><b>根拠：</b>注意の残りの研究。1分ほどの戻る計画で残りが減ったという実験があります。</p></div>
+<div class="tip"><h3>AIに「結論・変更点・確かめ方」を先に出させる</h3><p>長い説明より先に、3行の要約と、どこを見れば正しいと分かるかを書かせます。差分と説明は同じ画面に並べます。</p><p class="why"><b>根拠：</b>認知負荷理論の外在的負荷と分割注意。見せ方は工夫で軽くできます。</p></div>
+<div class="tip"><h3>知らない用語は先に一覧にしてもらう</h3><p>本題の前に、出てくる用語を一言ずつ説明させます。何度も出る分野は、一度まとめて学んでおきます。</p><p class="why"><b>根拠：</b>知識が増えると、同じ内容が作業台の1かたまりで済むようになります。</p></div>
+<div class="tip"><h3>マージ前の確認を決まった型にする</h3><p>「何が変わったか、テストは通ったか、壊れそうな所はどこか、戻し方は」の4点だけを毎回見ます。危険度の低い変更は軽く、本番に関わる変更は丁寧に、と強弱をつけます。</p><p class="why"><b>根拠：</b>Microsoft の調査で、考える仕事が確認と舵取りに移っていました。型があると毎回の判断が減ります。</p></div>
+<div class="tip"><h3>ときどき自分の手でやる</h3><p>大事な部分は、AIの答えを見る前に自分で考えるか、一部を自分で書きます。</p><p class="why"><b>根拠：</b>自動化の皮肉の「腕がなまる」と、外に預けると覚えにくいという研究。いざというとき自分で直せる力を保つためです。</p></div>
+<div class="tip"><h3>「速くなった感じ」を時々測る</h3><p>同じ種類の作業で、AIあり・なしにかかった時間をざっくり記録してみます。</p><p class="why"><b>根拠：</b>METR の実験で、感覚と実測が逆向きにずれた例がありました。</p></div>
+<div class="tip"><h3>頭が重い日は確認作業を後に回す</h3><p>疲れを感じたら、承認や判断のような重い作業は区切りのよい時間に回し、作る作業や単調な作業を先にします。</p><p class="why"><b>根拠：</b>研究で直接確かめた方法ではなく、作業台の容量の考え方からの工夫です。</p></div>
+</div>
+<p class="note" style="margin-top:18px">このページは考え方の整理で、医学的な判断ではありません。頭痛や不眠などが続くときは、医療の専門家に相談してください。</p>
+</div>
+</section>
+
+<footer id="src">
+<div class="w">
+<h2 style="color:var(--ink)">出典</h2>
+<ul>
+<li>Sweller, van Merriënboer, Paas (2019) Cognitive architecture and instructional design: 20 years later. Educational Psychology Review. <a href="https://link.springer.com/article/10.1007/s10648-019-09465-5">Springer</a>（1988年の Sweller の論文を起点とする理論の総説）</li>
+<li>American Psychological Association, Multitasking: Switching costs（Rogers と Monsell、Rubinstein ほか 2001 などの紹介）. <a href="https://www.apa.org/topics/research/multitasking">APA</a></li>
+<li>Leroy (2009) Why is it so hard to do my work? The challenge of attention residue when switching between work tasks. OBHDP 109(2). <a href="https://ideas.repec.org/a/eee/jobhdp/v109y2009i2p168-181.html">IDEAS/RePEc</a></li>
+<li>Leroy と Glomb (2018) の研究紹介：Task interrupted: A plan for returning helps you move on. <a href="https://www.washington.edu/news/2018/01/16/task-interrupted-a-plan-for-returning-helps-you-move-on/">UW News</a></li>
+<li>Mark, Gudith, Klocke (2008) The cost of interrupted work: More speed and stress. CHI 2008. <a href="https://interruptions.net/literature/Mark-CHI08.pdf">PDF</a></li>
+<li>Bainbridge (1983) Ironies of Automation. Automatica 19(6). <a href="https://en.wikipedia.org/wiki/Ironies_of_Automation">Wikipedia の解説</a></li>
+<li>Simkute ほか (2024) Ironies of Generative AI: Understanding and mitigating productivity loss in human-AI interactions. <a href="https://arxiv.org/abs/2402.11364v1">arXiv</a></li>
+<li>Lee ほか (2025) The Impact of Generative AI on Critical Thinking: Self-Reported Reductions in Cognitive Effort and Confidence Effects From a Survey of Knowledge Workers. CHI 2025. <a href="https://www.microsoft.com/en-us/research/?p=1135061">Microsoft Research</a></li>
+<li>Bedard, Kropp, Kellerman ほか (2026) When Using AI Leads to "Brain Fry". <a href="https://hbr.org/2026/03/when-using-ai-leads-to-brain-fry">Harvard Business Review</a>・<a href="https://www.bcg.com/publications/2026/when-using-ai-leads-to-brain-fry">BCG</a>・<a href="https://www.thekb.eu/en/fiches/bedard-bcg-hbr-ai-brain-fry-cognitive-fatigue-2026-03-05/">数字の要約（thekb.eu）</a></li>
+<li>METR (2025) Measuring the Impact of Early-2025 AI on Experienced Open-Source Developer Productivity. <a href="https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/">METR</a></li>
+<li>Risko と Gilbert (2016) Cognitive Offloading. Trends in Cognitive Sciences. <a href="https://discovery-pp.ucl.ac.uk/id/eprint/1508770/1/gilbert_TiCS_OFFLOADING_RPS.pdf">UCL の公開版</a></li>
+<li>Kosmyna ほか (2025) Your Brain on ChatGPT. <a href="https://www.media.mit.edu/publications/your-brain-on-chatgpt/">MIT Media Lab</a></li>
+<li>Hagger ほか (2016) A multilab preregistered replication of the ego-depletion effect. Perspectives on Psychological Science 11(4). <a href="https://research-portal.uu.nl/en/publications/a-multilab-preregistered-replication-of-the-ego-depletion-effect/">Utrecht University</a></li>
+</ul>
+<p>2026年12月14日に確認。このページは claude.ai のアーティファクト(<a href="https://claude.ai/artifact/FrK3RxEsrsWtmKWup7WkTy">元ページ</a>)として作られたものを、本リポジトリに保存用として複製したもの。本リポジトリ自身の検証作業(Gate 0〜3)とは別の、外部アーティファクトの転記です。</p>
+</div>
+</footer>
+
+</body>
+</html>

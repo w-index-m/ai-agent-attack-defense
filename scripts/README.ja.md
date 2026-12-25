@@ -43,6 +43,8 @@ English: [`README.md`](README.md)
 | | `crosscheck_osv_ghsa.py` | OSV と GHSA の「修正版」が一致するかを突き合わせる | — | 公開API |
 | D. 手元の設定・コードの点検 | `ai_tool_config_secret_check.py` | AI開発ツールの設定ファイルに平文の秘密情報が無いか | — | なし |
 | | `llm_instruction_in_code_check.py` | コードや文書に埋め込まれた「LLM宛の指示」を探す | — | なし |
+| | `cloud_posture_check.py` | エクスポート済みクラウド棚卸し(JSONL)から設定ミス(公開ストレージ・IAM過剰付与・0.0.0.0/0開放SG)を洗い出す | —(own ID) | なし |
+| | `network_device_config_check.py` | 機器のrunning-configから設定不備(telnet・既定SNMP・vtyのACL欠如・弱いenable)を洗い出す | —(own ID) | なし |
 | E. 能動スキャンの補助 | `zgrab2_guard.py` | zgrab2 に渡す対象を、許可した範囲だけに絞る | — | なし(名前解決のみ) |
 | | `http_lite_banner.py` | HTTP/HTTPS のステータスと応答ヘッダを取る(zgrab2 の軽量な代替) | — | 能動 |
 | | `multi_proto_lite.py` | SSH・SMTP・Redis・TLS など21種のバナー取得/接続確認 | — | 能動 |
@@ -50,8 +52,13 @@ English: [`README.md`](README.md)
 | | `audit_log.py` | 改ざんを検知できる監査ログ(ハッシュ連鎖)の検証 | — | なし |
 | G. CI・補助 | `summarize.py` | CI の診断結果を集計し、Markdown / Elastic / Datadog 形式で出す | — | なし |
 | | `run_detection_regression.py` | A・B のスクリプトが壊れていないかを合成ログで確かめる回帰テスト | — | なし |
+| | `run_checks.py` | ホスト側のバージョン/パッチ/設定チェック(B・D群)を1回でまとめて実行し、各SARIFとサマリを出す | — | 既定はなし(`--include-network`でOSV照合を追加) |
+| | `aggregate_host_checks.py` | 複数ホストの `run_checks.py --json` 出力を、ホスト×チェックのマトリクスとhighロールアップに集約 | — | なし |
+| | `scanlog_to_replay.py` | Webアクセスログ(auto_vuln_scanner/PoCの実行)を attack-replay.html 用のイベントJSONLに変換 | — | なし |
+| | `ids_signature_check.py` | 通信ログをIDS型シグネチャに照合し、相手への影響も出す | R3 R8 R10 R18 R29 R33 | なし |
+| | `threat_intel_lookup.py` | 検知IPをAbuseIPDB(公開の評判DB)に照会し、フィールドをそのまま転記 | — | 公開API |
 | | `patch_suggest.py` | 診断結果から修正案(diff)を作る。適用は1件ずつ人が確認 | — | 自前のLLMへ送信 |
-| | `local_scan_server.py` | `vuln_triage.html` から各ツールを呼び出すためのローカル専用サーバー | — | 127.0.0.1 で待ち受け |
+| | `local_scan_server.py` | `vuln_triage.html` / `fleet-dashboard.html` から各ツールを呼び出すためのローカル専用サーバー | — | 127.0.0.1 で待ち受け |
 | | `local_scan_selfcheck.py` | 上のサーバーがこの端末で動くかをまとめて確かめる | — | 127.0.0.1 のみ |
 
 ## 終了コードの決まり
@@ -289,6 +296,19 @@ F・G は個別に書きます。
 - **何をするか**: `security-scan/detection-fixtures/<スクリプト名>/` の合成ログ(positive / negative)で、A の12本は終了コード(positive で 1、negative で 0)、B の8本(`f5_bigip_apm_check.py` を含む)は SARIF の中身を確かめます。CI で動きます。E・G の能動系、OS パッチ確認、`patch_suggest.py` は対象外です。
 - **終了コード**: 0 = すべて期待どおり / 1 = 壊れているものがある。
 - **例**: `python3 scripts/run_detection_regression.py --out regression.json`
+
+### `run_checks.py`
+- **何をするか**: ホスト側の「確認専用・読み取りのみ」チェック(B 群のバージョン/パッチ確認、D 群の設定監査)を、1 コマンドでまとめて実行します。各チェックの SARIF を `results/` に書き出し、一覧サマリ(`host_checks_summary.md`、`--json-summary` で JSON も)を作ります。対象外の環境(`dnf` が無い・Windows でない・`php` 未インストール等)は各スクリプトが自分で判断し、ランナーは「非該当(skip)」として扱って先へ進みます。1 本が失敗しても全体は止めません。
+- **安全方針**: 既定ではネットワークに出るチェック(`dep_cve_check.py` の OSV 照合)は実行しません(`--include-network` で追加)。`bind` の `--query` のような所有権ゲート付きのネットワークモードはここからは一切呼ばず、`named -v` のローカル読み取りだけを使います。ログ解析系(A 群)は入力ログが前提なので対象外で、`run_detection_regression.py` や各スクリプトを直接使ってください。
+- **機械可読な出力**: `--json` を付けると、構造化結果(`{"checks": [...], "summary": {...}}`)を標準出力にJSONで出し、人向けの進捗は標準エラーへ回します。スクリプトやエージェントから1回の実行で結果をパースしたいとき向け。`--json-summary ファイル` は同じ内容をファイルにも書きます。
+- **終了コード**: high(SARIF の `level: error`)が 1 件でもあれば 1、無ければ 0。
+- **例**: `python3 scripts/run_checks.py`、`python3 scripts/run_checks.py --list`、`python3 scripts/run_checks.py --only php,node`、`python3 scripts/run_checks.py --json`、`python3 scripts/run_checks.py --include-network`
+- **詳しい説明(会社サーバー運用向けの手順を含む)**: [run-checks-notes.md](../security-scan/run-checks-notes.md)
+
+### `aggregate_host_checks.py`
+- **何をするか**: 複数ホストから集めた `run_checks.py --json` 出力を1つにまとめます。ホスト別サマリ、チェック×ホストのマトリクス(`H<n>`=high / `M<n>`=medium / `ok` / `skip` / `-`=非該当チェック)、どのホストのどのチェックに high があるかの「high ロールアップ」を出します。ファイル・ディレクトリ・glob を受け付け、ホスト名は各ファイル名から取ります。壊れた/形の違う入力は節にまとめて報告し、全体は止めません。
+- **終了コード**: どれか1ホストでも high があれば 1、無ければ 0。
+- **例**: `python3 scripts/aggregate_host_checks.py collected/`、`python3 scripts/aggregate_host_checks.py 'collected/*.json' --out fleet.md --json-out fleet.json`
 
 ### `patch_suggest.py`
 - **何をするか**: 診断結果のフォルダから修正案の diff を作ります。Semgrep/SARIF の指摘は自前の LLM(OpenAI 互換、既定 `http://localhost:11434/v1`)に最小限の diff を作らせ、Trivy の脆弱性は LLM を使わずに版の表記だけを書き換えます。gitleaks と netcheck/zgrab2 は対象外です。**自動では適用しません**。`--apply` で1件ずつ人が y/N で確認します。LLM が作った diff は、変更範囲・行数・不可視文字・新しい通信やコード実行の追加などを規則で検査し、通らなければ捨てます。

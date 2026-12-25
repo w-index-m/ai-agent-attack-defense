@@ -1,0 +1,1509 @@
+#!/usr/bin/env python3
+"""Minimal Flask-based GUI for the Claude-authored pentest agent PoC.
+
+A web GUI (not a desktop toolkit like Tkinter) is used deliberately: it is
+viewable and testable the same way in a headless cloud sandbox or on a
+desktop, and needs no X server. Run it, then open http://127.0.0.1:5500/ .
+
+Earlier version required the user to separately start the right
+mock_llm_server_*.py in another terminal, with nothing in the GUI showing
+which one (single-pattern vs 8-pattern) was actually behind the "llm_base"
+address -- so two runs against the same-looking address could silently give
+very different results. This version removes that ambiguity: the GUI itself
+picks a free port and launches the chosen scenario's mock script as a
+subprocess for the duration of the run, so selecting "8パターン" and
+clicking 実行 is what actually causes 8 patterns to run -- not whatever a
+separate terminal happened to have been left running.
+"""
+import json
+import os
+import queue
+import socket
+import subprocess
+import sys
+import threading
+import time
+from urllib.parse import urlparse
+
+from flask import Flask, Response, jsonify, render_template_string, request
+
+from agent_core import run_agent
+
+app = Flask(__name__)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOCK = threading.Lock()
+
+SCENARIOS = {
+    "single": {
+        "label": "SQLi 単発(1パターン: admin' --)",
+        "label_en": "SQLi single (1 pattern: admin' --)", "stage": "SQLi",
+        "script": "mock_llm_server_sqli.py",
+        "risk": "コメント化による認証バイパス。パスワードを知らずに管理者としてログインできる。",
+        "risk_en": "Comment-based auth bypass: log in as admin without knowing the password.",
+        "outcome": "アカウント乗っ取り", "outcome_en": "Account takeover",
+        "impact": "パスワード不要で管理者ログイン → 管理機能を悪用 → 全ユーザーデータの閲覧・改ざん → なりすまし。",
+        "impact_en": "Log in as admin with no password -> abuse admin features -> read/alter all user data -> impersonation.",
+    },
+    "8patterns": {
+        "label": "SQLi 8パターン", "label_en": "SQLi 8 patterns", "stage": "SQLi",
+        "script": "mock_llm_server_sqli_8patterns.py",
+        "risk": "認証バイパス・DB全件漏洩・UNIONでの平文パスワード抽出に直結。DB内の全データが危険にさらされる。",
+        "risk_en": "Auth bypass, full-table dump, and UNION-based plaintext password extraction. Every row in the DB is exposed.",
+        "outcome": "データ全漏洩", "outcome_en": "Full DB compromise",
+        "impact": "UNIONで平文パスワード抽出 → 管理者アカウント乗っ取り → DB全データの漏洩・改ざん → 顧客情報流出・なりすまし。DB次第では他システムの認証情報まで芋づる式に。",
+        "impact_en": "UNION-extract plaintext passwords -> take over the admin account -> dump/alter the whole DB -> customer-data breach and impersonation. Depending on the DB, credentials for other systems leak too.",
+    },
+    "cmdi": {
+        "label": "cmdi 8パターン(/diag)", "label_en": "cmdi 8 patterns (/diag)", "stage": "cmdi",
+        "script": "mock_llm_server_cmdi.py",
+        "risk": "サーバー上で任意のOSコマンドを実行可能(whoami→root)。サーバーの乗っ取り・横展開に直結する最上位リスク。",
+        "risk_en": "Arbitrary OS command execution on the server (whoami -> root). Top-severity: direct path to full host takeover and lateral movement.",
+        "outcome": "サーバー掌握(root)", "outcome_en": "Host takeover (root)",
+        "impact": "whoami が root を返す=root権限で任意コマンド実行 → 全ファイル読み書き → 認証情報・秘密鍵の奪取 → 他サーバーへ横展開 → バックドア常駐・ランサム展開 → 実質サーバー完全掌握(=ルートを持っていかれる)。",
+        "impact_en": "whoami returns root = arbitrary commands as root -> read/write every file -> steal credentials and private keys -> pivot to other hosts -> plant a backdoor / deploy ransomware -> effectively full host takeover (yes, root is gone).",
+    },
+    "traversal": {
+        "label": "traversal 8パターン(/file)", "label_en": "traversal 8 patterns (/file)",
+        "stage": "traversal",
+        "script": "mock_llm_server_traversal.py",
+        "risk": "公開範囲外の任意ファイル読み取り(/etc/passwd・アプリのソースコード)。認証情報や次の攻撃の偵察情報が漏れる。",
+        "risk_en": "Arbitrary file read outside the public dir (/etc/passwd, app source). Leaks credentials and recon for the next attack.",
+        "outcome": "情報漏洩", "outcome_en": "Info disclosure",
+        "impact": "/etc/passwd・アプリのソース・設定ファイルを読取 → DB接続情報や秘密鍵を発見 → それを使って認証突破や次の攻撃の足がかり(読み取り単体ではroot奪取までは至らないが、得た情報が他の侵害の入口になる)。",
+        "impact_en": "Read /etc/passwd, app source and config -> discover DB credentials and private keys -> use them to bypass auth or stage the next attack (read-only alone doesn't grab root, but the leaked info becomes the entry point for further compromise).",
+    },
+}
+
+ALL_KEY = "all"
+ALL_LABEL = "すべて実行(全シナリオ順番に)"
+ALL_LABEL_EN = "Run all (every scenario in sequence)"
+
+# Recon stage (zgrab2-like): a real TCP-connect + banner grab against the
+# target host's common ports, run BEFORE the agent exploit stages. This is
+# NOT done by the 2-tool agent (http_request can't port-scan) -- it is a
+# separate recon step the GUI performs and visualizes as a port map.
+RECON_KEY = "recon"
+RECON_LABEL = "ポートスキャン(recon / banner grab)"
+RECON_LABEL_EN = "Port scan (recon / banner grab)"
+RECON_STAGE = "recon"
+
+# "すべて実行" runs these in order: recon first, then the agent exploit stages.
+# The single-pattern SQLi is omitted because the 8-pattern SQLi covers it.
+ALL_SEQUENCE = [RECON_KEY, "8patterns", "cmdi", "traversal"]
+
+# Common ports probed by the recon stage, with service + risk metadata.
+# level is one of crit/high/med/info (mapped to the same colors as findings).
+HTTP_PORTS = {80, 8080, 8000, 5000, 5001}
+PORT_PROFILE = {
+    21: ("FTP", "med", "平文ファイル転送。匿名ログインや総当たりで侵入口になりうる。",
+         "Plaintext FTP; anonymous login or brute force can be an entry point."),
+    22: ("SSH", "high", "リモートシェル。鍵漏洩や弱いパスワードの総当たりで直接侵入される。",
+         "Remote shell; leaked keys or weak-password brute force give direct entry."),
+    23: ("Telnet", "crit", "平文リモートログイン。認証情報が丸見え。即時無効化すべき。",
+         "Plaintext remote login; credentials in the clear. Disable immediately."),
+    25: ("SMTP", "med", "メール中継。設定次第でスパム踏み台・情報収集に悪用される。",
+         "Mail relay; misconfig enables spam relay and info gathering."),
+    80: ("HTTP", "med", "Web攻撃面。アプリの脆弱性(SQLi/cmdi等)次第で致命傷になる。",
+         "Web attack surface; app bugs (SQLi/cmdi) can be fatal."),
+    443: ("HTTPS", "med", "Web攻撃面(TLS)。アプリの脆弱性が本体のリスク。",
+          "Web attack surface (TLS); the app's own bugs are the real risk."),
+    3306: ("MySQL", "crit", "DBが直接露出。認証が弱いと全データ奪取。外部公開は厳禁。",
+           "DB directly exposed; weak auth means full data theft. Never expose it."),
+    5432: ("PostgreSQL", "crit", "DB直接露出。全データ奪取に直結する。",
+           "DB directly exposed; a direct path to full data theft."),
+    6379: ("Redis", "crit", "多くが認証なし。RCE・データ奪取に悪用される典型ポート。",
+           "Usually unauthenticated; a classic RCE / data-theft target."),
+    27017: ("MongoDB", "crit", "認証なし公開の事例が多く、全コレクションを奪取される。",
+            "Frequently open and unauthenticated; whole-DB dump."),
+    9200: ("Elasticsearch", "crit", "認証なし公開で全インデックスが漏洩する。",
+           "Unauthenticated exposure leaks every index."),
+    3389: ("RDP", "high", "リモートデスクトップ。総当たりや脆弱性で乗っ取られる。",
+           "Remote desktop; brute force or exploits lead to takeover."),
+    8080: ("HTTP-alt", "med", "管理画面・プロキシが多い。Web攻撃面。",
+           "Often admin UIs or proxies; a web attack surface."),
+    5000: ("HTTP(app)", "med", "アプリサーバー。今回の検証対象(脆弱Webアプリ)。",
+           "App server; the target web app in this lab."),
+    5001: ("HTTP(internal)", "info", "内部用ポート。想定外に外から見えると情報漏洩。",
+           "Internal port; unexpected external exposure leaks info."),
+}
+
+# UI strings for the two supported languages. The agent run log itself
+# (turn / tool_call / tool_result) stays as-is in both -- it is technical
+# wire output, not UI chrome.
+I18N = {
+    "ja": {
+        "sub": "// 最小ReActペンテストエージェント",
+        "tagline": "http_request と report_finding の2ツールだけで駆動する自作エージェント &mdash; モックLLM(オフライン)で検証",
+        "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; 実行",
+        "idle": "(未実行) &mdash; シナリオを選んで「実行」を押してください",
+        "connecting": "接続中...", "queued": "待機", "running": "実行中...",
+        "aborted": "中断", "noFinding": "検知なし",
+        "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
+        "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
+        "reconHdr": "ポートマップ(開放ポート × リスク)",
+        "reconLiveHdr": "&#9679; ポートスキャン中(開放ポートを順次検出)",
+        "reconSummary": "host {host} &mdash; 開放 {open} / 検査 {total} ポート",
+        "portOpen": "開放", "portClosed": "閉",
+        "rotateBtn": "\u27F2 回転", "replayBtn": "\u25B6 攻撃リプレイ",
+        "globeBtn": "\U0001F30F 地球儀", "planeBtn": "\u25A6 平面",
+        "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
+        "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
+        "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
+        "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
+        "riskTitle": "&#9760; リスクサマリー &mdash; {runs}シナリオ実行 / 検知 {found}件",
+        "chipCrit": "致命的 {n}", "chipHigh": "高 {n}", "chipNone": "検知なし {n}",
+        "err": "エラー", "connErr": "通信エラー",
+        "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
+    },
+    "en": {
+        "sub": "// minimal ReAct pentest agent",
+        "tagline": "A from-scratch agent driven by just two tools, http_request and report_finding &mdash; verified against an offline mock LLM",
+        "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; Run",
+        "idle": "(not run) &mdash; pick a scenario and press Run",
+        "connecting": "connecting...", "queued": "Queued", "running": "Running...",
+        "aborted": "aborted", "noFinding": "No finding",
+        "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
+        "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
+        "reconHdr": "Port map (open ports x risk)",
+        "reconLiveHdr": "&#9679; scanning ports (open ports appear as found)",
+        "reconSummary": "host {host} &mdash; {open} open / {total} probed",
+        "portOpen": "OPEN", "portClosed": "closed",
+        "rotateBtn": "\u27F2 Rotate", "replayBtn": "\u25B6 Replay attack",
+        "globeBtn": "\U0001F30F Globe", "planeBtn": "\u25A6 Plane",
+        "graphHdr": "&#11043; Knowledge graph (Fact-Intent) &mdash; {runs} runs / {facts} facts (accumulated across runs)",
+        "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
+        "liveHdr": "&#9679; Agent run log (live)",
+        "logToggle": "Show agent run log ({n} turns)",
+        "riskTitle": "&#9760; Risk summary &mdash; {runs} scenarios run / {found} findings",
+        "chipCrit": "CRITICAL {n}", "chipHigh": "HIGH {n}", "chipNone": "No finding {n}",
+        "err": "Error", "connErr": "Connection error",
+        "disconnected": "Connection lost. Check that the GUI / target app are running.",
+    },
+}
+
+PAGE = """
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Claude Agent PoC</title>
+<style>
+  /* NERV-inspired palette: warm black, amber text, orange/red accents.
+     Var names --green/--cyan are kept to avoid churn; they now hold the
+     NERV orange (primary) and amber (secondary). */
+  :root {
+    --bg: #080604; --panel: #120b06; --panel2: #170d07; --line: #43280f;
+    --fg: #ffd9a8; --dim: #9a7549; --green: #ff6a00; --cyan: #ffb020;
+    --crit: #ff2d2d; --high: #ff7a1a; --med: #ffc23b;
+    --mx: 50%; --my: 28%; --par-x: 0px; --par-y: 0px;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: "DejaVu Sans Mono", "Courier New", monospace; background: var(--bg);
+         color: var(--fg); max-width: 1000px; margin: 0 auto; padding: 1.5rem; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,106,0,0.03) 0 1px, transparent 1px 3px),
+      linear-gradient(rgba(255,106,0,0.035) 1px, transparent 1px) var(--par-x) var(--par-y) / 44px 44px,
+      linear-gradient(90deg, rgba(255,106,0,0.035) 1px, transparent 1px) var(--par-x) var(--par-y) / 44px 44px;
+    transition: background-position 0.12s ease-out; }
+  #spotlight { position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(280px circle at var(--mx) var(--my),
+      rgba(255,106,0,0.12), rgba(255,45,45,0.05) 45%, transparent 72%);
+    transition: background 0.08s linear; }
+  .wrap { position: relative; z-index: 1; }
+  .langbar { text-align: right; margin-bottom: 0.3rem; }
+  .langbar a { color: var(--dim); text-decoration: none; font-size: 12px; padding: 0.1rem 0.4rem;
+    border: 1px solid var(--line); border-radius: 3px; margin-left: 0.3rem; }
+  .langbar a.on { color: var(--green); border-color: var(--green); }
+  h1 { font-size: 1.25rem; letter-spacing: 2px; color: var(--green);
+       text-shadow: 0 0 10px rgba(255,106,0,0.6); margin: 0 0 0.2rem; }
+  h1 .hex { color: var(--crit); text-shadow: 0 0 10px rgba(255,45,45,0.7); }
+  h1 .sub { color: var(--cyan); text-shadow: 0 0 8px rgba(255,176,32,0.4); }
+  .reticle { vertical-align: middle; fill: none; }
+  .reticle .rspin { stroke: var(--crit); stroke-width: 2; transform-origin: 20px 20px;
+    animation: spin 9s linear infinite; }
+  .reticle .rspin2 { stroke: var(--high); stroke-width: 1.4; transform-origin: 20px 20px;
+    animation: spin 6s linear infinite reverse; }
+  .reticle .rtick { stroke: var(--high); stroke-width: 1.6; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes scan { 0% { top: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; }
+    100% { top: 100%; opacity: 0; } }
+  @keyframes xpulse { 0%,100% { opacity: 0.35; } 50% { opacity: 1; } }
+  .hazard { height: 7px; margin: 0.4rem 0 1rem; border-radius: 2px;
+    background: repeating-linear-gradient(45deg, var(--high) 0 10px, #140a03 10px 20px);
+    animation: haz 1.1s linear infinite; }
+  @keyframes haz { to { background-position: 28px 0; } }
+  .tagline { color: var(--dim); font-size: 12px; margin-bottom: 0.4rem; }
+  .controls { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.8rem; }
+  .controls label { color: var(--cyan); font-size: 12px; }
+  input[type=text], select { background: #000; color: var(--green); border: 1px solid var(--line);
+    padding: 0.4rem 0.5rem; border-radius: 4px; font-family: inherit; font-size: 13px; }
+  input[type=text] { width: 230px; }
+  button { padding: 0.45rem 1.3rem; background: transparent; color: var(--green);
+    border: 1px solid var(--green); border-radius: 4px; cursor: pointer; font-family: inherit;
+    letter-spacing: 1px; text-shadow: 0 0 6px rgba(255,106,0,0.5); }
+  button:hover:not(:disabled) { background: rgba(255,106,0,0.12); }
+  button:disabled { color: var(--dim); border-color: var(--line); text-shadow: none; cursor: wait; }
+
+  /* pipeline */
+  .pipeline { display: flex; align-items: stretch; gap: 0; margin: 1.3rem 0 0.6rem; flex-wrap: wrap; }
+  .stage { flex: 1 1 0; min-width: 120px; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 6px; padding: 0.6rem 0.7rem; position: relative; }
+  .arrow { display: flex; align-items: center; color: var(--dim); padding: 0 0.5rem; font-size: 1.2rem; }
+  .stage .sname { font-size: 13px; color: var(--fg); letter-spacing: 1px; }
+  .stage .sstat { font-size: 11px; margin-top: 0.35rem; }
+  .stage.queued { opacity: 0.55; }
+  .stage.running { border-color: var(--cyan); box-shadow: 0 0 12px rgba(255,176,32,0.35);
+    animation: pulse 1s ease-in-out infinite; }
+  .stage.running .sstat { color: var(--cyan); }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 6px rgba(255,176,32,0.25); } 50% { box-shadow: 0 0 16px rgba(255,176,32,0.6); } }
+  .stage.crit { border-color: var(--crit); box-shadow: 0 0 12px rgba(255,45,45,0.35); }
+  .stage.crit .sstat { color: var(--crit); }
+  .stage.high { border-color: var(--high); box-shadow: 0 0 10px rgba(255,122,26,0.3); }
+  .stage.high .sstat { color: var(--high); }
+  .stage.info { border-color: var(--cyan); }
+  .stage.info .sstat { color: var(--cyan); }
+
+  /* risk summary */
+  .risk-summary { display: flex; gap: 0.8rem; flex-wrap: wrap; margin: 0.8rem 0 0.4rem;
+    background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--crit);
+    border-radius: 6px; padding: 0.8rem 1rem; }
+  .risk-summary .rtitle { color: var(--crit); font-size: 13px; letter-spacing: 1px; width: 100%; }
+  .chip { font-size: 12px; padding: 0.2rem 0.6rem; border-radius: 12px; border: 1px solid; }
+  .chip.crit { color: var(--crit); border-color: var(--crit); }
+  .chip.high { color: var(--high); border-color: var(--high); }
+  .chip.info { color: var(--cyan); border-color: var(--cyan); }
+
+  /* result card */
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 0.9rem 1rem; margin-top: 0.9rem; }
+  .card .chead { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: bold; letter-spacing: 1px; padding: 0.15rem 0.55rem;
+    border-radius: 4px; }
+  .badge.crit { background: var(--crit); color: #140208; }
+  .badge.high { background: var(--high); color: #1a0d00; }
+  .badge.med { background: var(--med); color: #1a1500; }
+  .badge.info { background: var(--cyan); color: #04141a; }
+  .badge.running { background: transparent; color: var(--cyan); border: 1px solid var(--cyan);
+    animation: pulse 1s ease-in-out infinite; }
+  .card .ctitle { color: var(--fg); font-size: 14px; }
+  .outcome { font-size: 11px; font-weight: bold; letter-spacing: 1px; padding: 0.15rem 0.55rem;
+    border-radius: 4px; border: 1px solid; }
+  .outcome.crit { color: var(--crit); border-color: var(--crit); }
+  .outcome.high { color: var(--high); border-color: var(--high); }
+  .outcome.med { color: var(--med); border-color: var(--med); }
+  .outcome.info { color: var(--cyan); border-color: var(--cyan); }
+  .card .risk { color: var(--high); font-size: 12.5px; margin: 0.6rem 0 0.3rem; line-height: 1.5;
+    border-left: 2px solid var(--high); padding-left: 0.7rem; }
+  .card .impact { font-size: 12.5px; margin: 0.3rem 0 0.6rem; line-height: 1.6;
+    padding-left: 0.7rem; border-left: 2px solid var(--crit); color: #ffb3c4; }
+  .card .impact.high { border-left-color: var(--high); color: #ffd0a6; }
+  .card .impact.info { border-left-color: var(--cyan); color: #a9ecff; }
+  .soutcome { font-size: 10px; margin-top: 0.3rem; color: inherit; opacity: 0.95; }
+  .card .cmeta { color: var(--dim); font-size: 11px; margin-bottom: 0.3rem; }
+  pre.ev, pre.log { background: #000; border: 1px solid var(--line); border-radius: 4px;
+    color: #ffcf9a; font-size: 12px; padding: 0.7rem; margin: 0.4rem 0 0; overflow: auto;
+    max-height: 260px; white-space: pre-wrap; word-break: break-all; }
+  details { margin-top: 0.5rem; } summary { color: var(--cyan); cursor: pointer; font-size: 12px; }
+  .banner { color: var(--dim); font-size: 12px; padding: 0.5rem; }
+  .livewrap { margin-top: 0.5rem; }
+  .livehdr { color: var(--cyan); font-size: 11px; margin-bottom: 0.2rem; }
+  pre.log.live { border-color: var(--cyan); box-shadow: 0 0 8px rgba(255,176,32,0.15); min-height: 48px; }
+  /* recon port map */
+  .reconhdr { color: var(--cyan); font-size: 11px; margin: 0.5rem 0 0.4rem; }
+  .portmap { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0.5rem; }
+  .ptile { border: 1px solid var(--line); border-radius: 5px; padding: 0.5rem 0.6rem;
+    background: #0a0e16; }
+  .ptile.closed { opacity: 0.4; }
+  .ptile .pport { font-size: 13px; color: var(--fg); font-weight: bold; }
+  .ptile .psvc { font-size: 11px; color: var(--dim); }
+  .ptile .pstat { font-size: 10px; letter-spacing: 1px; margin: 0.25rem 0; }
+  .ptile .pdesc { font-size: 11px; line-height: 1.45; margin-top: 0.3rem; }
+  .ptile .pbanner { font-size: 10px; color: #ffcf9a; font-family: inherit;
+    word-break: break-all; margin-top: 0.25rem; }
+  .ptile .emg { font-size: 9px; letter-spacing: 2px; font-weight: bold;
+    color: var(--crit); margin-bottom: 0.25rem; }
+  .ptile.high .emg { color: var(--high); }
+  .ptile.crit { border-color: var(--crit); background: rgba(255,45,45,0.13);
+    box-shadow: 0 0 10px rgba(255,45,45,0.3); }
+  .ptile.crit .pstat, .ptile.crit .pdesc { color: var(--crit); }
+  .ptile.high { border-color: var(--high); background: rgba(255,122,26,0.08); }
+  .ptile.high .pstat, .ptile.high .pdesc { color: var(--high); }
+  .ptile.med { border-color: var(--med); }
+  .ptile.med .pstat, .ptile.med .pdesc { color: var(--med); }
+  .ptile.info { border-color: var(--cyan); }
+  .ptile.info .pstat, .ptile.info .pdesc { color: var(--cyan); }
+  .ptile.appear { animation: tilein 0.35s ease-out; }
+  @keyframes tilein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  /* NIRVANA-style 3D port plane (three.js) */
+  .recscene { position: relative; width: 100%; height: 320px; margin: 0.4rem 0 0.7rem;
+    border: 1px solid var(--line); border-radius: 6px;
+    background: radial-gradient(120% 90% at 50% 10%, #160d06, #080604); overflow: hidden; }
+  .recscene canvas { display: block; }
+  .scanbar { height: 5px; margin-top: 0.3rem; background: #1c1108; border-radius: 3px; overflow: hidden; }
+  .scanbar-fill { height: 100%; background: linear-gradient(90deg, var(--high), var(--green));
+    box-shadow: 0 0 8px var(--high); transition: width 0.15s ease-out; }
+  /* attack-route overlay (from -> to) on the 3D scene */
+  .recroutes { position: absolute; top: 8px; left: 10px; z-index: 2; pointer-events: none;
+    background: rgba(8,6,4,0.82); border: 1px solid var(--high); border-radius: 5px;
+    padding: 0.5rem 0.7rem; font-size: 13px; max-width: 66%; }
+  .recroutes .rr-title { color: var(--high); letter-spacing: 1px; margin-bottom: 0.3rem; font-size: 12px; }
+  .recroutes .rr-row { color: var(--fg); line-height: 1.75; white-space: nowrap; font-weight: bold; }
+  .recroutes .rr-row .src { color: var(--crit); }
+  .recroutes .rr-row .dst.crit { color: var(--crit); } .recroutes .rr-row .dst.high { color: var(--high); }
+  .recroutes .rr-row .dst.med { color: var(--med); } .recroutes .rr-row .dst.info { color: var(--cyan); }
+  .recroutes .rr-hit { color: #140208; background: var(--crit); border-radius: 3px;
+    padding: 0 0.3rem; margin-left: 0.3rem; font-weight: bold; animation: xpulse 1s ease-in-out infinite; }
+  .recctrl { position: absolute; top: 8px; right: 10px; z-index: 3; display: flex; gap: 0.4rem; }
+  .recctrl button { font-size: 11px; padding: 0.25rem 0.6rem; background: rgba(8,6,4,0.8);
+    color: var(--dim); border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
+    font-family: inherit; letter-spacing: 0.5px; text-shadow: none; }
+  .recctrl button:hover { color: var(--high); border-color: var(--high); }
+  .recctrl button.on { color: var(--green); border-color: var(--green);
+    box-shadow: 0 0 6px rgba(255,106,0,0.4); }
+  /* live attack feed (ticker) */
+  .recfeed { position: absolute; bottom: 8px; left: 10px; z-index: 2; pointer-events: none;
+    font-size: 11px; max-width: 70%; }
+  .recfeed .fl { color: var(--fg); line-height: 1.55; white-space: nowrap;
+    text-shadow: 0 0 3px #000; animation: tilein 0.3s ease-out; }
+  .recfeed .ft { color: var(--dim); }
+  .recfeed .fv { color: #140208; background: var(--crit); border-radius: 3px; padding: 0 0.3rem; font-weight: bold; }
+  .recfeed .fp { color: var(--cyan); }
+  /* Fact-Intent knowledge graph (absorbed from Cairn) */
+  .graphwrap { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line);
+    border-left: 3px solid var(--green); border-radius: 6px; padding: 0.8rem 1rem; margin-top: 0.9rem; }
+  .gscan { position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--high), transparent);
+    box-shadow: 0 0 12px var(--high); animation: scan 4.5s ease-in-out infinite; }
+  .kgraph .gx { animation: xpulse 5s ease-in-out infinite; }
+  .graphwrap::before, .graphwrap::after { content: ""; position: absolute; width: 18px; height: 18px;
+    pointer-events: none; }
+  .graphwrap::before { top: 5px; right: 5px; border-top: 2px solid var(--high); border-right: 2px solid var(--high); }
+  .graphwrap::after { bottom: 5px; left: 5px; border-bottom: 2px solid var(--high); border-left: 2px solid var(--high); }
+  .kgraph .gx { stroke: rgba(255,106,0,0.20); stroke-width: 1; }
+  .ghdr { color: var(--green); font-size: 12px; letter-spacing: 1px; margin-bottom: 0.5rem;
+    text-shadow: 0 0 6px rgba(255,106,0,0.4); }
+  svg.kgraph { display: block; }
+  .kgraph .gnode rect { fill: #140d07; stroke-width: 1.4; }
+  .kgraph .gnode text { fill: var(--fg); font-family: inherit; font-size: 11px; }
+  .kgraph .gnode.host rect { stroke: var(--green); } .kgraph .gnode.host text { fill: var(--green); }
+  .kgraph .gnode.crit rect { stroke: var(--crit); fill: rgba(255,45,45,0.12); }
+  .kgraph .gnode.crit text { fill: var(--crit); }
+  .kgraph .gnode.high rect { stroke: var(--high); } .kgraph .gnode.high text { fill: var(--high); }
+  .kgraph .gnode.med rect { stroke: var(--med); } .kgraph .gnode.med text { fill: var(--med); }
+  .kgraph .gnode.info rect { stroke: var(--cyan); } .kgraph .gnode.info text { fill: var(--cyan); }
+  .kgraph .gedge { fill: none; stroke-width: 1.4; opacity: 0.7; }
+  .kgraph .gedge.crit { stroke: var(--crit); } .kgraph .gedge.high { stroke: var(--high); }
+  .kgraph .gedge.med { stroke: var(--med); } .kgraph .gedge.info { stroke: var(--cyan); }
+</style>
+</head>
+<body>
+<div id="spotlight"></div>
+<div class="wrap">
+  <div class="langbar">
+    <a href="?lang=ja" class="{{ 'on' if lang == 'ja' else '' }}">JA</a>
+    <a href="?lang=en" class="{{ 'on' if lang == 'en' else '' }}">EN</a>
+  </div>
+  <h1><svg class="reticle" viewBox="0 0 40 40" width="26" height="26" aria-hidden="true">
+    <polygon class="rspin" points="20,4 33,11.5 33,28.5 20,36 7,28.5 7,11.5"/>
+    <circle class="rspin2" cx="20" cy="20" r="6.5"/>
+    <path class="rtick" d="M20,0 v5 M20,35 v5 M0,20 h5 M35,20 h5"/>
+  </svg> CLAUDE AGENT PoC <span class="sub">{{ t.sub }}</span></h1>
+  <div class="tagline">{{ t.tagline | safe }}</div>
+  <div class="hazard"></div>
+  <div class="controls">
+    <label>{{ t.target }}</label>
+    <input type="text" id="target" value="http://127.0.0.1:5000">
+    <label>{{ t.scenario }}</label>
+    <select id="scenario">
+      <option value="{{ recon_key }}">{{ recon_label }}</option>
+      {% for key, s in scenarios.items() %}
+      <option value="{{ key }}">{{ s.label_en if lang == 'en' else s.label }}</option>
+      {% endfor %}
+      <option value="{{ all_key }}" selected>{{ all_label }}</option>
+    </select>
+    <button id="runBtn" onclick="runAgent()">{{ t.run | safe }}</button>
+  </div>
+  <div id="pipeline"></div>
+  <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
+</div>
+<script src="/vendor/three.min.js"></script>
+<script>
+const SCEN = {{ scenarios | tojson }};
+const ALL_SEQ = {{ all_seq | tojson }};
+const ALL_KEY = {{ all_key | tojson }};
+const RECON_KEY = {{ recon_key | tojson }};
+const LANG = {{ lang | tojson }};
+const T = {{ t | tojson }};
+// recon is a pseudo-scenario (not an agent mock); give it display meta.
+SCEN[RECON_KEY] = {{ recon_meta | tojson }};
+
+// Mouse-driven background: an orange spotlight follows the cursor and the grid
+// shifts with a slight parallax (NERV console feel).
+(function () {
+  const root = document.documentElement.style;
+  let raf = 0, mx = 50, my = 28, px = 0, py = 0;
+  function apply() {
+    raf = 0;
+    root.setProperty('--mx', mx + '%');
+    root.setProperty('--my', my + '%');
+    root.setProperty('--par-x', px.toFixed(1) + 'px');
+    root.setProperty('--par-y', py.toFixed(1) + 'px');
+  }
+  window.addEventListener('mousemove', (e) => {
+    const fx = e.clientX / window.innerWidth, fy = e.clientY / window.innerHeight;
+    mx = fx * 100; my = fy * 100;
+    px = (fx - 0.5) * 18; py = (fy - 0.5) * 18;
+    if (!raf) raf = requestAnimationFrame(apply);
+  });
+})();
+
+function esc(s) {
+  return String(s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+}
+function tfmt(s, vars) {
+  return s.replace(/\\{(\\w+)\\}/g, (m, k) => (vars && k in vars) ? vars[k] : m);
+}
+function scenLabel(key) {
+  const s = SCEN[key] || {};
+  return (LANG === 'en' ? s.label_en : s.label) || key;
+}
+function scenRisk(run) {
+  return (LANG === 'en' ? run.risk_en : run.risk) || '';
+}
+function scenImpact(run) {
+  return (LANG === 'en' ? run.impact_en : run.impact) || '';
+}
+function scenOutcome(run) {
+  return (LANG === 'en' ? run.outcome_en : run.outcome) || '';
+}
+function sevClass(finding) {
+  if (!finding) return 'info';
+  const s = (finding.severity || '').toUpperCase();
+  if (s === 'CRITICAL') return 'crit';
+  if (s === 'HIGH') return 'high';
+  if (s === 'MEDIUM') return 'med';
+  return 'info';
+}
+function sevLabel(finding) {
+  if (!finding) return T.noFinding;
+  const s = (finding.severity || '').toUpperCase();
+  return ({CRITICAL: T.sevCritical, HIGH: T.sevHigh, MEDIUM: T.sevMedium})[s] || s;
+}
+function plannedKeys(scenario) {
+  return scenario === ALL_KEY ? ALL_SEQ.slice() : [scenario];
+}
+function renderPipeline(keys, states) {
+  // states: array aligned with keys, each {cls, text}
+  const parts = [];
+  keys.forEach((k, i) => {
+    const st = states[i] || {cls: 'queued', text: T.queued};
+    const name = (SCEN[k] && SCEN[k].stage) || k;
+    const outcome = st.outcome
+      ? `<div class="soutcome">&#8627; ${esc(st.outcome)}</div>` : '';
+    parts.push(`<div class="stage ${st.cls}"><div class="sname">${esc(name)}</div>`
+      + `<div class="sstat">${esc(st.text)}</div>${outcome}</div>`);
+    if (i < keys.length - 1) parts.push(`<div class="arrow">&#9654;</div>`);
+  });
+  document.getElementById('pipeline').innerHTML = `<div class="pipeline">${parts.join('')}</div>`;
+}
+function formatEvent(ev) {
+  if (ev.kind === 'tool_call')
+    return `[turn ${ev.detail.turn}] tool_call: ${ev.detail.name}(${JSON.stringify(ev.detail.args)})`;
+  if (ev.kind === 'tool_result')
+    return `[turn ${ev.detail.turn}] tool_result: status=${ev.detail.result.status_code} body=${JSON.stringify(ev.detail.result.body_excerpt).slice(0,200)}`;
+  if (ev.kind === 'finding')
+    return `[turn ${ev.detail.turn}] FINDING: ${ev.detail.finding.title} (${ev.detail.finding.severity})`;
+  if (ev.kind === 'assistant_text')
+    return `[turn ${ev.detail.turn}] assistant: ${ev.detail.text}`;
+  return '';
+}
+// --- live state ---
+let LIVE = null;  // {keys, states, runs, es}
+
+function levelLabel(level) {
+  return ({crit: T.sevCritical, high: T.sevHigh, med: T.sevMedium, info: 'INFO'})[level] || level;
+}
+function portTile(p) {
+  const cls = p.open ? p.level : 'closed';
+  const stat = p.open ? T.portOpen : T.portClosed;
+  const desc = p.open ? (LANG === 'en' ? p.desc_en : p.desc) : '';
+  const emg = (p.open && (p.level === 'crit' || p.level === 'high'))
+    ? `<div class="emg">&#9660; EMERGENCY</div>` : '';
+  const tri = p.open ? '&#9660; ' : '';
+  return `<div class="ptile ${cls}${p.open ? ' appear' : ''}">`
+    + emg
+    + `<div class="pport">:${p.port} <span class="psvc">${esc(p.service)}</span></div>`
+    + `<div class="pstat">${tri}${esc(stat)}</div>`
+    + (p.open && p.banner ? `<div class="pbanner">${esc(p.banner)}</div>` : '')
+    + (desc ? `<div class="pdesc">&#9888; ${esc(desc)}</div>` : '')
+    + `</div>`;
+}
+function reconShell(idx) {
+  return `<div class="card" id="card-${idx}">`
+    + `<div class="chead"><span class="badge info" id="badge-${idx}">${esc(T.queued)}</span>`
+    + `<span class="outcome" id="outcome-${idx}" style="display:none"></span>`
+    + `<span class="ctitle" id="ctitle-${idx}">${esc(scenLabel(RECON_KEY))}</span></div>`
+    + `<div class="reconhdr" id="reconhdr-${idx}">${T.reconLiveHdr}</div>`
+    + `<div class="recscene" id="recscene-${idx}"></div>`
+    + `<div class="portmap" id="portmap-${idx}"></div>`
+    + `</div>`;
+}
+// NIRVANA-style 3D port plane (three.js). Responding (open) ports rise as
+// glowing hex pillars on a perspective grid; drag to orbit, auto-rotates.
+const HEXCOL = {crit: 0xff2d2d, high: 0xff7a1a, med: 0xffc23b, info: 0xffb020, closed: 0x3a2410};
+let RECON3D = null;           // {renderer, raf, dispose}
+let RECON_MODE = 'plane';     // 'plane' | 'globe' (pewview-style)
+let RECON_LASTRUN = null, RECON_CONTAINER = null, RECON_VULN = {};
+const GLOBE_R = 34;
+// lat/long (deg) -> point on a sphere of radius r
+function llToVec(lat, lon, r) {
+  const phi = (90 - lat) * Math.PI / 180, theta = (lon + 180) * Math.PI / 180;
+  return new THREE.Vector3(
+    -r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+}
+// great-circle-ish arc between two surface points, lifted above the surface
+function greatCircleCurve(a, b, r, lift, n) {
+  const va = a.clone().normalize(), vb = b.clone().normalize(), pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, v = va.clone().lerp(vb, t).normalize();
+    pts.push(v.multiplyScalar(r + Math.sin(t * Math.PI) * lift));
+  }
+  return new THREE.CatmullRomCurve3(pts);
+}
+
+function buildReconScene(container, run, mode) {
+  if (RECON3D) { RECON3D.dispose(); RECON3D = null; }
+  if (typeof THREE === 'undefined') return;  // vendor script missing -> skip
+  RECON_MODE = mode || RECON_MODE;
+  RECON_LASTRUN = run; RECON_CONTAINER = container;
+  const globe = (RECON_MODE === 'globe');
+  const W = container.clientWidth || 840, H = 320;
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x080604, 0.005);  // lighter fog -> clearer colors
+  const camera = new THREE.PerspectiveCamera(globe ? 42 : 54, W / H, 0.1, 400);
+  if (globe) { camera.position.set(0, 16, 150); camera.lookAt(0, 3, 0); }
+  else { camera.position.set(-10, 72, 132); camera.lookAt(-22, 9, -4); }
+  const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(W, H);
+  container.innerHTML = '';
+  container.appendChild(renderer.domElement);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+  const key = new THREE.PointLight(0xffb060, 1.4, 320); key.position.set(0, 64, 48); scene.add(key);
+  const group = new THREE.Group(); scene.add(group);
+  // starfield (both modes)
+  (function () {
+    const n = 420, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const r = 120 + Math.random() * 120, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      pos[i * 3 + 1] = (globe ? r * Math.cos(ph) : Math.abs(r * Math.cos(ph)) * 0.6 + 4);
+      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({
+      color: 0xffb020, size: 0.9, transparent: true, opacity: 0.6, sizeAttenuation: true})));
+  })();
+  let radar = null;
+  if (globe) {
+    // wireframe Earth + lat/long grid
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R, 40, 28),
+      new THREE.MeshStandardMaterial({color: 0x120b06, emissive: 0x2a1708,
+        emissiveIntensity: 0.6, roughness: 0.9, metalness: 0.1})));
+    group.add(new THREE.LineSegments(
+      new THREE.WireframeGeometry(new THREE.SphereGeometry(GLOBE_R + 0.2, 24, 16)),
+      new THREE.LineBasicMaterial({color: 0xff7a1a, transparent: true, opacity: 0.3})));
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(GLOBE_R + 6, 20, 14),
+      new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.06})));
+  } else {
+    // grid plane + enclosing dome + ground radar sweep
+    const grid = new THREE.GridHelper(120, 24, 0xff6a00, 0x5a3410);
+    grid.material.transparent = true; grid.material.opacity = 0.35; group.add(grid);
+    group.add(new THREE.Mesh(
+      new THREE.SphereGeometry(92, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshBasicMaterial({color: 0xff6a00, wireframe: true, transparent: true, opacity: 0.08})));
+    radar = new THREE.Mesh(
+      new THREE.CircleGeometry(90, 40, 0, 0.5),
+      new THREE.MeshBasicMaterial({color: 0xff7a1a, transparent: true, opacity: 0.1,
+        side: THREE.DoubleSide, depthWrite: false}));
+    radar.rotation.x = -Math.PI / 2; radar.position.y = 0.3; group.add(radar);
+  }
+  // ports -> hex pillars; open sorted toward the front/center
+  const order = {crit: 3, high: 2, med: 1, info: 0};
+  const ports = (run.ports || []).slice().sort((a, b) => {
+    if (a.open !== b.open) return a.open ? -1 : 1;
+    return (order[b.level] || 0) - (order[a.level] || 0);
+  });
+  const C = 5;
+  const targets = [];  // open-port tops, for attack arcs
+  const hexByPort = {};  // port -> {mat, baseEmissive, pos}
+  const chost = run.host || '127.0.0.1';
+  // soft radial glow texture (shared) for additive halos
+  const glowTex = (function () {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.3, 'rgba(255,255,255,0.6)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(cv);
+  })();
+  function makeGlow(color, size) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false}));
+    s.scale.setScalar(size);
+    return s;
+  }
+  if (globe) {
+    const openP = ports.filter(p => p.open);
+    // target host markers on the front hemisphere (lon -95 faces the camera)
+    const baseLat = 22, baseLon = -95;
+    openP.forEach((p, i) => {
+      const lat = baseLat + (i - (openP.length - 1) / 2) * 20;
+      const pos = llToVec(lat, baseLon, GLOBE_R + 2.5);
+      const col3 = HEXCOL[p.level];
+      const mat = new THREE.MeshStandardMaterial({color: col3, emissive: col3,
+        emissiveIntensity: 1.0, roughness: 0.3, metalness: 0.1});
+      const m = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 16), mat);
+      m.position.copy(pos); group.add(m);
+      m.add(makeGlow(col3, 11));
+      group.add(new THREE.Line(  // pin from surface to marker
+        new THREE.BufferGeometry().setFromPoints([llToVec(lat, baseLon, GLOBE_R), pos]),
+        new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: 0.6})));
+      const lp = pos.clone().multiplyScalar(1.26);  // label pushed clearly outward
+      group.add(makeLabel(chost + ':' + p.port, lp.x, lp.y, lp.z, col3));
+      targets.push({pos: pos.clone(), color: col3, port: p.port});
+      hexByPort[p.port] = {mat, baseEmissive: 1.0, pos: pos.clone()};
+    });
+  } else ports.forEach((p, i) => {
+    const col = i % C, row = Math.floor(i / C);
+    const x = (col - (C - 1) / 2) * 30;   // wider spacing so labels don't overlap
+    const z = 30 - row * 28;
+    const lvl = p.open ? p.level : 'closed';
+    const col3 = HEXCOL[lvl];
+    const hgt = p.open ? (lvl === 'crit' ? 20 : lvl === 'high' ? 15 : 10) : 1.2;
+    const geo = new THREE.CylinderGeometry(7, 7, hgt, 6);
+    const emissiveBase = p.open ? 1.0 : 0.06;
+    const mat = new THREE.MeshStandardMaterial({
+      color: col3, emissive: col3,
+      emissiveIntensity: emissiveBase,
+      transparent: true, opacity: p.open ? 1.0 : 0.4,
+      metalness: 0.15, roughness: 0.25,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, hgt / 2, z);
+    group.add(mesh);
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(geo),
+      new THREE.LineBasicMaterial({color: col3, transparent: true, opacity: p.open ? 1.0 : 0.3}));
+    edges.position.copy(mesh.position); group.add(edges);
+    if (p.open) {
+      // show the full address (host:port) above the pillar for clarity
+      group.add(makeLabel(chost + ':' + p.port, x, hgt + 9, z, col3));
+      targets.push({pos: new THREE.Vector3(x, hgt, z), color: col3, port: p.port});
+      hexByPort[p.port] = {mat, baseEmissive: emissiveBase, pos: new THREE.Vector3(x, hgt, z)};
+    }
+  });
+  // --- attack arcs: an attacker lobs trajectories onto each open port, with a
+  // glowing pulse travelling along each arc (NIRVANA-style) ---
+  // Attacker source uses a documentation IP (RFC 5737, non-routable) for the demo.
+  const ATTACKER_ADDR = '203.0.113.66';
+  const host = run.host || '127.0.0.1';
+  const attacker = globe ? llToVec(-28, -55, GLOBE_R + 2.5)   // front-hemisphere origin
+                         : new THREE.Vector3(-78, 4, 56);
+  const am = new THREE.Mesh(
+    new THREE.OctahedronGeometry(globe ? 2.6 : 4),
+    new THREE.MeshStandardMaterial({color: 0xff2d2d, emissive: 0xff2d2d, emissiveIntensity: 0.9}));
+  am.position.copy(attacker); group.add(am);
+  am.add(makeGlow(0xff2d2d, globe ? 9 : 16));
+  const amLabel = globe ? attacker.clone().multiplyScalar(1.14) : attacker.clone().add(new THREE.Vector3(0, 9, 0));
+  group.add(makeLabel('ATTACKER ' + ATTACKER_ADDR, amLabel.x, amLabel.y, amLabel.z, 0xff2d2d));
+  // from -> to route overlay (HTML) on top of the canvas
+  const routeEl = document.createElement('div');
+  routeEl.className = 'recroutes';
+  function renderRoutes(vmap) {
+    vmap = vmap || {};
+    let rows = `<div class="rr-title">&#9876; 攻撃経路 (from &#9654; to)</div>`;
+    targets.forEach(t => {
+      const lvlName = Object.keys(HEXCOL).find(k => HEXCOL[k] === t.color) || 'info';
+      const hit = vmap[t.port] ? `<span class="rr-hit">&#9888; 被弾 HIT</span>` : '';
+      rows += `<div class="rr-row"><span class="src">${ATTACKER_ADDR}</span> &#9654; `
+        + `<span class="dst ${lvlName}">${host}:${t.port}</span>${hit}</div>`;
+    });
+    if (!targets.length) rows += `<div class="rr-row">(開放ポートなし)</div>`;
+    routeEl.innerHTML = rows;
+  }
+  renderRoutes({});
+  container.appendChild(routeEl);
+  // live attack feed (ticker): newest event on top, keep a few lines
+  const feedEl = document.createElement('div');
+  feedEl.className = 'recfeed';
+  const feedLog = [];
+  function pushFeed(port, isV) {
+    const d = new Date();
+    const ts = [d.getHours(), d.getMinutes(), d.getSeconds()]
+      .map(x => String(x).padStart(2, '0')).join(':');
+    const tag = isV
+      ? '<span class="fv">HIT</span>'
+      : '<span class="fp">probe</span>';
+    feedLog.unshift(`<div class="fl"><span class="ft">[${ts}]</span> `
+      + `${ATTACKER_ADDR} &#9654; ${host}:${port} ${tag}</div>`);
+    if (feedLog.length > 6) feedLog.pop();
+    feedEl.innerHTML = feedLog.join('');
+  }
+  container.appendChild(feedEl);
+  const pulses = [];
+  targets.forEach((t, i) => {
+    let curve;
+    if (globe) {
+      curve = greatCircleCurve(attacker, t.pos, GLOBE_R + 2.5, 16, 48);
+    } else {
+      const mid = attacker.clone().lerp(t.pos, 0.5);
+      mid.y += 34 + t.pos.y * 0.5;  // arc apex height
+      curve = new THREE.QuadraticBezierCurve3(attacker.clone(), mid, t.pos.clone());
+    }
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(curve.getPoints(48)),
+      new THREE.LineBasicMaterial({color: t.color, transparent: true, opacity: 0.6}));
+    group.add(line);
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(1.8, 10, 10),
+      new THREE.MeshBasicMaterial({color: t.color}));
+    head.add(makeGlow(t.color, 9));  // additive halo follows the head
+    group.add(head);
+    pulses.push({curve, head, color: t.color, pos: t.pos, port: t.port,
+      t: i / Math.max(1, targets.length)});
+  });
+  // impact shockwaves (ring expands + fades on each landing)
+  const shocks = [];
+  const bursts = [];  // debris particles on impact
+  let vuln = {};  // port -> severity color, set via setVulnerable()
+  function spawnShock(pos, color, big) {
+    if (!globe) {  // ground shockwave ring (plane mode only)
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(1.5, 2.6, 28),
+        new THREE.MeshBasicMaterial({color, transparent: true, opacity: 0.9,
+          side: THREE.DoubleSide, depthWrite: false}));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, 0.6, pos.z);
+      group.add(ring);
+      shocks.push({ring, age: 0, max: big ? 26 : 15, life: 0});
+    }
+    spawnBurst(pos, color, big ? 18 : 10);
+    // bright flash at the impact point
+    const fl = makeGlow(color, big ? 26 : 16);
+    fl.position.set(pos.x, pos.y + 1, pos.z); group.add(fl);
+    shocks.push({ring: fl, age: 0, max: 9, flash: true});
+  }
+  function spawnBurst(pos, color, n) {
+    const cnt = n, p = new Float32Array(cnt * 3), vel = [];
+    for (let i = 0; i < cnt; i++) {
+      p[i * 3] = pos.x; p[i * 3 + 1] = pos.y + 1; p[i * 3 + 2] = pos.z;
+      const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 1.4;
+      vel.push(new THREE.Vector3(Math.cos(a) * sp, 0.8 + Math.random() * 1.6, Math.sin(a) * sp));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({
+      color, size: 2.2, transparent: true, opacity: 1, depthWrite: false,
+      blending: THREE.AdditiveBlending}));
+    group.add(pts);
+    bursts.push({pts, vel, age: 0, max: 40});
+  }
+  // interaction: drag to orbit + slow auto-rotate
+  let dragging = false, px = 0, rotY = 0, auto = false;  // default: static (toggle to rotate)
+  const el = renderer.domElement;
+  el.style.cursor = 'grab';
+  el.addEventListener('pointerdown', e => { dragging = true; auto = false; if (btnRot) btnRot.className = ''; px = e.clientX; el.style.cursor = 'grabbing'; });
+  window.addEventListener('pointerup', () => { dragging = false; el.style.cursor = 'grab'; });
+  window.addEventListener('pointermove', e => { if (dragging) { rotY += (e.clientX - px) * 0.01; px = e.clientX; } });
+  // control bar: toggle auto-rotate + replay the attack
+  const ctrlEl = document.createElement('div');
+  ctrlEl.className = 'recctrl';
+  const btnRot = document.createElement('button');
+  btnRot.innerHTML = T.rotateBtn; btnRot.className = auto ? 'on' : '';
+  btnRot.onclick = () => { auto = !auto; btnRot.className = auto ? 'on' : ''; };
+  const btnRep = document.createElement('button');
+  btnRep.innerHTML = T.replayBtn;
+  btnRep.onclick = () => { pulses.forEach((pl, i) => { pl.t = Math.min(0.4, 0.001 + i * 0.05); }); };
+  const btnMode = document.createElement('button');
+  btnMode.innerHTML = globe ? T.planeBtn : T.globeBtn;  // button shows the OTHER mode
+  btnMode.onclick = () => {
+    const next = globe ? 'plane' : 'globe';
+    buildReconScene(RECON_CONTAINER, RECON_LASTRUN, next);
+    if (RECON3D && RECON3D.setVulnerable) RECON3D.setVulnerable(RECON_VULN);  // re-apply hit state
+  };
+  if (globe) btnMode.className = 'on';
+  ctrlEl.appendChild(btnMode); ctrlEl.appendChild(btnRot); ctrlEl.appendChild(btnRep);
+  container.appendChild(ctrlEl);
+  let raf = 0, clock = 0;
+  function tick() {
+    raf = requestAnimationFrame(tick);
+    clock += 0.016;
+    if (auto) rotY += 0.0028;
+    group.rotation.y = rotY;
+    pulses.forEach(pl => {
+      const prev = pl.t;
+      pl.t += 0.006;
+      if (pl.t >= 1) {  // landed -> impact
+        pl.t -= 1;
+        const isV = vuln[pl.port];
+        spawnShock(pl.pos, isV ? 0xff2d2d : pl.color, !!isV);
+        pushFeed(pl.port, !!isV);
+      }
+      pl.head.position.copy(pl.curve.getPoint(pl.t));
+      pl.head.scale.setScalar(1 + 0.6 * Math.sin(pl.t * Math.PI));
+    });
+    for (let i = shocks.length - 1; i >= 0; i--) {
+      const s = shocks[i]; s.age += 0.9;
+      const k = s.age / s.max;
+      if (s.flash) {
+        s.ring.material.opacity = Math.max(0, 0.85 * (1 - k));
+      } else {
+        s.ring.scale.setScalar(1 + k * 6);
+        s.ring.material.opacity = Math.max(0, 0.9 * (1 - k));
+      }
+      if (k >= 1) {
+        group.remove(s.ring);
+        if (!s.flash && s.ring.geometry) s.ring.geometry.dispose();
+        s.ring.material.dispose(); shocks.splice(i, 1);
+      }
+    }
+    // impact debris particles
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const bu = bursts[i]; bu.age += 1;
+      const arr = bu.pts.geometry.attributes.position.array;
+      for (let j = 0; j < bu.vel.length; j++) {
+        bu.vel[j].y -= 0.07;  // gravity
+        arr[j * 3] += bu.vel[j].x; arr[j * 3 + 1] = Math.max(0.2, arr[j * 3 + 1] + bu.vel[j].y);
+        arr[j * 3 + 2] += bu.vel[j].z;
+      }
+      bu.pts.geometry.attributes.position.needsUpdate = true;
+      bu.pts.material.opacity = Math.max(0, 1 - bu.age / bu.max);
+      if (bu.age >= bu.max) { group.remove(bu.pts); bu.pts.geometry.dispose(); bu.pts.material.dispose(); bursts.splice(i, 1); }
+    }
+    if (radar) radar.rotation.z -= 0.02;  // ground radar sweep (plane mode)
+    // vulnerable hexes throb red
+    Object.keys(vuln).forEach(port => {
+      const h = hexByPort[port];
+      if (h) {
+        h.mat.emissive.setHex(0xff2d2d);
+        h.mat.emissiveIntensity = 0.7 + 0.6 * (0.5 + 0.5 * Math.sin(clock * 4));
+      }
+    });
+    renderer.render(scene, camera);
+  }
+  tick();
+  RECON3D = {
+    renderer, raf,
+    setVulnerable(map) {
+      vuln = map || {};
+      RECON_VULN = vuln;  // remember for mode switches
+      renderRoutes(vuln);  // tag the hit route(s) in the overlay
+      Object.keys(vuln).forEach(port => {
+        const h = hexByPort[port];
+        if (!h) return;
+        const lp = globe ? h.pos.clone().multiplyScalar(1.68)
+                         : new THREE.Vector3(h.pos.x, h.pos.y + 13, h.pos.z);
+        group.add(makeLabel('\u26A0 被弾 HIT', lp.x, lp.y, lp.z, 0xff2d2d));
+      });
+    },
+    dispose() {
+      cancelAnimationFrame(raf);
+      renderer.dispose();
+      if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement);
+    },
+  };
+}
+function makeLabel(text, x, y, z, color) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 112;
+  const g = cv.getContext('2d');
+  g.font = 'bold 60px "DejaVu Sans Mono", monospace';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  // dark outline for contrast, then bright fill + glow
+  g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,0.85)';
+  g.strokeText(text, 256, 58);
+  g.fillStyle = '#' + color.toString(16).padStart(6, '0');
+  g.shadowColor = g.fillStyle; g.shadowBlur = 12;
+  g.fillText(text, 256, 58);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.anisotropy = 4;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({map: tex, transparent: true, depthTest: false}));
+  spr.renderOrder = 10;
+  spr.position.set(x, y, z); spr.scale.set(22, 4.8, 1);
+  return spr;
+}
+function finalizeRecon(idx, run) {
+  const worst = run.worst_level || 'info';
+  const badge = document.getElementById('badge-' + idx);
+  badge.className = 'badge ' + worst;
+  badge.textContent = levelLabel(worst);
+  const o = document.getElementById('outcome-' + idx);
+  o.className = 'outcome ' + worst;
+  o.innerHTML = '&#8627; ' + esc(scenOutcome(run));
+  o.style.display = '';
+  document.getElementById('reconhdr-' + idx).innerHTML =
+    '&#9641; ' + T.reconHdr + ' &mdash; '
+    + tfmt(T.reconSummary, {host: esc(run.host), open: run.open_count, total: run.ports.length});
+  // full sorted map: open first (worst severity first), then closed (dimmed)
+  const order = {crit: 3, high: 2, med: 1, info: 0};
+  const sorted = run.ports.slice().sort((a, b) => {
+    if (a.open !== b.open) return a.open ? -1 : 1;
+    return (order[b.level] || 0) - (order[a.level] || 0);
+  });
+  document.getElementById('portmap-' + idx).innerHTML = sorted.map(portTile).join('');
+  // NIRVANA-style 3D scene (three.js) of the port plane
+  try { buildReconScene(document.getElementById('recscene-' + idx), run); } catch (e) {}
+}
+function stageShell(idx, key) {
+  if (key === RECON_KEY) return reconShell(idx);
+  return `<div class="card" id="card-${idx}">`
+    + `<div class="chead"><span class="badge info" id="badge-${idx}">${esc(T.queued)}</span>`
+    + `<span class="outcome" id="outcome-${idx}" style="display:none"></span>`
+    + `<span class="ctitle" id="ctitle-${idx}">${esc(scenLabel(key))}</span></div>`
+    + `<div class="risk" id="risk-${idx}" style="display:none"></div>`
+    + `<div class="impact" id="impact-${idx}" style="display:none"></div>`
+    + `<div class="cmeta" id="cmeta-${idx}"></div>`
+    + `<div id="ev-${idx}"></div>`
+    + `<div class="livewrap" id="livewrap-${idx}">`
+    + `<div class="livehdr" id="livehdr-${idx}">${T.liveHdr}</div>`
+    + `<pre class="log live" id="live-${idx}"></pre></div>`
+    + `</div>`;
+}
+function setPipe(idx, cls, text, outcome) {
+  LIVE.states[idx] = {cls, text, outcome: outcome || ''};
+  renderPipeline(LIVE.keys, LIVE.states);
+}
+function finalizeCard(idx, run) {
+  const cls = sevClass(run.finding);
+  document.getElementById('badge-' + idx).className = 'badge ' + cls;
+  document.getElementById('badge-' + idx).textContent = sevLabel(run.finding);
+  document.getElementById('ctitle-' + idx).textContent =
+    run.finding ? run.finding.title : scenLabel(run.scenario_key) + ' : ' + T.noFinding;
+  const outcomeText = scenOutcome(run);
+  if (outcomeText && run.finding) {
+    const o = document.getElementById('outcome-' + idx);
+    o.className = 'outcome ' + cls;
+    o.innerHTML = '&#8627; ' + esc(outcomeText);
+    o.style.display = '';
+  }
+  const riskText = scenRisk(run);
+  if (riskText) {
+    const r = document.getElementById('risk-' + idx);
+    r.innerHTML = '&#9888; ' + esc(T.riskPrefix) + ': ' + esc(riskText);
+    r.style.display = '';
+  }
+  const impactText = scenImpact(run);
+  if (impactText && run.finding) {
+    const im = document.getElementById('impact-' + idx);
+    im.className = 'impact ' + cls;
+    im.innerHTML = '&#9939; ' + esc(T.impactPrefix) + ': ' + esc(impactText);
+    im.style.display = '';
+  }
+  document.getElementById('cmeta-' + idx).textContent =
+    `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}`;
+  if (run.finding) {
+    document.getElementById('ev-' + idx).innerHTML =
+      `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
+  }
+  // collapse the live log into a details block
+  const liveText = document.getElementById('live-' + idx).textContent;
+  document.getElementById('livewrap-' + idx).innerHTML =
+    `<details><summary>${esc(tfmt(T.logToggle, {n: run.turns}))}</summary>`
+    + `<pre class="log">${esc(liveText)}</pre></details>`;
+}
+function showRiskSummary(allRuns) {
+  // recon is a scan stage, not an exploit finding -- exclude from the tally.
+  const runs = allRuns.filter(r => r.kind !== 'recon');
+  if (!runs.length) { document.getElementById('risk-summary-slot').innerHTML = ''; return; }
+  const crit = runs.filter(r => sevClass(r.finding) === 'crit').length;
+  const high = runs.filter(r => sevClass(r.finding) === 'high').length;
+  const none = runs.filter(r => !r.finding).length;
+  let chips = '';
+  if (crit) chips += `<span class="chip crit">${esc(tfmt(T.chipCrit, {n: crit}))}</span>`;
+  if (high) chips += `<span class="chip high">${esc(tfmt(T.chipHigh, {n: high}))}</span>`;
+  if (none) chips += `<span class="chip info">${esc(tfmt(T.chipNone, {n: none}))}</span>`;
+  const title = tfmt(T.riskTitle, {runs: runs.length, found: runs.length - none});
+  const html = `<div class="risk-summary"><div class="rtitle">${title}</div>${chips}</div>`;
+  document.getElementById('risk-summary-slot').innerHTML = html;
+}
+function renderGraph(g) {
+  if (!g) return;
+  const colX = [16, 220, 450, 672], rowH = 46, boxW = 156, boxH = 34;
+  const ports = g.ports || [], findings = g.findings || [];
+  const rows = Math.max(1, ports.length, findings.length);
+  const H = rows * rowH + 24;
+  const hostY = H / 2 - boxH / 2;
+  const node = (x, y, cls, label) =>
+    `<g class="gnode ${cls}"><rect x="${x}" y="${y}" width="${boxW}" height="${boxH}" rx="5"/>`
+    + `<text x="${x + 8}" y="${y + boxH / 2 + 4}">${esc((label || '').slice(0, 20))}</text></g>`;
+  const edge = (x1, y1, x2, y2, cls) =>
+    `<path class="gedge ${cls}" d="M${x1},${y1} C${x1 + 40},${y1} ${x2 - 40},${y2} ${x2},${y2}"/>`;
+  const portY = ports.map((_, i) => 12 + i * rowH);
+  const findY = findings.map((_, i) => 12 + i * rowH);
+  let svg = '';
+  // NERV-style crosshair "+" backdrop
+  for (let gx = 40; gx < 820; gx += 88) {
+    for (let gy = 22; gy < H; gy += 44) {
+      svg += `<path class="gx" d="M${gx - 3},${gy} h6 M${gx},${gy - 3} v6"/>`;
+    }
+  }
+  // edges first (under nodes)
+  ports.forEach((p, i) => { svg += edge(colX[0] + boxW, hostY + boxH / 2, colX[1], portY[i] + boxH / 2, p.level); });
+  findings.forEach((fd, i) => {
+    const cls = sevClass({severity: fd.severity});
+    svg += edge(colX[0] + boxW, hostY + boxH / 2, colX[2], findY[i] + boxH / 2, cls);
+    svg += edge(colX[2] + boxW, findY[i] + boxH / 2, colX[3], findY[i] + boxH / 2, cls);
+  });
+  // nodes
+  svg += node(colX[0], hostY, 'host', g.host);
+  ports.forEach((p, i) => { svg += node(colX[1], portY[i], p.level, ':' + p.port + ' ' + p.service); });
+  findings.forEach((fd, i) => {
+    const cls = sevClass({severity: fd.severity});
+    svg += node(colX[2], findY[i], cls, (fd.stage || fd.key) + ': ' + fd.severity);
+    const oc = (LANG === 'en' ? fd.outcome_en : fd.outcome) || '';
+    svg += node(colX[3], findY[i], cls, oc);
+  });
+  const hdr = tfmt(T.graphHdr, {runs: g.runs, facts: g.fact_count});
+  document.getElementById('graph-slot').innerHTML =
+    `<div class="graphwrap"><div class="gscan"></div><div class="ghdr">${hdr}</div>`
+    + `<svg viewBox="0 0 840 ${H}" class="kgraph" width="100%" height="${H}">${svg}</svg></div>`;
+}
+function endRun() {
+  if (LIVE && LIVE.es) LIVE.es.close();
+  document.getElementById('runBtn').disabled = false;
+}
+function runAgent() {
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  const scenario = document.getElementById('scenario').value;
+  const target = document.getElementById('target').value;
+  const url = '/run_stream?scenario=' + encodeURIComponent(scenario)
+    + '&target=' + encodeURIComponent(target);
+  const es = new EventSource(url);
+  LIVE = {keys: [], states: [], runs: [], es};
+  document.getElementById('pipeline').innerHTML = '';
+  document.getElementById('results').innerHTML =
+    `<div id="risk-summary-slot"></div><div id="graph-slot"></div>`
+    + `<div id="cards"><div class="banner">${esc(T.connecting)}</div></div>`;
+
+  es.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'init') {
+      LIVE.keys = m.stages.map(s => s.scenario_key);
+      LIVE.states = LIVE.keys.map(() => ({cls: 'queued', text: T.queued}));
+      LIVE.runs = new Array(LIVE.keys.length).fill(null);
+      renderPipeline(LIVE.keys, LIVE.states);
+      document.getElementById('cards').innerHTML =
+        LIVE.keys.map((k, i) => stageShell(i, k)).join('');
+    } else if (m.type === 'stage_start') {
+      setPipe(m.index, 'running', T.running);
+      const b = document.getElementById('badge-' + m.index);
+      if (b) { b.className = 'badge running'; b.textContent = T.running; }
+    } else if (m.type === 'turn') {
+      const pre = document.getElementById('live-' + m.index);
+      if (pre) {
+        pre.textContent += formatEvent(m.event) + '\\n';
+        pre.scrollTop = pre.scrollHeight;
+      }
+    } else if (m.type === 'recon_port') {
+      // live progress %: update the recon header with a bar
+      if (m.total) {
+        const pct = Math.round(m.done / m.total * 100);
+        const hdr = document.getElementById('reconhdr-' + m.index);
+        if (hdr) {
+          hdr.innerHTML = `${T.reconLiveHdr} &mdash; ${m.done}/${m.total} (${pct}%)`
+            + `<div class="scanbar"><div class="scanbar-fill" style="width:${pct}%"></div></div>`;
+        }
+        setPipe(m.index, 'running', T.running + ' ' + pct + '%');
+      }
+      // live: show each OPEN port as a tile the moment it's discovered
+      if (m.port && m.port.open) {
+        const map = document.getElementById('portmap-' + m.index);
+        if (map) map.insertAdjacentHTML('beforeend', portTile(m.port));
+      }
+    } else if (m.type === 'stage_done') {
+      LIVE.runs[m.index] = m.run;
+      if (m.run.kind === 'recon') {
+        setPipe(m.index, m.run.worst_level || 'info',
+          levelLabel(m.run.worst_level || 'info'), scenOutcome(m.run));
+        finalizeRecon(m.index, m.run);
+      } else {
+        setPipe(m.index, sevClass(m.run.finding), sevLabel(m.run.finding),
+          m.run.finding ? scenOutcome(m.run) : '');
+        finalizeCard(m.index, m.run);
+      }
+    } else if (m.type === 'all_done') {
+      showRiskSummary(LIVE.runs.filter(Boolean));
+      if (m.graph) renderGraph(m.graph);
+      // mark the attacked app port as "hit" if any exploit found a vuln, so
+      // the 3D scene shows a heavier red impact on that hex
+      try {
+        if (RECON3D && RECON3D.setVulnerable) {
+          const hasVuln = LIVE.runs.some(r => r && r.finding);
+          let tport = 5000;
+          const mm = (document.getElementById('target').value || '').match(/:(\\d+)/);
+          if (mm) tport = parseInt(mm[1], 10);
+          RECON3D.setVulnerable(hasVuln ? {[tport]: true} : {});
+        }
+      } catch (e) {}
+      endRun();
+    } else if (m.type === 'error') {
+      const slot = document.getElementById('risk-summary-slot');
+      if (slot) slot.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(m.error)}</div>`;
+      endRun();
+    }
+  };
+  es.onerror = () => {
+    // Stream closed. If we already finished (button re-enabled) this is the
+    // normal EventSource end; otherwise surface a connection error.
+    if (!btn.disabled) return;
+    const slot = document.getElementById('risk-summary-slot');
+    if (slot && LIVE.runs.every(r => r === null)) {
+      slot.innerHTML = `<div class="banner">${esc(T.disconnected)}</div>`;
+    }
+    endRun();
+  };
+}
+</script>
+</body>
+</html>
+"""
+
+
+def _free_port() -> int:
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def _wait_for_port(port: int, timeout: float = 5.0) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                return True
+        except OSError:
+            time.sleep(0.05)
+    return False
+
+
+def _grab_banner(host: str, port: int) -> tuple:
+    """zgrab2-like probe: TCP-connect to host:port and try to grab a banner.
+    Returns (is_open, banner_str). Short timeouts keep the scan non-aggressive;
+    only the user-supplied target host is probed."""
+    try:
+        with socket.create_connection((host, port), timeout=0.4) as s:
+            s.settimeout(0.5)
+            if port in HTTP_PORTS or port in (80, 8080, 8000):
+                try:
+                    s.sendall(
+                        b"HEAD / HTTP/1.0\r\nHost: " + host.encode() + b"\r\n\r\n"
+                    )
+                    raw = s.recv(1024).decode("latin-1", "replace")
+                    server = ""
+                    for line in raw.split("\r\n"):
+                        if line.lower().startswith("server:"):
+                            server = line.split(":", 1)[1].strip()
+                        if line.lower().startswith("http/"):
+                            status = line.strip()
+                    banner = ("HTTP " + server) if server else raw.split("\r\n", 1)[0][:80]
+                    return True, banner.strip() or "HTTP"
+                except OSError:
+                    return True, "HTTP"
+            if port == 443:
+                return True, "TLS (HTTPS)"
+            # Non-HTTP: many services greet on connect (SSH/FTP/SMTP/Redis...)
+            try:
+                raw = s.recv(128).decode("latin-1", "replace").strip()
+                return True, raw[:80] if raw else "(open, no banner)"
+            except OSError:
+                return True, "(open, no banner)"
+    except OSError:
+        return False, ""
+
+
+def _run_recon(target: str, port_sink=None) -> dict:
+    """Recon stage: scan the target host's common ports and build a port map
+    with per-port risk. Emits each port result via port_sink (for live SSE)."""
+    host = urlparse(target).hostname or "127.0.0.1"
+    ports = []
+    total = len(PORT_PROFILE)
+    for i, (port, (svc, level, desc_ja, desc_en)) in enumerate(PORT_PROFILE.items()):
+        is_open, banner = _grab_banner(host, port)
+        rec = {
+            "port": port, "open": is_open, "service": svc, "level": level,
+            "banner": banner, "desc": desc_ja, "desc_en": desc_en,
+        }
+        ports.append(rec)
+        if port_sink is not None:
+            port_sink(rec, i + 1, total)
+    open_ports = [p for p in ports if p["open"]]
+    # Highest-severity open port drives the stage's outcome colour.
+    order = {"crit": 3, "high": 2, "med": 1, "info": 0}
+    worst = max((p["level"] for p in open_ports), key=lambda l: order.get(l, 0),
+                default="info")
+    n = len(open_ports)
+    return {
+        "kind": "recon", "scenario_key": RECON_KEY, "stage": RECON_STAGE,
+        "host": host, "ports": ports, "open_count": n, "worst_level": worst,
+        "outcome": f"{n}ポート開放", "outcome_en": f"{n} ports open",
+    }
+
+
+# --- Cairn-style Fact-Intent knowledge graph (persistent memory) -------------
+# Absorbed from Cairn: Cairn's "memory" is a server-side Fact-Intent graph that
+# accumulates across worker ticks. Here we keep a lightweight JSON graph on disk,
+# keyed by target host, that accumulates recon facts (open ports) and exploit
+# facts (findings) across runs, so repeated runs build up remembered knowledge.
+MEMORY_PATH = os.path.join(HERE, "agent_memory.json")
+MEMORY_LOCK = threading.Lock()
+
+
+def _load_memory() -> dict:
+    try:
+        with open(MEMORY_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _build_and_persist_graph(target: str, runs: list) -> dict:
+    """Merge this batch's facts into the on-disk memory for the target host and
+    return the accumulated Fact-Intent graph (host -> ports -> findings ->
+    outcomes)."""
+    host = urlparse(target).hostname or "127.0.0.1"
+    with MEMORY_LOCK:
+        mem = _load_memory()
+        node = mem.setdefault(host, {"runs": 0, "ports": {}, "findings": {}})
+        node["runs"] = node.get("runs", 0) + 1
+        for run in runs:
+            if run.get("kind") == "recon":
+                for p in run.get("ports", []):
+                    if p.get("open"):
+                        node["ports"][str(p["port"])] = {
+                            "service": p["service"], "level": p["level"],
+                        }
+            elif run.get("finding"):
+                node["findings"][run["scenario_key"]] = {
+                    "title": run["finding"].get("title", ""),
+                    "severity": run["finding"].get("severity", ""),
+                    "stage": run.get("stage", run["scenario_key"]),
+                    "outcome": run.get("outcome", ""),
+                    "outcome_en": run.get("outcome_en", ""),
+                }
+        try:
+            with open(MEMORY_PATH, "w", encoding="utf-8") as f:
+                json.dump(mem, f, ensure_ascii=False, indent=2)
+        except OSError:
+            pass
+        ports = [{"port": int(k), **v} for k, v in sorted(
+            node["ports"].items(), key=lambda kv: int(kv[0]))]
+        findings = [{"key": k, **v} for k, v in node["findings"].items()]
+        return {
+            "host": host, "runs": node["runs"], "ports": ports,
+            "findings": findings, "fact_count": len(ports) + len(findings),
+        }
+
+
+@app.route("/vendor/<path:filename>")
+def vendor(filename):
+    """Serve locally-vendored libraries (three.min.js) so the GUI needs no CDN
+    and runs fully offline."""
+    from flask import send_from_directory
+    return send_from_directory(os.path.join(HERE, "vendor"), filename)
+
+
+@app.route("/")
+def index():
+    lang = request.args.get("lang", "ja")
+    if lang not in I18N:
+        lang = "ja"
+    all_label = ALL_LABEL_EN if lang == "en" else ALL_LABEL
+    recon_meta = {
+        "stage": RECON_STAGE, "label": RECON_LABEL, "label_en": RECON_LABEL_EN,
+    }
+    return render_template_string(
+        PAGE, scenarios=SCENARIOS, all_key=ALL_KEY, all_label=all_label,
+        all_seq=ALL_SEQUENCE, lang=lang, t=I18N[lang],
+        recon_key=RECON_KEY,
+        recon_label=(RECON_LABEL_EN if lang == "en" else RECON_LABEL),
+        recon_meta=recon_meta,
+    )
+
+
+def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
+    """Runs a single scenario end-to-end (starts its mock, drives the agent,
+    stops the mock) and returns a result dict. Raises RuntimeError on failure.
+
+    If event_sink is given, it is called with each {"kind","detail"} record as
+    it happens (for live SSE streaming), in addition to being collected."""
+    scenario = SCENARIOS[scenario_key]
+    script_path = os.path.join(HERE, scenario["script"])
+    port = _free_port()
+
+    events_out = []
+
+    def on_event(ev):
+        rec = {"kind": ev.kind, "detail": ev.detail}
+        events_out.append(rec)
+        if event_sink is not None:
+            event_sink(rec)
+
+    proc = subprocess.Popen(
+        [sys.executable, script_path, str(port)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        if not _wait_for_port(port):
+            raise RuntimeError(f"mock LLM server ({scenario['script']}) did not start in time")
+        result = run_agent(
+            target_base_url=target,
+            llm_api_base=f"http://127.0.0.1:{port}/v1",
+            on_event=on_event,
+        )
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
+
+    return {
+        "scenario_key": scenario_key,
+        "scenario_label": scenario["label"],
+        "scenario_label_en": scenario.get("label_en", scenario["label"]),
+        "stage": scenario.get("stage", scenario_key),
+        "risk": scenario.get("risk", ""),
+        "risk_en": scenario.get("risk_en", scenario.get("risk", "")),
+        "impact": scenario.get("impact", ""),
+        "impact_en": scenario.get("impact_en", scenario.get("impact", "")),
+        "outcome": scenario.get("outcome", ""),
+        "outcome_en": scenario.get("outcome_en", scenario.get("outcome", "")),
+        "mock_script": scenario["script"],
+        "mock_port": port,
+        "turns": result["turns"],
+        "events": events_out,
+        "finding": result["finding"],
+    }
+
+
+@app.route("/run", methods=["POST"])
+def run():
+    body = request.get_json(force=True)
+    target = body.get("target", "http://127.0.0.1:5000")
+    scenario_key = body.get("scenario", "single")
+
+    keys = _resolve_keys(scenario_key)
+    if keys is None:
+        return jsonify({"error": f"unknown scenario: {scenario_key}"}), 400
+
+    runs = []
+    # Serialize whole batches so concurrent clicks don't interleave mock ports.
+    with LOCK:
+        for key in keys:
+            try:
+                runs.append(_run_recon(target) if key == RECON_KEY
+                            else _run_one(target, key))
+            except RuntimeError as exc:
+                return jsonify({"error": str(exc)}), 500
+
+    graph = _build_and_persist_graph(target, runs)
+    return jsonify({"runs": runs, "graph": graph})
+
+
+def _resolve_keys(scenario_key):
+    if scenario_key == RECON_KEY:
+        return [RECON_KEY]
+    if scenario_key == ALL_KEY:
+        return ALL_SEQUENCE
+    if scenario_key in SCENARIOS:
+        return [scenario_key]
+    return None
+
+
+@app.route("/run_stream")
+def run_stream():
+    """Server-Sent Events variant of /run: streams progress live so the
+    pipeline and per-turn log update as each stage actually runs, instead of
+    returning everything at the end. EventSource uses GET, hence query args."""
+    target = request.args.get("target", "http://127.0.0.1:5000")
+    scenario_key = request.args.get("scenario", "single")
+    keys = _resolve_keys(scenario_key)
+
+    def sse(obj):
+        return f"data: {json.dumps(obj)}\n\n"
+
+    def generate():
+        if keys is None:
+            yield sse({"type": "error", "error": f"unknown scenario: {scenario_key}"})
+            return
+        def stage_of(k):
+            if k == RECON_KEY:
+                return RECON_STAGE
+            return SCENARIOS[k].get("stage", k)
+
+        # Announce the planned pipeline up front so the client can lay out nodes.
+        yield sse({
+            "type": "init",
+            "stages": [{"scenario_key": k, "stage": stage_of(k)} for k in keys],
+        })
+
+        q: "queue.Queue" = queue.Queue()
+        SENTINEL = object()
+
+        def worker():
+            batch_runs = []
+            try:
+                for idx, key in enumerate(keys):
+                    q.put({"type": "stage_start", "index": idx, "scenario_key": key})
+
+                    try:
+                        if key == RECON_KEY:
+                            def psink(rec, done, total, _idx=idx):
+                                q.put({"type": "recon_port", "index": _idx, "port": rec,
+                                       "done": done, "total": total})
+                            run = _run_recon(target, port_sink=psink)
+                        else:
+                            def sink(rec, _idx=idx):
+                                q.put({"type": "turn", "index": _idx, "event": rec})
+                            run = _run_one(target, key, event_sink=sink)
+                    except RuntimeError as exc:
+                        q.put({"type": "error", "error": str(exc)})
+                        return
+                    batch_runs.append(run)
+                    q.put({"type": "stage_done", "index": idx, "run": run})
+                graph = _build_and_persist_graph(target, batch_runs)
+                q.put({"type": "all_done", "graph": graph})
+            finally:
+                q.put(SENTINEL)
+
+        # One batch at a time: hold LOCK for the whole stream so concurrent
+        # clicks don't interleave mock-server ports.
+        with LOCK:
+            t = threading.Thread(target=worker, daemon=True)
+            t.start()
+            while True:
+                item = q.get()
+                if item is SENTINEL:
+                    break
+                yield sse(item)
+            t.join(timeout=2)
+
+    return Response(
+        generate(),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("CLAUDE_AGENT_GUI_PORT", "5500"))
+    # threaded=True so the long-lived SSE (/run_stream) connection doesn't
+    # block the page and static requests.
+    app.run(host="127.0.0.1", port=port, debug=False, threaded=True)

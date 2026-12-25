@@ -28,9 +28,24 @@ They load a theme helper from `/mnt/skills/public/pptx/scripts/apply_theme.js`, 
 
 ## `sqli-types-and-techniques.pptx`
 
-SQLインジェクションの8分類(認証バイパス・エラーベース・UNIONベース・ブラインド真偽値・ブラインド時間・
-セカンドオーダー・スタック済みクエリ・Out-of-band)と、各手口の入力例・検出の目印をまとめたスライド(19→21枚)。
+SQLインジェクションの9分類(認証バイパス・エラーベース・UNIONベース・ブラインド真偽値・ブラインド時間・
+セカンドオーダー・スタック済みクエリ・Out-of-band・Inlineクエリ型)と、各手口の入力例・検出の目印、
+OWASP Juice Shopでの実機検証までをまとめたスライド(全28枚、目次付き)。
 `build_deck.js`では生成していない、別系統の手作りデッキ。
+
+> **2026-12-23 再編**: AIエージェント(Strix/Cairn/METATRON/PentAGI/CyberStrikeAI/AntiFox/VulnClaw/
+> ARTEX 他16種)による本SQLiの実機再現・検証スライドは、独立した
+> `ai-agents-sqli-testing.pptx`に分離した。本デッキはSQLiの種類・手口とJuice Shop実機検証に専念する。
+
+## `ai-agents-sqli-testing.pptx` 「AIエージェントによるSQLインジェクション実機検証」
+
+OSSのペンテストAIエージェント16種(Strix・Cairn・CAI・hackingBuddyGPT・PentestGPT・METATRON・
+HalberdStrike・Shannon・PentAGI・CyberStrikeAI・CyberStrike・AntiFox・VulnClaw・Pentest-Swarm-AI・
+T3MP3ST・ARTEX)を、**モックLLM+本物のJuice Shop**でサンドボックス内で実際に動かし、SQLiを再現・
+検証した記録(全27枚、目次付き)。各ツールの構成・突破した壁・到達度(◎完走/○部分/△起動不能)を
+1ツール=1スライドで整理し、末尾に「検証環境の作り方」「結果の表示と確認方法」を収録。
+詳細な検証記録は`security-scan/oss-pentest-agent-*-investigation/verification.ja.md`、手法と検討事項の
+集約は`security-scan/oss-pentest-agent-methodology-and-notes.ja.md`を参照。
 
 - 13枚目「JUICE SHOPでの実践」・14枚目(スクリーンショット): OWASP Juice Shop(練習用の公開デモアプリ、
   `docker run -d -p 3000:3000 bkimminich/juice-shop`で自分のPC上に起動)に対し、①認証バイパス・②エラーベースを
@@ -45,6 +60,42 @@ SQLインジェクションの8分類(認証バイパス・エラーベース・
   `--llm-url`(既定: ローカルのOllama)を指すときだけ有効になる。「モックLLM」は`security-scan/*-local-poc/
   mock_llm_server.py`(固定の台本で応答するOpenAI互換サーバー)を指す場合を指し、本物のLLMに差し替えても
   呼び出し方は同じ。今回のJuice Shopでの実行(13・14枚目)は、どちらのオプションも使っていない。
+
+## `sqli-lab-windows-verification.pptx`
+
+`security-scan/sqli-lab/verification-log.ja.md`の、Windows実機(PowerShell)での
+8脆弱性クラス検証結果をまとめたスライド(11枚)。表紙・検証結果サマリー・
+脆弱性クラスごとに1枚(脆弱性の内容・どんな場面で使われる機能か・試す価値/学べること・
+実機での結果、スクリーンショット付き)・まとめ、の構成。
+
+- 対象クラス: `sqli`・`xss`・`traversal`・`cmdi`・`ssrf`・`mass_assignment`・
+  `account_enum`・`header_injection`の8つ。うち5クラスはサンドボックス検証と
+  完全一致、残り3クラス(`traversal`・`cmdi`・`ssrf`)は`auto_vuln_scanner.py`の
+  ペイロード/判定ロジックがLinux前提・環境変数前提だったことによる一時的な誤判定を、
+  手動確認(`whoami`・相対パスでのソース読み取り・環境変数の再設定)で裏取りしている。
+- スクリーンショットは`security-scan/sqli-lab/verification-screenshots/`のもので、
+  実機のWindowsユーザー名・パスはOCRベースの自動処理で黒塗り済み。
+- 生成: `npm i pptxgenjs` のあと `node docs/slides/build_sqli_lab_windows_verification.js`。
+  テーマの色は、環境変数`PPTX_APPLY_THEME`にpptxスキルの`apply_theme.js`のパスを渡した
+  ときだけ反映される(無ければOffice既定の配色)。
+
+## `ai-pentest-poc-commands.pptx`
+
+Strix・Cairn・CAI・PentestGPT・hackingBuddyGPTの5ツールについて、`security-scan/*-local-poc/`
+配下のモックLLM PoCをユーザー自身の手元環境で再現するための、セットアップ・実行コマンドと、
+実際に得られた結果(本物のレスポンス)をまとめたスライド(32枚)。表紙の次に目次を置き、
+試験報告書の形式に沿って「試験前提(対象・同意・モックLLM・環境の前提)」「試験概要
+(ツールとカバレッジ一覧)」「試験手法(共通準備・モックLLMの仕組み・ツールごとの
+セットアップ/実行コマンド)」「試験結果(ツールごとのクラス/パターン別の実際の出力)」
+の4部構成にまとめている。
+
+- コマンドは各ツールの`*-local-backend-notes.md`の「再現コマンド」節と同一内容。結果の表は、
+  このセッション内で実際に各ツールを動かして得た出力、またはStrix/Cairnの既存ノート
+  (`strix-local-backend-notes.md`・`cairn-authorized-lab-runbook.md`)に記録済みの実証拠を
+  そのまま転記したもので、代表例の捏造ではない。
+- Strixは9クラス・Cairnは8クラス×5パターンを1枚の表に収めきれないため、7行を超える結果表は
+  自動で「(1/2)」「(2/2)」の2枚に分割している(`resultTableSlide`関数)。
+- 生成: `node docs/slides/build_ai_pentest_poc_commands.js`(`pptxgenjs`が必要)。
 
 ## `ai-era-attack-defense.pptx`
 

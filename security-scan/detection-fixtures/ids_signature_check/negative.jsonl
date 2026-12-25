@@ -1,0 +1,2 @@
+{"time":"2026-12-24T10:00:00Z","src_ip":"10.0.0.8","domain":"api.github.com","uri":"/repos/x/y","user_agent":"Mozilla/5.0 (normal)"}
+{"time":"2026-12-24T10:00:05Z","src_ip":"10.0.0.8","domain":"registry.npmjs.org","uri":"/lodash","user_agent":"npm/10"}

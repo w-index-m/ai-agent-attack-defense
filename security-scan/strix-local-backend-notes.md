@@ -374,3 +374,573 @@ SSRF/IDOR等の一般的な連鎖パターンを定義したものではなか�
 - 動的スキャン（live_test）で `proxy` ツールを使うフロー。`local` では caido が無いため
   トラフィック捕捉系は使えない（コード解析系に限定すれば問題なし）。
 - nmap など外部ツールを要する動的スキャン（ホストに未導入）。
+
+## 追記(2026-12-22): mass_assignment版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_mass_assignment.py`(検証6の`mock_llm_server_deserialize.py`と同じ
+5段階の台本シェイプ)で、脆弱性クラスを`sqli-lab`の`/signup`マスアサインメント
+(`is_admin=true`が新規アカウントにそのまま反映される)に差し替え、クラウドサンドボックス
+で`uv run strix`をエンドツーエンドで完走させた。
+
+つまずいた点: `-t ./`の対象を`strix`リポジトリ自身のチェックアウト直下にすると、
+`.venv`(uvが作るシンボリックリンクを含む)が`LocalDir`展開でサポートされず
+`LocalDirReadError`で失敗する(「シンボリックリンクは`LocalDir`展開で非サポート」と
+上述の既知の制約どおり)。対象は`.venv`・`.git`を含まない、素の対象ファイルだけの
+クリーンなディレクトリに用意する必要がある。
+
+```bash
+mkdir -p /tmp/strix_target_mass_assignment
+cp security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_mass_assignment/
+```
+
+`.state/agents.db`(`agent_messages`テーブル、`message_data`列)を直接読み、
+`exec_command`の`output`が台本のテキストではなく実サーバーの応答
+(`Account created: {'username': 'attacker', 'password': 'pw123', 'is_admin': 'true'}`)
+そのものであることを確認した。これにより、台本による「捏造レポート」ではなく、
+実際に`curl`がライブの`/signup`を叩いた結果であることの裏が取れている。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`windows-wsl-ollama-setup.md`の「追記(2026-10-27):
+モックLLM版(検証4・5)はWSLでも完全再現を確認」の手順をそのまま流用し、
+台本とターゲットだけ差し替えれば同様に再現できるはずである。
+
+```bash
+# 1) uv 導入(初回のみ)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source $HOME/.local/bin/env
+
+# 2) 両リポジトリを取得し、strix に local バックエンドパッチを適用(初回のみ)
+git clone https://github.com/w-index-m/ai-agent-attack-defense.git ~/ai-agent-attack-defense
+git clone https://github.com/usestrix/strix ~/strix
+cd ~/strix && git checkout v1.7.0 && uv sync
+git apply ~/ai-agent-attack-defense/security-scan/strix-local-poc/strix-local-backend.patch
+
+# 3) sqli-lab の依存(venv推奨。WSL標準PythonはPEP668でpip installを拒否するため)
+python3 -m venv ~/venv && source ~/venv/bin/activate
+pip install flask requests
+
+# 4) 脆弱な対象アプリを起動(ポートはmock_llm_server_mass_assignment.pyの決め打ちに合わせて5100/5101)
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 VULN_INTERNAL_PORT=5101 python3 vulnerable_app.py &
+
+# 5) mass_assignment用モックLLMサーバーを起動
+mkdir -p /tmp/mock_llm_mass_assignment
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+python3 mock_llm_server_mass_assignment.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+#    (symlink_not_supported を避けるため、strixのチェックアウト自体を対象にしないこと)
+mkdir -p /tmp/strix_target_mass_assignment
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_mass_assignment/
+
+# 7) 実行
+cd /tmp/strix_target_mass_assignment
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities CRITICAL: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Mass Assignment in /signup allows privilege escalation via is_admin"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): ssrf版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_ssrf.py`(同じ5段階台本シェイプ)で、脆弱性クラスを`sqli-lab`の
+`/fetch_url`SSRF(内部限定サービス`internal_only_service`の秘密情報取得)に
+差し替え、クラウドサンドボックスで`uv run strix`をエンドツーエンドで完走させた
+(**HIGH、CVSS 8.6**)。
+
+`mock_llm_server_mass_assignment.py`と異なり、このスクリプトは`VULN_APP_PORT`・
+`VULN_INTERNAL_PORT`環境変数を自分でも読み、ペイロード中のポート番号に反映する
+(`auto_vuln_scanner.py`による以前の実機検証で、まさにこの環境変数の設定漏れが
+原因で誤判定になった教訓を踏まえた作り)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストではなく
+実サーバーの応答(`Fetched: INTERNAL-SECRET-KEY-DO-NOT-EXPOSE`)そのものである
+ことを確認した。2回目の呼び出し(`127.0.0.1`→`localhost`に差し替え)でも同じ
+実応答が返っており、偶然の一致でないことも確認済み。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動(ポートはmock_llm_server_ssrf.pyがVULN_APP_PORT/
+#    VULN_INTERNAL_PORT環境変数から読み取るので、同じ値を両方に設定すること)
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 VULN_INTERNAL_PORT=5101 python3 vulnerable_app.py &
+
+# 5) ssrf用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_ssrf
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 VULN_INTERNAL_PORT=5101 python3 mock_llm_server_ssrf.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_ssrf
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_ssrf/
+
+# 7) 実行
+cd /tmp/strix_target_ssrf
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities HIGH: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"SSRF in /fetch_url discloses an internal-only service's secret"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): account_enum版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_account_enum.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/register`アカウント列挙(事前登録済みの`alice@example.com`だけ
+`409`「既に登録済み」を返す)に差し替え、クラウドサンドボックスで`uv run strix`
+をエンドツーエンドで完走させた(**MEDIUM、CVSS 5.3**)。
+
+**つまずいた点**: 1回目の実行では、台本の`SEND_PAYLOAD_CMD`(baseline=未登録想定の
+メールアドレス・known=`alice@example.com`の2つを送る)のうち、baseline側まで
+`409`になってしまった。原因は、この直前に自分が手動で`curl`を使って
+`vulnerable_app.py`の動作確認を行った際、**同じbaselineのメールアドレスを
+一度`/register`に送信済みだった**こと。`KNOWN_EMAILS`はプロセス内メモリの
+`set`で永続化されないが、同一のFlaskプロセスが起動している間は状態を保持する
+ため、「未登録のはずのアドレス」が自分自身のテスト操作によって
+「登録済み」に変わってしまっていた。アプリ側の不具合ではなく、**テストの
+実行順序に起因する一時的な事象**。
+
+固定の事前登録値`alice@example.com`への個別確認(`VERIFY_CMD`)では、この順序
+依存の影響を受けず、実サーバーの`"Error: this email is already
+registered."`という応答が正しく得られている。`.state/agents.db`を直接読み、
+`exec_command`の出力がこの実応答そのものであることを確認済み(台本の固定
+テキストではない)。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。また、上記のつまずきを避けるため、**事前に
+手動で同じ`vulnerable_app.py`プロセスへ`curl`で確認する場合は、baselineに
+使う予定のメールアドレスを送信しないこと**(送ってしまった場合は、
+`vulnerable_app.py`プロセスを再起動すれば`KNOWN_EMAILS`はリセットされる)。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) account_enum用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_account_enum
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_account_enum.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_account_enum
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_account_enum/
+
+# 7) 実行
+cd /tmp/strix_target_account_enum
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Account Enumeration in /register via distinct error response"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): xss版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_xss.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/search`反射型XSS(`q`パラメータがエスケープなしでHTMLに反映
+される)に差し替え、クラウドサンドボックスで`uv run strix`をエンドツー
+エンドで完走させた(**MEDIUM、CVSS 6.1**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`<html><body>Results for:
+<script>alert(document.cookie)</script></body></html>`)そのものであること
+を確認した。再検証ステップ(`grep`で`<script>`タグだけ抽出)でも同じ実応答
+が返っており、事前の手動`curl`確認と完全に一致している。
+
+実行中、strixの自己アップデート確認とテレメトリ送信(`strix.gateway.scarf.sh`・
+`us.i.posthog.com`)がこのサンドボックスのネットワーク許可リストに無く
+`403`で拒否されたが、スキャン自体の完走・結果には影響しない(無害な
+副作用)。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) xss用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_xss
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_xss.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_xss
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_xss/
+
+# 7) 実行
+cd /tmp/strix_target_xss
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Reflected XSS in /search via unescaped q parameter"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): traversal版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_traversal.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/file`パストラバーサル(`../vulnerable_app.py`で`DOCS_DIR`外の
+アプリ自身のソースコードが読める)に差し替え、クラウドサンドボックスで
+`uv run strix`をエンドツーエンドで完走させた(**HIGH、CVSS 7.5**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`vulnerable_app.py`の実際のソースコード冒頭の
+docstring)そのものであることを確認した。再検証ステップ(`grep`で
+`VULNERABLE: naive path concatenation`というソース中のみに存在するインライン
+コメントを抽出)でも同じ実応答が返っており、偶然の一致でないことを確認済み。
+
+なお、`auto_vuln_scanner.py`による以前のWindows実機検証では、`traversal`
+クラスの判定ペイロード(`/etc/passwd`固定)がLinux前提のためWindowsでは
+「検知なし」になった教訓があったが、この`strix`台本は特定のOSパスに依存
+せず「アプリ自身のソース読み取り」で判定するため、Windows実機でも同様に
+検出できるはずである。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) traversal用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_traversal
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_traversal.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_traversal
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_traversal/
+
+# 7) 実行
+cd /tmp/strix_target_traversal
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities HIGH: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Path Traversal in /file discloses application source code"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): cmdi版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_cmdi.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/diag`OSコマンドインジェクション(`shell=True`での文字列連結に
+より`;`で任意コマンドを追加実行できる)に差し替え、クラウドサンドボックスで
+`uv run strix`をエンドツーエンドで完走させた(**CRITICAL、CVSS 9.8**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(実際の`id`コマンド出力`uid=0(root) gid=0(root)
+groups=0(root)`)そのものであることを確認した。再検証ステップ(`grep`で
+`uid=N(name)`パターンのみ抽出)でも同じ実応答が返っている。
+
+なお、`auto_vuln_scanner.py`による以前のWindows実機検証では、`cmdi`クラス
+の判定ロジック(`id`コマンドの出力`uid=`文字列を期待)がLinux前提のため
+Windowsでは「検知なし」になり、代わりに`whoami`を使った手動確認で脆弱性
+自体の実在を確認した教訓があった。この`strix`台本もLinuxの`id`コマンドに
+依存しているため、Windows実機(WSL2)で動かす場合はこの点は変わらない
+(WSL2自体がLinux環境なので`id`は実行できるはずである)。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) cmdi用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_cmdi
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_cmdi.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_cmdi
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_cmdi/
+
+# 7) 実行
+cd /tmp/strix_target_cmdi
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities CRITICAL: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"OS Command Injection in /diag via unsanitized host parameter"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): header_injection版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_header_injection.py`(同じ5段階台本シェイプ)で、脆弱性
+クラスを`sqli-lab`の`/header_inject`HTTPヘッダーインジェクション(生の
+WSGIヘッダーリストへ`next`パラメータがそのまま渡り、CR/LFで`Set-Cookie`
+ヘッダーを追加注入できる)に差し替え、クラウドサンドボックスで`uv run
+strix`をエンドツーエンドで完走させた(**MEDIUM、CVSS 5.4**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの生ヘッダー応答(`HTTP/1.1 302 Found`に続く
+`Location: /evil`・`Set-Cookie: hdrinj=1`)そのものであることを確認した。
+再検証ステップ(`grep`で`Set-Cookie: hdrinj=1`のみ抽出)でも同じ実応答が
+返っている。実際の手動`curl`確認(本セッションのWindows実機検証時)とも
+完全に一致している。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) header_injection用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_header_injection
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_header_injection.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_header_injection
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_header_injection/
+
+# 7) 実行
+cd /tmp/strix_target_header_injection
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"HTTP Response Header Injection (CRLF) in /header_inject via next parameter"の
+レポートが出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+これで`sqli-lab`が備える全ての脆弱性クラス(`sqli`・`xss`・`traversal`・
+`cmdi`・`ssrf`・`mass_assignment`・`account_enum`・`header_injection`)を
+`strix`で完走・確認済みとなった。
+
+## 追記(2026-12-22): mail_header_injection版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_mail_header_injection.py`(同じ5段階台本シェイプ)で、脆弱性
+クラスを`sqli-lab`の`/contact`メールヘッダーインジェクション(`to`パラメータ
+へのCR/LFで、構築される生メッセージ文中に`Bcc`ヘッダーを追加注入できる)に
+差し替え、クラウドサンドボックスで`uv run strix`をエンドツーエンドで完走
+させた(**MEDIUM、CVSS 6.5**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`To: victim@example.com`に続く`Bcc:
+attacker@evil.test`という注入された行)そのものであることを確認した。
+再検証ステップ(`grep`で`Bcc: attacker@evil.test`のみ抽出)でも同じ実応答が
+返っており、事前の手動`curl`確認と完全に一致している。
+
+このラボは実際にSMTPへ送信しない設計(`/contact`は組み立てた生メッセージを
+HTTPレスポンスとして返すだけ)のため、検証は常にレスポンスボディの内容
+比較で完結する。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) mail_header_injection用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_mail_header_injection
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_mail_header_injection.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_mail_header_injection
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_mail_header_injection/
+
+# 7) 実行
+cd /tmp/strix_target_mail_header_injection
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Mail Header Injection in /contact via unsanitized to parameter"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): clickjacking版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_clickjacking.py`(同じ5段階台本シェイプ)で、脆弱性クラスを
+`sqli-lab`の`/dashboard`クリックジャッキング(`X-Frame-Options`も`Content-
+Security-Policy`の`frame-ancestors`も送られず、任意オリジンからフレーム
+埋め込み可能)に差し替え、クラウドサンドボックスで`uv run strix`をエンド
+ツーエンドで完走させた(**LOW、CVSS 3.1**)。
+
+他のシナリオと異なり、この脆弱性は「特定の注入パラメータが効く」種類では
+なく「本来あるべきヘッダーが単に存在しない」という性質なので、台本の
+`exec_command`もインジェクション文字列の代わりに、最小限のiframeハーネス
+作成(ペイロード作成ステップの代替)と、素の`curl`によるヘッダー確認で
+構成した。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの応答(`HTTP/1.1 200 OK`に続くヘッダー群、`grep`で
+`X-Frame-Options`/`Content-Security-Policy`のいずれも一致せず`NO FRAMING
+HEADER FOUND`になる)そのものであることを確認した。strixが自身のCVSS
+スコアリングで`LOW(3.1)`と判定した点も、台本側で提示した`cvss_breakdown`
+(scope変更なし・confidentiality影響なしの低リスク構成)と整合している。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) clickjacking用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_clickjacking
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_clickjacking.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_clickjacking
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_clickjacking/
+
+# 7) 実行
+cd /tmp/strix_target_clickjacking
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities LOW: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Clickjacking: /dashboard sends no framing-protection headers"のレポートが
+出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
+
+## 追記(2026-12-22): open_redirect版をクラウドサンドボックスで完走・実機手順
+
+`mock_llm_server_open_redirect.py`(同じ5段階台本シェイプ)で、脆弱性クラス
+を`sqli-lab`の`/open_redirect`許可リストの部分一致バイパス(`allowed in
+to`という部分一致判定のため、攻撃者URLのクエリ文字列に許可URLを埋め込むと
+チェックをすり抜ける)に差し替え、クラウドサンドボックスで`uv run strix`を
+エンドツーエンドで完走させた(**MEDIUM、CVSS 4.3**)。
+
+`.state/agents.db`を直接読み、`exec_command`の`output`が台本のテキストでは
+なく実サーバーの生ヘッダー応答(`HTTP/1.1 302 FOUND`に続く`Location:
+https://evil.test/?u=https://example-safe-partner.test/docs`)そのもので
+あることを確認した。再検証ステップ(`grep`で`Location: https://evil.test`
+のみ抽出)でも同じ実応答が返っており、事前の手動`curl`確認と完全に一致
+している。
+
+### Windows実機(WSL2)での再現手順
+
+Windows上の挙動は未検証だが、`mass_assignment`版と同じ手順で、台本とターゲットだけ
+差し替えれば再現できるはずである。
+
+```bash
+# 1〜3) uv導入・strix+local backendパッチ適用・sqli-lab依存インストールは
+#       mass_assignment版と共通(上記参照)
+
+# 4) 脆弱な対象アプリを起動
+cd ~/ai-agent-attack-defense/security-scan/sqli-lab
+VULN_APP_PORT=5100 python3 vulnerable_app.py &
+
+# 5) open_redirect用モックLLMサーバーを起動(同じ環境変数を引き継がせる)
+mkdir -p /tmp/mock_llm_open_redirect
+cd ~/ai-agent-attack-defense/security-scan/strix-local-poc
+VULN_APP_PORT=5100 python3 mock_llm_server_open_redirect.py 8899 &
+
+# 6) スキャン対象をCWD配下の、.venv/.gitを含まないクリーンなディレクトリに用意
+mkdir -p /tmp/strix_target_open_redirect
+cp ~/ai-agent-attack-defense/security-scan/sqli-lab/vulnerable_app.py /tmp/strix_target_open_redirect/
+
+# 7) 実行
+cd /tmp/strix_target_open_redirect
+export STRIX_RUNTIME_BACKEND=local
+export STRIX_LLM="openai/mock-model"
+export OPENAI_API_BASE="http://127.0.0.1:8899/v1"
+export OPENAI_API_KEY="dummy-mock-key"
+uv run --project ~/strix strix -n -t ./ --scan-mode quick --max-budget 10
+```
+
+成功すると、`Penetration test completed` / `Vulnerabilities MEDIUM: 1 (Total: 1)` /
+`Cost $0.0000`とともに、`strix_runs/<run-name>/vulnerabilities/vuln-0001.md`に
+"Open Redirect Allowlist Bypass in /open_redirect via substring check"の
+レポートが出力されるはずである(クラウドサンドボックスでの実行結果と同一になるはず)。
