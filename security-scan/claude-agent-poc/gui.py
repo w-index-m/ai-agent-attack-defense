@@ -380,6 +380,7 @@ I18N = {
         "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
         "chainHdr": "&#9876; キルチェーン(Strix探索 &times; Cairn相関) &mdash; 蓄積Factを連鎖させた攻撃経路 {n} 本",
         "chainNote": "個別の検知を組み合わせ、単体モジュールでは見えない複合攻撃経路をCairn流に合成(Fact未取得の経路は出さない)",
+        "graphLegend": "凡例: ホスト &#9654; 攻撃面(開放ポート) &#9654; 検知した攻撃(クラス:重大度) &#9654; リスク(結末)",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
@@ -405,6 +406,7 @@ I18N = {
         "rotateBtn": "\u27F2 Rotate", "replayBtn": "\u25B6 Replay attack",
         "globeBtn": "\U0001F30F Globe", "planeBtn": "\u25A6 Plane",
         "graphHdr": "&#11043; Knowledge graph (Fact-Intent) &mdash; {runs} runs / {facts} facts (accumulated across runs)",
+        "graphLegend": "Legend: host &#9654; attack surface (open ports) &#9654; detected attack (class:severity) &#9654; risk (outcome)",
         "chainHdr": "&#9876; Kill-chains (Strix recon &times; Cairn correlation) &mdash; {n} attack paths chained from accumulated facts",
         "chainNote": "Combine individual findings into multi-step attack paths that no single module reports (Cairn-style; paths with no supporting fact are omitted)",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
@@ -624,8 +626,9 @@ PAGE = """
   .graphwrap::before { top: 5px; right: 5px; border-top: 2px solid var(--high); border-right: 2px solid var(--high); }
   .graphwrap::after { bottom: 5px; left: 5px; border-bottom: 2px solid var(--high); border-left: 2px solid var(--high); }
   .kgraph .gx { stroke: rgba(255,106,0,0.20); stroke-width: 1; }
-  .ghdr { color: var(--green); font-size: 12px; letter-spacing: 1px; margin-bottom: 0.5rem;
+  .ghdr { color: var(--green); font-size: 12px; letter-spacing: 1px; margin-bottom: 0.3rem;
     text-shadow: 0 0 6px rgba(255,106,0,0.4); }
+  .glegend { color: var(--dim); font-size: 11px; margin-bottom: 0.5rem; line-height: 1.4; }
   svg.kgraph { display: block; }
   .kgraph .gnode polygon { fill: #140d07; stroke-width: 1.4; }
   .kgraph .gnode text { fill: var(--fg); font-family: inherit; font-size: 11px; }
@@ -1365,6 +1368,7 @@ function renderGraph(g) {
   const hdr = tfmt(T.graphHdr, {runs: g.runs, facts: g.fact_count});
   document.getElementById('graph-slot').innerHTML =
     `<div class="graphwrap"><div class="gscan"></div><div class="ghdr">${hdr}</div>`
+    + `<div class="glegend">${T.graphLegend}</div>`
     + `<svg viewBox="0 0 840 ${H}" class="kgraph" width="100%" height="${H}">${svg}</svg></div>`;
   renderKillchains(g.killchains || []);
 }
