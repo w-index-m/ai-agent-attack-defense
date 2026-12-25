@@ -1658,7 +1658,7 @@ def _banner_cve(banner: str) -> dict:
         elif v == "2.4.50":
             add("CVE-2021-42013", "パストラバーサル→RCE")
         elif _ver_tuple(v) and _ver_tuple(v) < (2, 4, 54):
-            add("要確認", "2.4.x旧版は複数の既知CVE(mod_proxy SSRF等)あり")
+            add("要確認", "旧版は複数の既知CVE(mod_proxy SSRF/mod_rewrite等)あり。版数確認")
     m = re.search(r"nginx/(\d+\.\d+\.\d+)", b)
     if m:
         v = m.group(1); product = f"nginx {v}"
@@ -1698,6 +1698,64 @@ def _banner_cve(banner: str) -> dict:
     if re.search(r"Redis", b, re.I) or ("-ERR" in b and "redis" in b.lower()):
         product = product or "Redis"
         add("要確認", "無認証なら即RCE/データ奪取(CVE-2022-0543 Lua砂箱脱出等)")
+    # --- additional products (banner / X-Powered-By etc.) ---
+    m = re.search(r"Microsoft-IIS/(\d+\.\d+)", b, re.I)
+    if m:
+        v = m.group(1); product = f"IIS {v}"
+        if v == "6.0":
+            add("CVE-2017-7269", "WebDAV ScStoragePathFromUrl バッファオーバーフロー→RCE(IIS 6.0)")
+        else:
+            add("要確認", "IISの版数依存の既知CVE・WebDAV/ASP.NET設定を確認")
+    if re.search(r"Microsoft-HTTPAPI/2\.0", b, re.I):
+        product = product or "HTTP.sys (Microsoft-HTTPAPI/2.0)"
+        add("CVE-2015-1635", "MS15-034: HTTP.sys リモートコード実行の可能性(要パッチ確認)")
+        add("CVE-2021-31166", "HTTPプロトコルスタックのUAF(ワーム化可能・要確認)")
+    m = re.search(r"(?:Apache-Coyote|Tomcat)[/ ]?(\d+(?:\.\d+)*)?", b, re.I)
+    if m and ("coyote" in b.lower() or "tomcat" in b.lower()):
+        v = m.group(1) or ""; product = f"Tomcat{(' ' + v) if v else ''}"
+        add("CVE-2020-1938", "Ghostcat: AJP(:8009)経由の任意ファイル読取/RCE(要AJP確認)")
+    m = re.search(r"PHP/(\d+\.\d+\.\d+)", b, re.I)
+    if m:
+        v = m.group(1); product = (product + " + PHP " + v) if product else f"PHP {v}"
+        vt = _ver_tuple(v)
+        if vt and vt < (5, 4, 2):
+            add("CVE-2012-1823", "php-cgi 引数インジェクション→RCE(5.3.12/5.4.2未満)")
+        else:
+            add("要確認", "PHPの版数露出。既知CVE・公開phpinfo等を確認")
+    m = re.search(r"lighttpd/(\d+\.\d+\.\d+)", b, re.I)
+    if m:
+        v = m.group(1); product = f"lighttpd {v}"
+        add("要確認", "lighttpdの版数依存CVE(mod_* のメモリ破壊等)を確認")
+    m = re.search(r"Jetty\(?(\d+\.\d+\.\d+)", b, re.I)
+    if m:
+        v = m.group(1); product = f"Jetty {v}"
+        add("CVE-2021-28164/28165/34429", "パス正規化バイパス/情報露出/DoS(版数で確認)")
+    if re.search(r"X-Jenkins:", b, re.I):
+        mj = re.search(r"X-Jenkins:\s*([\d.]+)", b, re.I)
+        v = mj.group(1) if mj else ""
+        product = f"Jenkins {v}".strip()
+        add("CVE-2024-23897", "CLIの任意ファイル読取(未認証で機密/鍵が漏れる・要版数確認)")
+    m = re.search(r"OpenSSL/(\d+\.\d+\.\d+[a-z]?)", b, re.I)
+    if m:
+        v = m.group(1); product = (product + f" (OpenSSL {v})") if product else f"OpenSSL {v}"
+        if re.match(r"1\.0\.1[a-f]?$", v):
+            add("CVE-2014-0160", "Heartbleed: メモリ露出で秘密鍵/セッション漏洩(OpenSSL 1.0.1〜1.0.1f)")
+    m = re.search(r"Pure-FTPd", b, re.I)
+    if m:
+        product = product or "Pure-FTPd"
+        add("要確認", "Pure-FTPdの版数依存CVE・匿名/弱認証を確認")
+    m = re.search(r"Dovecot", b, re.I)
+    if m:
+        product = product or "Dovecot"
+        add("要確認", "Dovecotの版数依存CVE(認証前の処理等)を確認")
+    m = re.search(r"Postfix|Sendmail (\d+\.\d+)", b, re.I)
+    if m and "sendmail" in b.lower():
+        product = product or "Sendmail"
+        add("要確認", "Sendmailの旧版はRCE/権限昇格CVEあり。版数確認")
+    if re.search(r"Werkzeug/", b, re.I):
+        mm = re.search(r"Werkzeug/(\d+\.\d+\.\d+)", b, re.I)
+        product = product or (f"Werkzeug {mm.group(1)}" if mm else "Werkzeug")
+        add("設定注意", "開発用サーバ(本番非推奨)。debug=Trueならコンソールで任意コード実行の恐れ")
     return {"product": product, "candidates": cands}
 
 
@@ -1713,14 +1771,19 @@ def _grab_banner(host: str, port: int) -> tuple:
                     s.sendall(
                         b"HEAD / HTTP/1.0\r\nHost: " + host.encode() + b"\r\n\r\n"
                     )
-                    raw = s.recv(1024).decode("latin-1", "replace")
-                    server = ""
+                    raw = s.recv(2048).decode("latin-1", "replace")
+                    server, extra = "", []
                     for line in raw.split("\r\n"):
-                        if line.lower().startswith("server:"):
+                        low = line.lower()
+                        if low.startswith("server:"):
                             server = line.split(":", 1)[1].strip()
-                        if line.lower().startswith("http/"):
-                            status = line.strip()
+                        # version-leaking headers used for CVE candidate matching
+                        elif low.startswith("x-powered-by:") or low.startswith("x-jenkins:") \
+                                or low.startswith("x-aspnet-version:") or low.startswith("x-generator:"):
+                            extra.append(line.strip())
                     banner = ("HTTP " + server) if server else raw.split("\r\n", 1)[0][:80]
+                    if extra:
+                        banner = (banner + " | " + " ".join(extra))[:180]
                     return True, banner.strip() or "HTTP"
                 except OSError:
                     return True, "HTTP"
