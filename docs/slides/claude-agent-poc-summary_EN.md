@@ -63,6 +63,14 @@ Class "confirmation" is verified against the **built-in vulnerable lab app (:500
 - For real apps, use `auto_vuln_scanner.py` etc. tuned to the target's actual paths.
 - CVE candidates are banner-version guesses, not actively exploited confirmations.
 
+## The crux: candidate != confirmed (Juice Shop)
+A real scanner's detection is a "candidate"; it becomes confirmation only after a manual check. Both happened on Juice Shop.
+
+- **x Product-search UNION = false positive**: UNION on `/rest/products/search` made the scanner flag a "candidate", but `q='` (one quote) returns success with 0 rows and **no error** → this build is not injectable here. The scanner's `confirm by hand` note was right (the diff was just a different search term → empty).
+- **o Login SQLi = real confirmation**: `email=admin@juice-sh.op'--` on `/rest/user/login` comments out the password check → returns an **admin JWT** (`authentication.token`) = auth bypass. The JWT holds the admin record (email/MD5/role) = real data extracted.
+- **The lesson**: 1) understand the technique via mock → 2) detect a "candidate" via real scan → 3) judge true/false by hand → 4) confirm impact with real data. **Never treat a candidate as confirmed** — that discipline avoids false positives.
+- Details: `security-scan/claude-agent-poc/real-scan-results.md`.
+
 ## How to run (WSL2 / offline)
 ```bash
 git pull
