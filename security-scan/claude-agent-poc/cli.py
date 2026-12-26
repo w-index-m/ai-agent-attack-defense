@@ -1,11 +1,20 @@
 #!/usr/bin/env python3
 """CLI for the Claude-authored minimal pentest agent PoC.
 
-Usage:
+Usage (mock LLM, offline):
     python3 cli.py --target http://127.0.0.1:5000 --llm-base http://127.0.0.1:8899/v1
+
+Usage (real LLM, adaptive):
+    # Groq (OpenAI-compatible)
+    LLM_API_KEY=gsk_... python3 cli.py --target http://127.0.0.1:3000 \
+        --llm-base https://api.groq.com/openai/v1 --model llama-3.3-70b-versatile
+    # Local Ollama (offline, no key)
+    python3 cli.py --target http://127.0.0.1:3000 \
+        --llm-base http://127.0.0.1:11434/v1 --model qwen2.5-coder:7b
 """
 import argparse
 import json
+import os
 import sys
 
 from agent_core import TurnEvent, run_agent
@@ -28,16 +37,23 @@ def print_event(ev: TurnEvent):
 def main():
     p = argparse.ArgumentParser(description="Claude-authored minimal ReAct pentest agent (CLI)")
     p.add_argument("--target", default="http://127.0.0.1:5000", help="Target app base URL")
-    p.add_argument("--llm-base", default="http://127.0.0.1:8899/v1", help="OpenAI-compatible mock LLM base URL")
+    p.add_argument("--llm-base", default="http://127.0.0.1:8899/v1",
+                   help="OpenAI-compatible LLM base URL (mock, or Groq/Ollama for a real LLM)")
     p.add_argument("--model", default="mock-model")
+    p.add_argument("--llm-api-key", default=os.environ.get("LLM_API_KEY", os.environ.get("GROQ_API_KEY", "")),
+                   help="bearer token for the LLM endpoint (or set env LLM_API_KEY / GROQ_API_KEY)")
+    p.add_argument("--instruction", default=None,
+                   help="override the agent's goal/system prompt (useful with a real LLM)")
     args = p.parse_args()
 
-    print(f"target={args.target} llm_base={args.llm_base}")
+    print(f"target={args.target} llm_base={args.llm_base} model={args.model}")
     print("-" * 60)
     result = run_agent(
         target_base_url=args.target,
         llm_api_base=args.llm_base,
         model=args.model,
+        llm_api_key=args.llm_api_key or "dummy-mock-key",
+        system_prompt=args.instruction,
         on_event=print_event,
     )
     print("-" * 60)

@@ -262,6 +262,37 @@ python3 gui.py
 # ブラウザで http://127.0.0.1:5500/ を開き、シナリオ(単発/8パターン/cmdi/traversal/すべて実行)を選んで「実行」を押す
 ```
 
+### 本物のLLM(Groq / ローカルOllama)を繋いで“自律化”する
+
+エージェント本体(`agent_core.py`)は**OpenAI互換エンドポイントで動く**ので、モックの代わりに
+本物のLLMを差すと、**未知の対象(Juice Shop等)にも適応的に**攻められる(モック台本は固定で
+未知アプリには当たらないため、実アプリの自律探索は本物LLMか実スキャンが必要)。
+
+```bash
+# Groq(OpenAI互換・高速)。モデルは例
+LLM_API_KEY=gsk_xxx python3 cli.py \
+  --target http://127.0.0.1:3000 \
+  --llm-base https://api.groq.com/openai/v1 --model llama-3.3-70b-versatile
+
+# ローカル Ollama(オフライン・無料・やや非力)
+#   ollama serve &  ; ollama pull qwen2.5-coder:7b
+python3 cli.py \
+  --target http://127.0.0.1:3000 \
+  --llm-base http://127.0.0.1:11434/v1 --model qwen2.5-coder:7b
+
+# 目標を指定したいときは --instruction で上書き(既定は汎用のWeb脆弱性探索)
+python3 cli.py --target http://127.0.0.1:3000 --llm-base ... --model ... \
+  --instruction "Focus on authentication bypass on the login/API endpoints."
+```
+
+注意点:
+- **APIキー**: `--llm-api-key` か環境変数 `LLM_API_KEY` / `GROQ_API_KEY`。チャットに貼らない。
+- **システムプロンプトは汎用探索に変更済み**(モックはプロンプトを無視するのでモック動作は不変)。
+- **Groqのツールスキーマ**: 空パラメータのツールを拒否する既知の癖がある(本PoCのツールは
+  パラメータ有りなので通常問題なし。Strix側の対処は`strix-local-poc/groq-empty-schema.patch`参照)。
+- **小型ローカルモデル**はツール呼び出し(function calling)が不安定なことがある。7B以上+coder系推奨。
+- **スコープ厳守**: 自分が許可された対象(ローカルのJuice Shop等)のみ。エージェントは実HTTPを送る。
+
 ## 検証結果
 
 ### 単発版(mock_llm_server_sqli.py)
