@@ -874,7 +874,7 @@ PAGE = """
       <button onclick="fillGroq()" class="rspreset">{{ t.rllmGroq }}</button>
       <button onclick="fillOllama()" class="rspreset">{{ t.rllmOllama }}</button>
       <label class="rschk" title="SQLi/cmdi/traversal を別エージェントで同時実行">
-        <input type="checkbox" id="rllmParallel"> {{ t.rllmParallel }}</label>
+        <input type="checkbox" id="rllmParallel" checked> {{ t.rllmParallel }}</label>
     </div>
     <div id="rllmChk" class="rllmchk"></div>
   </details>
