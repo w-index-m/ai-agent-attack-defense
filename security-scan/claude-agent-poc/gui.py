@@ -45,6 +45,29 @@ LOCK = threading.Lock()
 REAL_LLM_KEY = "__real_llm__"
 REAL_CFG: dict = {}
 
+# Parallel multi-class real-LLM mode: run several independent ReAct agents
+# (one per class) concurrently, each with a concrete class-specific goal. The
+# scenario_key matches the kill-chain / framework keys so the knowledge graph
+# and kill-chains form exactly as in the mock quick-scan. (A single local Ollama
+# serves requests serially, so the speedup shows mainly on Groq or an Ollama
+# with OLLAMA_NUM_PARALLEL>1.)
+REAL_LLM_CLASSES = {
+    "sqli": {"stage": "SQLi", "instruction":
+             "Test login and search endpoints for SQL injection. First GET the app to find forms/params, "
+             "then send several DISTINCT SQLi payloads in the REAL parameters (e.g. username=admin'-- , "
+             "q=' OR '1'='1' -- , and a UNION SELECT ...). Only call report_finding if a response clearly "
+             "shows injection (auth bypass, a dumped row, or a SQL error echoing your input)."},
+    "cmdi": {"stage": "cmdi", "instruction":
+             "Test for OS command injection on any diagnostic/ping-style endpoint (e.g. a 'host' or 'cmd' "
+             "param). Send payloads like 'localhost; whoami', 'localhost && whoami', '$(whoami)', "
+             "'`whoami`'. Only report if the response contains command output (e.g. a username)."},
+    "traversal": {"stage": "traversal", "instruction":
+                  "Test for path traversal on any file-serving endpoint (e.g. a 'name'/'file'/'path' param). "
+                  "Send '../../../../../../etc/passwd' and URL-encoded variants. Only report if the response "
+                  "contains /etc/passwd contents (a line starting with root:x:0:0:)."},
+}
+REAL_LLM_DEFAULT_CLASSES = ["sqli", "cmdi", "traversal"]
+
 SCENARIOS = {
     "single": {
         "label": "SQLi 単発(1パターン: admin' --)",
@@ -428,6 +451,7 @@ I18N = {
         "rllmInstr": "指示(任意)", "rllmRun": "&#129504; 本物LLMで実行",
         "rllmGroq": "Groq例", "rllmOllama": "Ollama例",
         "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...", "rllmAvail": "利用可能",
+        "rllmParallel": "並行(SQLi/cmdi/traversalを同時)",
         "rllmNeed": "LLM Base URL とモデル名を入力してください。",
         "rllmNeedBase": "LLM Base URL を入力してください。",
         "err": "エラー", "connErr": "通信エラー",
@@ -472,6 +496,7 @@ I18N = {
         "rllmInstr": "Instruction (optional)", "rllmRun": "&#129504; Run with real LLM",
         "rllmGroq": "Groq example", "rllmOllama": "Ollama example",
         "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...", "rllmAvail": "available",
+        "rllmParallel": "Parallel (SQLi/cmdi/traversal at once)",
         "rllmNeed": "Enter an LLM Base URL and a model name.",
         "rllmNeedBase": "Enter an LLM Base URL.",
         "err": "Error", "connErr": "Connection error",
@@ -819,6 +844,8 @@ PAGE = """
       <button id="rllmBtn" onclick="runRealLLM()">{{ t.rllmRun | safe }}</button>
       <button onclick="fillGroq()" class="rspreset">{{ t.rllmGroq }}</button>
       <button onclick="fillOllama()" class="rspreset">{{ t.rllmOllama }}</button>
+      <label class="rschk" title="SQLi/cmdi/traversal を別エージェントで同時実行">
+        <input type="checkbox" id="rllmParallel"> {{ t.rllmParallel }}</label>
     </div>
     <div id="rllmChk" class="rllmchk"></div>
   </details>
@@ -1664,7 +1691,8 @@ function runRealLLM() {
     target: document.getElementById('target').value,
     llm_base: base, model: model,
     api_key: document.getElementById('rllmKey').value,
-    instruction: document.getElementById('rllmInstr').value
+    instruction: document.getElementById('rllmInstr').value,
+    parallel: document.getElementById('rllmParallel').checked
   };
   fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(body)})
@@ -1756,6 +1784,13 @@ function _openStream(url) {
         }
       } catch (e) {}
       endRun();
+    } else if (m.type === 'stage_error') {
+      // one parallel class failed (e.g. model 404) -- mark just that stage, keep the rest
+      setPipe(m.index, 'weak', T.err, '');
+      const b = document.getElementById('badge-' + m.index);
+      if (b) { b.className = 'badge weak'; b.textContent = T.err; }
+      const r = document.getElementById('risk-' + m.index);
+      if (r) { r.className = 'risk weakwarn'; r.innerHTML = esc(T.err + ': ' + (m.error || '')); r.style.display = ''; }
     } else if (m.type === 'error') {
       const slot = document.getElementById('risk-summary-slot');
       if (slot) slot.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(m.error)}</div>`;
@@ -2080,6 +2115,7 @@ _SEV_RANK = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "": 0}
 CLASS_FRAMEWORK = {
     "single": ("A03:2021-Injection", "CWE-89"),
     "8patterns": ("A03:2021-Injection", "CWE-89"),
+    "sqli": ("A03:2021-Injection", "CWE-89"),
     "cmdi": ("A03:2021-Injection", "CWE-78"),
     "traversal": ("A01:2021-Broken Access Control", "CWE-22"),
     "xss": ("A03:2021-Injection", "CWE-79"),
@@ -2659,11 +2695,13 @@ def _weak_from_events(target: str, events_out: list):
     return (False, "", "")
 
 
-def _run_real_llm(cfg: dict, event_sink=None) -> dict:
+def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
+                  stage="real-llm", instruction=None) -> dict:
     """Drives the SAME agent with a REAL LLM endpoint (Groq / local Ollama)
     instead of a scripted mock. No subprocess: it points run_agent straight at
     the user-supplied OpenAI-compatible base URL + model + API key. Returns a
-    run dict compatible with the mock pipeline. Raises RuntimeError on failure."""
+    run dict compatible with the mock pipeline. Raises RuntimeError on failure.
+    For parallel multi-class mode, scenario_key/stage/instruction are per class."""
     target = cfg["target"]
     events_out = []
 
@@ -2679,7 +2717,7 @@ def _run_real_llm(cfg: dict, event_sink=None) -> dict:
             llm_api_base=cfg["llm_base"],
             llm_api_key=cfg.get("api_key") or "dummy-mock-key",
             model=cfg.get("model") or "",
-            system_prompt=cfg.get("instruction") or None,
+            system_prompt=instruction if instruction is not None else (cfg.get("instruction") or None),
             llm_timeout=float(cfg.get("timeout") or 180),
             on_event=on_event,
         )
@@ -2692,9 +2730,9 @@ def _run_real_llm(cfg: dict, event_sink=None) -> dict:
 
     weak, weak_reason, weak_reason_en = _weak_from_events(target, events_out)
     return {
-        "scenario_key": REAL_LLM_KEY,
-        "scenario_label": "本物LLM", "scenario_label_en": "Real LLM",
-        "stage": "real-llm",
+        "scenario_key": scenario_key,
+        "scenario_label": stage, "scenario_label_en": stage,
+        "stage": stage,
         "risk": "", "risk_en": "", "impact": "", "impact_en": "",
         "outcome": "", "outcome_en": "",
         "mock_script": cfg.get("model") or "(real LLM)",
@@ -2815,7 +2853,11 @@ def real_llm_start():
         "api_key": body.get("api_key") or "",
         "instruction": (body.get("instruction") or "").strip(),
         "timeout": body.get("timeout") or 180,
+        "parallel": bool(body.get("parallel")),
     }
+    # parallel multi-class mode: validate the requested classes
+    classes = body.get("classes") or REAL_LLM_DEFAULT_CLASSES
+    cfg["classes"] = [c for c in classes if c in REAL_LLM_CLASSES] or REAL_LLM_DEFAULT_CLASSES
     if not cfg["llm_base"] or not cfg["model"]:
         return jsonify({"error": "llm_base and model are required"}), 400
     cid = secrets.token_urlsafe(16)
@@ -2868,7 +2910,12 @@ def run_stream():
     if scenario_key == REAL_LLM_KEY:
         # one-shot consume: the API key is removed from memory as the run starts
         real_cfg = REAL_CFG.pop(request.args.get("cfg", ""), None)
-        keys = [REAL_LLM_KEY] if real_cfg is not None else None
+        if real_cfg is None:
+            keys = None
+        elif real_cfg.get("parallel"):
+            keys = list(real_cfg.get("classes") or REAL_LLM_DEFAULT_CLASSES)
+        else:
+            keys = [REAL_LLM_KEY]
     else:
         keys = _resolve_keys(scenario_key)
 
@@ -2882,11 +2929,15 @@ def run_stream():
             else:
                 yield sse({"type": "error", "error": f"unknown scenario: {scenario_key}"})
             return
+        parallel_real = bool(real_cfg and real_cfg.get("parallel"))
+
         def stage_of(k):
             if k == RECON_KEY:
                 return RECON_STAGE
             if k == REAL_LLM_KEY:
                 return "real-llm"
+            if parallel_real and k in REAL_LLM_CLASSES:
+                return REAL_LLM_CLASSES[k]["stage"]
             return SCENARIOS[k].get("stage", k)
 
         # Announce the planned pipeline up front so the client can lay out nodes.
@@ -2897,6 +2948,39 @@ def run_stream():
 
         q: "queue.Queue" = queue.Queue()
         SENTINEL = object()
+
+        def worker_parallel():
+            """Parallel multi-class real-LLM: run one independent ReAct agent per
+            class concurrently (speeds up slow models on Groq / parallel Ollama)."""
+            import concurrent.futures as _cf
+            batch_runs = [None] * len(keys)
+            for idx, key in enumerate(keys):
+                q.put({"type": "stage_start", "index": idx, "scenario_key": key})
+
+            def run_cls(idx, key):
+                spec = REAL_LLM_CLASSES.get(key, {})
+
+                def sink(rec, _idx=idx):
+                    q.put({"type": "turn", "index": _idx, "event": rec})
+                try:
+                    run = _run_real_llm(real_cfg, event_sink=sink, scenario_key=key,
+                                        stage=spec.get("stage", key),
+                                        instruction=(real_cfg.get("instruction") or spec.get("instruction")))
+                except RuntimeError as exc:
+                    q.put({"type": "stage_error", "index": idx, "error": str(exc)})
+                    return None
+                q.put({"type": "stage_done", "index": idx, "run": run})
+                return run
+
+            try:
+                with _cf.ThreadPoolExecutor(max_workers=max(1, len(keys))) as ex:
+                    futs = {ex.submit(run_cls, i, k): i for i, k in enumerate(keys)}
+                    for fut in _cf.as_completed(futs):
+                        batch_runs[futs[fut]] = fut.result()
+                graph = _build_and_persist_graph(target, [r for r in batch_runs if r])
+                q.put({"type": "all_done", "graph": graph})
+            finally:
+                q.put(SENTINEL)
 
         def worker():
             batch_runs = []
@@ -2931,7 +3015,7 @@ def run_stream():
         # One batch at a time: hold LOCK for the whole stream so concurrent
         # clicks don't interleave mock-server ports.
         with LOCK:
-            t = threading.Thread(target=worker, daemon=True)
+            t = threading.Thread(target=(worker_parallel if parallel_real else worker), daemon=True)
             t.start()
             while True:
                 item = q.get()
