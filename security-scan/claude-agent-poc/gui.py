@@ -816,7 +816,7 @@ PAGE = """
   <div class="hazard"></div>
   <div class="controls">
     <label>{{ t.target }}</label>
-    <input type="text" id="target" value="http://127.0.0.1:5000">
+    <input type="text" id="target" value="{{ default_target }}">
     <label>{{ t.scenario }}</label>
     <select id="scenario">
       <option value="{{ recon_key }}">{{ recon_label }}</option>
@@ -2765,6 +2765,9 @@ def index():
         recon_key=RECON_KEY,
         recon_label=(RECON_LABEL_EN if lang == "en" else RECON_LABEL),
         recon_meta=recon_meta,
+        # default TARGET: the launcher (start.sh) sets this to the lab it started,
+        # so the user never has to fix the port by hand.
+        default_target=os.environ.get("CLAUDE_AGENT_TARGET", "http://127.0.0.1:5000"),
     )
 
 

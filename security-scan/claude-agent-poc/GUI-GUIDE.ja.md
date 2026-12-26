@@ -1,6 +1,16 @@
 # GUIの読み方(何を見ればいいか)
 
-`python3 gui.py` → ブラウザ `http://127.0.0.1:5500/`。画面の各パーツと「どこを見るか」。
+## 起動は1コマンド
+```bash
+bash security-scan/claude-agent-poc/start.sh
+```
+→ 脆弱ラボとGUIが空きポートで立ち上がり、**GUIのTARGETはそのラボに自動設定**されます
+(ポート取り違え不要)。表示されたURL(既定 `http://127.0.0.1:5500/`)を開くだけ。
+停止は `pkill -f gui.py ; pkill -f vulnerable_app.py`。
+
+> GUIだけ単体で使うなら `python3 gui.py`(TARGETは手入力、または環境変数 `CLAUDE_AGENT_TARGET`)。
+
+以下、画面の各パーツと「どこを見るか」。
 
 ## 上部の操作
 - **TARGET**: 攻撃対象のURL。**対象が起動しているポートに合わせる**(例: 内蔵ラボ `http://127.0.0.1:5055`)。
