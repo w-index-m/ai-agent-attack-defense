@@ -44,6 +44,8 @@ def main():
                    help="bearer token for the LLM endpoint (or set env LLM_API_KEY / GROQ_API_KEY)")
     p.add_argument("--instruction", default=None,
                    help="override the agent's goal/system prompt (useful with a real LLM)")
+    p.add_argument("--llm-timeout", type=float, default=180.0,
+                   help="per-request LLM timeout in seconds (raise for slow local models on CPU)")
     args = p.parse_args()
 
     print(f"target={args.target} llm_base={args.llm_base} model={args.model}")
@@ -54,6 +56,7 @@ def main():
         model=args.model,
         llm_api_key=args.llm_api_key or "dummy-mock-key",
         system_prompt=args.instruction,
+        llm_timeout=args.llm_timeout,
         on_event=print_event,
     )
     print("-" * 60)
