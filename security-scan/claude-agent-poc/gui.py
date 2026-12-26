@@ -840,6 +840,7 @@ PAGE = """
     <div class="rsform">
       <label>{{ t.rllmBase }}</label><input type="text" id="rllmBase" value="https://api.groq.com/openai/v1" size="34">
       <label>{{ t.rllmModel }}</label><input type="text" id="rllmModel" value="llama-3.3-70b-versatile" size="22">
+      <select id="rllmModelSel" onchange="document.getElementById('rllmModel').value=this.value" style="display:none;min-width:150px"></select>
       <label>{{ t.rllmKey }}</label><input type="password" id="rllmKey" autocomplete="off" placeholder="gsk_... / (Ollama: blank)" size="20">
       <label>{{ t.rllmInstr }}</label><input type="text" id="rllmInstr" size="26" placeholder="(optional)">
       <button id="rllmChkBtn" onclick="checkRealLLM()" class="rspreset">{{ t.rllmCheck | safe }}</button>
@@ -1693,14 +1694,22 @@ function checkRealLLM(forceSet) {
     .then(d => {
       let text = (d.ok ? '\u2713 ' : '\u2717 ') + (d.detail || '');
       const needSet = forceSet || d.model_ok === false || !modelEl.value.trim();
-      if (d.ok && needSet && d.models && d.models.length) {
+      if (d.ok && d.models && d.models.length) {
+        // populate the model dropdown with chat-capable models (speech/guard/tts excluded)
+        const bad = /whisper|guard|tts|orpheus|embed|rerank|moderation|speech|audio|stt/i;
+        const chat = d.models.filter(m => m && !bad.test(m));
+        const list = chat.length ? chat : d.models;
+        const sel = document.getElementById('rllmModelSel');
+        sel.innerHTML = list.map(m => '<option value="' + esc(m) + '">' + esc(m) + '</option>').join('');
+        sel.style.display = '';
         const pick = pickChatModel(d.models);
-        if (pick) {
-          modelEl.value = pick;
-          text += '  \u2014 ' + T.rllmSet + ': ' + pick;
-        } else {
-          text += '  \u2014 ' + T.rllmNoChat + ' (' + T.rllmAvail + ': ' + d.models.slice(0, 8).join(', ') + ')';
+        if (needSet) {
+          if (pick) { modelEl.value = pick; text += '  \u2014 ' + T.rllmSet + ': ' + pick; }
+          else { text += '  \u2014 ' + T.rllmNoChat; }
         }
+        // keep the dropdown in sync with the text field
+        const cur = modelEl.value.trim();
+        sel.value = list.indexOf(cur) >= 0 ? cur : (pick || list[0]);
       }
       span.textContent = text;
       // after an auto-set the model is now valid, so show ok unless the key failed
