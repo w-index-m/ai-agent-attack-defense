@@ -774,6 +774,7 @@ PAGE = """
     border-top: 1px dashed var(--line); padding-top: 0.2rem; }
   .ptile .psmb { font-size: 10px; font-weight: bold; margin-top: 0.3rem; color: var(--high);
     border-top: 1px dashed var(--line); padding-top: 0.2rem; line-height: 1.4; }
+  .ptile .psmb2 { font-size: 9.5px; margin-top: 0.15rem; color: var(--fg); line-height: 1.4; word-break: break-word; }
   .ptile .pfp { font-size: 10px; font-weight: bold; margin-top: 0.3rem; color: var(--fg);
     border-top: 1px dashed var(--line); padding-top: 0.2rem; line-height: 1.4; word-break: break-word; }
   .ptile .pfp2 { font-size: 9.5px; margin-top: 0.15rem; color: var(--med);
@@ -1128,6 +1129,16 @@ function portTile(p) {
     const d = p.smb.dialects.join(', ');
     const warn = p.smb.smbv1 ? ' &#9888; SMBv1(EternalBlue risk)' : '';
     smbLine = `<div class="psmb">&#128274; SMB: ${esc(d)}${warn}</div>`;
+    const hostbits = [];
+    const comp = p.smb.dns_computer || p.smb.nb_computer;
+    const dom = p.smb.dns_domain || p.smb.nb_domain;
+    if (comp) hostbits.push((LANG === 'en' ? 'host: ' : 'ホスト: ') + comp);
+    if (dom) hostbits.push((LANG === 'en' ? 'domain: ' : 'ドメイン: ') + dom);
+    if (p.smb.os) hostbits.push('OS: ' + p.smb.os);
+    if (hostbits.length) {
+      smbLine += `<div class="psmb2">&#128421; ${esc(hostbits.join(' / '))}</div>`;
+      tip += `\nSMB: ${hostbits.join(' / ')}`;
+    }
   }
   // HTTP fingerprint (what this web port actually serves)
   let fpLine = '';
@@ -2459,6 +2470,75 @@ def _smb_probe(host: str, port: int = 445, timeout: float = 2.5) -> dict:
         pass
     if out["smbv1"]:
         out["dialects"].insert(0, "SMBv1 (NT LM 0.12)")
+    # OS / hostname discovery (smb-os-discovery / enum4linux analogue)
+    out.update(_smb_os_discovery(host, port))
+    return out
+
+
+# NTLMSSP Type-1 (NEGOTIATE) with flags incl. NEGOTIATE_VERSION / REQUEST_TARGET.
+_NTLM_TYPE1 = (b"NTLMSSP\x00" + struct.pack("<I", 1) + struct.pack("<I", 0xe2088297)
+               + struct.pack("<HHI", 0, 0, 0) + struct.pack("<HHI", 0, 0, 0)
+               + b"\x06\x01\xb1\x1d\x00\x00\x00\x0f")
+_NTLM_AV = {1: "nb_computer", 2: "nb_domain", 3: "dns_computer", 4: "dns_domain"}
+# A few well-known Windows build numbers for a friendly OS label.
+_WIN_BUILD = {7600: "Windows 7/2008 R2", 7601: "Windows 7/2008 R2 SP1",
+              9200: "Windows 8/2012", 9600: "Windows 8.1/2012 R2",
+              10240: "Windows 10 1507", 14393: "Windows 10/2016 1607",
+              17763: "Windows 10/2019 1809", 19041: "Windows 10 2004",
+              19042: "Windows 10 20H2", 19044: "Windows 10 21H2", 19045: "Windows 10 22H2",
+              20348: "Windows Server 2022", 22000: "Windows 11 21H2", 22621: "Windows 11 22H2",
+              22631: "Windows 11 23H2", 26100: "Windows 11 24H2"}
+
+
+def _smb_os_discovery(host, port, timeout=2.5):
+    """Unauthenticated SMB2 SESSION_SETUP -> NTLMSSP Type-2 CHALLENGE, whose
+    TargetInfo AV_PAIRs leak the NetBIOS/DNS computer & domain names and whose
+    Version field leaks the OS build. No credentials. Returns {} on failure."""
+    try:
+        dl = [0x0202, 0x0210, 0x0300, 0x0302, 0x0311]
+        nb = struct.pack("<HHHH", 36, len(dl), 0x0001, 0) + struct.pack("<I", 0)
+        nb += b"\x00" * 16 + struct.pack("<IHH", 0, 0, 0)
+        nb += b"".join(struct.pack("<H", d) for d in dl)
+        nh = b"\xfeSMB" + struct.pack("<H", 64) + b"\x00" * 2 + struct.pack("<I", 0)
+        nh += struct.pack("<HHII", 0, 0, 0, 0) + struct.pack("<Q", 0)
+        nh += struct.pack("<II", 0, 0) + struct.pack("<Q", 0) + b"\x00" * 16
+        neg = nh + nb
+        sec_off = 64 + 24
+        sb = struct.pack("<HBBIIHHQ", 25, 0, 0x01, 0, 0, sec_off, len(_NTLM_TYPE1), 0) + _NTLM_TYPE1
+        sh = b"\xfeSMB" + struct.pack("<H", 64) + b"\x00" * 2 + struct.pack("<I", 0)
+        sh += struct.pack("<HHII", 1, 1, 0, 0) + struct.pack("<Q", 1)
+        sh += struct.pack("<II", 0, 0) + struct.pack("<Q", 0) + b"\x00" * 16
+        ss = sh + sb
+        s = socket.create_connection((host, port), timeout)
+        s.sendall(struct.pack(">I", len(neg)) + neg)
+        _smb_recv(s)
+        s.sendall(struct.pack(">I", len(ss)) + ss)
+        r = _smb_recv(s)
+        s.close()
+    except OSError:
+        return {}
+    i = r.find(b"NTLMSSP\x00\x02\x00\x00\x00")
+    if i < 0 or len(r) < i + 48:
+        return {}
+    out = {}
+    flags = struct.unpack("<I", r[i + 20:i + 24])[0]
+    ti_len = struct.unpack("<H", r[i + 40:i + 42])[0]
+    ti_off = struct.unpack("<I", r[i + 44:i + 48])[0]
+    if flags & 0x02000000 and len(r) >= i + 52:
+        maj, mi = r[i + 48], r[i + 49]
+        build = struct.unpack("<H", r[i + 50:i + 52])[0]
+        if maj != 0xFF and build != 0xFFFF and not (maj == 0 and mi == 0):
+            label = _WIN_BUILD.get(build)
+            out["os"] = (label or f"Windows {maj}.{mi}") + f" (build {build})"
+    p, end = i + ti_off, i + ti_off + ti_len
+    while p + 4 <= end <= len(r):
+        av_id, av_len = struct.unpack("<HH", r[p:p + 4])
+        p += 4
+        if av_id == 0:
+            break
+        if av_id in _NTLM_AV:
+            out[_NTLM_AV[av_id]] = r[p:p + av_len].decode("utf-16-le", "replace")
+        p += av_len
     return out
 
 
@@ -2706,13 +2786,20 @@ def _run_recon(target: str, port_sink=None) -> dict:
                 if smb and smb.get("dialects"):
                     rec["smb"] = smb
                     bits = []
+                    host_bits = []
+                    if smb.get("nb_computer") or smb.get("dns_computer"):
+                        host_bits.append("ホスト名: " + (smb.get("dns_computer") or smb.get("nb_computer")))
+                    if smb.get("nb_domain") or smb.get("dns_domain"):
+                        host_bits.append("ドメイン: " + (smb.get("dns_domain") or smb.get("nb_domain")))
+                    if smb.get("os"):
+                        host_bits.append("OS: " + smb["os"])
                     if smb.get("dialects"):
                         bits.append("対応: " + ", ".join(smb["dialects"]))
                     if smb.get("smbv1"):
                         bits.append("SMBv1 有効=MS17-010/EternalBlue の危険指標")
                     if smb.get("signing_required") is False:
                         bits.append("署名要求なし=中継攻撃リスク")
-                    rec["probe"] = "能動検査(SMB): " + " / ".join(bits)
+                    rec["probe"] = "能動検査(SMB): " + " / ".join(host_bits + bits)
                     bits_en = []
                     if smb.get("dialects"):
                         bits_en.append("dialects: " + ", ".join(smb["dialects"]))
@@ -2720,7 +2807,7 @@ def _run_recon(target: str, port_sink=None) -> dict:
                         bits_en.append("SMBv1 enabled = MS17-010/EternalBlue risk")
                     if smb.get("signing_required") is False:
                         bits_en.append("signing not required = relay risk")
-                    rec["probe_en"] = "Active (SMB): " + " / ".join(bits_en)
+                    rec["probe_en"] = "Active (SMB): " + " / ".join(host_bits + bits_en)
                     # Link the SMB findings to named CVEs (the banner has none for
                     # SMB, so attach here). SMBv1 is the classic EternalBlue family.
                     smb_cves = []
