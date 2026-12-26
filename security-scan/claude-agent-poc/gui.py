@@ -2056,6 +2056,25 @@ function _openStream(url) {
     endRun();
   };
 }
+
+// Remember the LLM endpoint/model/API key in the browser (localStorage) so a
+// page reload does not force re-entering them. Local PoC on your own machine;
+// the API key is stored in plaintext in THIS browser only (never sent anywhere
+// but your own local GUI). Use "キー/接続を確認" is unaffected.
+(function persistLLMFields() {
+  const map = {rllmBase: 'poc_llm_base', rllmModel: 'poc_llm_model', rllmKey: 'poc_llm_key'};
+  try {
+    for (const id in map) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      const saved = localStorage.getItem(map[id]);
+      if (saved !== null && saved !== '') el.value = saved;  // last-used wins over the template default
+      el.addEventListener('input', () => {
+        try { localStorage.setItem(map[id], el.value); } catch (e) {}
+      });
+    }
+  } catch (e) { /* localStorage unavailable: fields just won't persist */ }
+})();
 </script>
 </body>
 </html>
