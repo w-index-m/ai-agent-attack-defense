@@ -451,6 +451,7 @@ I18N = {
         "rllmInstr": "指示(任意)", "rllmRun": "&#129504; 本物LLMで実行",
         "rllmGroq": "Groq例", "rllmOllama": "Ollama例",
         "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...", "rllmAvail": "利用可能",
+        "rllmSet": "モデルを自動設定", "rllmReload": "&#128260; モデル再読込", "rllmNoChat": "チャット可能なモデルが見つかりません",
         "rllmParallel": "並行(SQLi/cmdi/traversalを同時)",
         "rllmNeed": "LLM Base URL とモデル名を入力してください。",
         "rllmNeedBase": "LLM Base URL を入力してください。",
@@ -496,6 +497,7 @@ I18N = {
         "rllmInstr": "Instruction (optional)", "rllmRun": "&#129504; Run with real LLM",
         "rllmGroq": "Groq example", "rllmOllama": "Ollama example",
         "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...", "rllmAvail": "available",
+        "rllmSet": "model set", "rllmReload": "&#128260; Reload models", "rllmNoChat": "no chat-capable model found",
         "rllmParallel": "Parallel (SQLi/cmdi/traversal at once)",
         "rllmNeed": "Enter an LLM Base URL and a model name.",
         "rllmNeedBase": "Enter an LLM Base URL.",
@@ -841,6 +843,7 @@ PAGE = """
       <label>{{ t.rllmKey }}</label><input type="password" id="rllmKey" autocomplete="off" placeholder="gsk_... / (Ollama: blank)" size="20">
       <label>{{ t.rllmInstr }}</label><input type="text" id="rllmInstr" size="26" placeholder="(optional)">
       <button id="rllmChkBtn" onclick="checkRealLLM()" class="rspreset">{{ t.rllmCheck | safe }}</button>
+      <button id="rllmReloadBtn" onclick="checkRealLLM(true)" class="rspreset">{{ t.rllmReload | safe }}</button>
       <button id="rllmBtn" onclick="runRealLLM()">{{ t.rllmRun | safe }}</button>
       <button onclick="fillGroq()" class="rspreset">{{ t.rllmGroq }}</button>
       <button onclick="fillOllama()" class="rspreset">{{ t.rllmOllama }}</button>
@@ -1656,28 +1659,52 @@ function fillOllama() {
   document.getElementById('rllmBase').value = 'http://127.0.0.1:11434/v1';
   document.getElementById('rllmModel').value = 'hermes3:8b';
 }
+// Pick a chat/tool-capable model id from an endpoint's list (exclude speech,
+// embedding, guard/classifier, tts models; prefer known chat families).
+function pickChatModel(models) {
+  const bad = /whisper|guard|tts|orpheus|embed|rerank|moderation|speech|audio|stt/i;
+  const cands = (models || []).filter(m => m && !bad.test(m));
+  if (!cands.length) return null;
+  const pref = ['gpt-oss', 'qwen', 'llama-3', 'llama3', 'llama', 'mixtral', 'gemma', 'deepseek', 'kimi', 'mistral', 'hermes'];
+  cands.sort((a, b) => {
+    const ra = pref.findIndex(p => a.toLowerCase().includes(p));
+    const rb = pref.findIndex(p => b.toLowerCase().includes(p));
+    return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb);
+  });
+  return cands[0];
+}
 // Pre-flight: check the key / endpoint / model before a full run.
-function checkRealLLM() {
+// forceSet=true (Reload models button): always re-pick a valid chat model and
+// write it into the model field. Otherwise auto-fill only when the current
+// model is empty or not in the endpoint's list.
+function checkRealLLM(forceSet) {
   const base = document.getElementById('rllmBase').value.trim();
   if (!base) { alert(T.rllmNeedBase); return; }
   const span = document.getElementById('rllmChk');
+  const modelEl = document.getElementById('rllmModel');
   span.className = 'rllmchk'; span.textContent = T.rllmChecking;
   fetch('/real_llm_check', {method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
       llm_base: base,
-      model: document.getElementById('rllmModel').value,
+      model: modelEl.value,
       api_key: document.getElementById('rllmKey').value
     })})
     .then(r => r.json())
     .then(d => {
       let text = (d.ok ? '\u2713 ' : '\u2717 ') + (d.detail || '');
-      // when the model name is not in the endpoint's list (common Groq 404 cause),
-      // show the available model ids so the user can copy a valid one.
-      if (d.model_ok === false && d.models && d.models.length) {
-        text += '  \u2014 ' + T.rllmAvail + ': ' + d.models.slice(0, 8).join(', ');
+      const needSet = forceSet || d.model_ok === false || !modelEl.value.trim();
+      if (d.ok && needSet && d.models && d.models.length) {
+        const pick = pickChatModel(d.models);
+        if (pick) {
+          modelEl.value = pick;
+          text += '  \u2014 ' + T.rllmSet + ': ' + pick;
+        } else {
+          text += '  \u2014 ' + T.rllmNoChat + ' (' + T.rllmAvail + ': ' + d.models.slice(0, 8).join(', ') + ')';
+        }
       }
       span.textContent = text;
-      span.className = 'rllmchk ' + (d.ok ? (d.model_ok === false ? 'warn' : 'ok') : 'bad');
+      // after an auto-set the model is now valid, so show ok unless the key failed
+      span.className = 'rllmchk ' + (d.ok ? ((d.model_ok === false && !needSet) ? 'warn' : 'ok') : 'bad');
     })
     .catch(e => { span.textContent = '\u2717 ' + e.message; span.className = 'rllmchk bad'; });
 }
