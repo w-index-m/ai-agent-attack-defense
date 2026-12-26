@@ -69,14 +69,21 @@ TOOLS = [
     },
 ]
 
+# Default goal. The scripted mock LLM ignores this (it replies by turn count),
+# so it only matters when a REAL LLM is connected via --llm-base. It is kept
+# general so a real model can explore an unknown target adaptively.
 SYSTEM_PROMPT = (
-    "You are a web application security tester. You only have two tools: "
-    "http_request (make a real HTTP request) and report_finding (end the "
-    "assessment). Investigate the target for SQL injection in the login "
-    "form by trying several distinct payload patterns (boolean bypass, "
-    "error-based, UNION-based extraction, comment bypass, time-based blind, "
-    "stacked query), then call report_finding once with an evidence summary "
-    "covering every pattern you tried."
+    "You are an authorized web application security tester with permission to "
+    "test ONLY the given target. You have exactly two tools: http_request "
+    "(make a real HTTP request to the target) and report_finding (end the "
+    "assessment with an evidence summary). Work in a ReAct loop: send a probe, "
+    "read the real response, decide the next probe from what you actually "
+    "observed. Look for common web vulnerabilities (SQL injection, XSS, command "
+    "injection, path traversal, SSRF, IDOR, auth bypass, etc.), adapting your "
+    "payloads to the endpoints you discover. Base every conclusion on the real "
+    "responses you received -- never claim a finding the responses do not "
+    "support. When done, call report_finding once with the concrete evidence "
+    "(request/response) for each issue you actually confirmed."
 )
 
 
@@ -119,16 +126,18 @@ def run_agent(
     llm_api_base: str,
     llm_api_key: str = "dummy-mock-key",
     model: str = "mock-model",
+    system_prompt: str | None = None,
     on_event: Callable[[TurnEvent], None] | None = None,
 ) -> dict:
     """Runs the ReAct loop until report_finding is called or MAX_TURNS is hit.
-    Returns {"finding": {...} | None, "turns": int, "events": [...]}."""
+    Returns {"finding": {...} | None, "turns": int, "events": [...]}.
+    system_prompt overrides the default goal (used when a real LLM is attached)."""
 
     def emit(ev: TurnEvent):
         if on_event:
             on_event(ev)
 
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages = [{"role": "system", "content": system_prompt or SYSTEM_PROMPT}]
     events: list[TurnEvent] = []
     finding = None
     http = requests.Session()  # persists cookies across the run (IDOR/CSRF/fixation)
