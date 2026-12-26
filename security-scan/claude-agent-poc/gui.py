@@ -427,7 +427,7 @@ I18N = {
         "rllmBase": "LLM Base URL", "rllmModel": "モデル", "rllmKey": "APIキー",
         "rllmInstr": "指示(任意)", "rllmRun": "&#129504; 本物LLMで実行",
         "rllmGroq": "Groq例", "rllmOllama": "Ollama例",
-        "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...",
+        "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...", "rllmAvail": "利用可能",
         "rllmNeed": "LLM Base URL とモデル名を入力してください。",
         "rllmNeedBase": "LLM Base URL を入力してください。",
         "err": "エラー", "connErr": "通信エラー",
@@ -471,7 +471,7 @@ I18N = {
         "rllmBase": "LLM Base URL", "rllmModel": "Model", "rllmKey": "API key",
         "rllmInstr": "Instruction (optional)", "rllmRun": "&#129504; Run with real LLM",
         "rllmGroq": "Groq example", "rllmOllama": "Ollama example",
-        "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...",
+        "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...", "rllmAvail": "available",
         "rllmNeed": "Enter an LLM Base URL and a model name.",
         "rllmNeedBase": "Enter an LLM Base URL.",
         "err": "Error", "connErr": "Connection error",
@@ -1643,7 +1643,13 @@ function checkRealLLM() {
     })})
     .then(r => r.json())
     .then(d => {
-      span.textContent = (d.ok ? '\u2713 ' : '\u2717 ') + (d.detail || '');
+      let text = (d.ok ? '\u2713 ' : '\u2717 ') + (d.detail || '');
+      // when the model name is not in the endpoint's list (common Groq 404 cause),
+      // show the available model ids so the user can copy a valid one.
+      if (d.model_ok === false && d.models && d.models.length) {
+        text += '  \u2014 ' + T.rllmAvail + ': ' + d.models.slice(0, 8).join(', ');
+      }
+      span.textContent = text;
       span.className = 'rllmchk ' + (d.ok ? (d.model_ok === false ? 'warn' : 'ok') : 'bad');
     })
     .catch(e => { span.textContent = '\u2717 ' + e.message; span.className = 'rllmchk bad'; });
@@ -1700,6 +1706,11 @@ function _openStream(url) {
         pre.textContent += formatEvent(m.event) + '\\n';
         pre.scrollTop = pre.scrollHeight;
       }
+      // live progress: show the current turn number on the pipeline node
+      // (most useful for the single-stage real-LLM run, where one ReAct loop
+      // runs many turns and the model inference is the slow part).
+      const tn = m.event && m.event.detail && m.event.detail.turn;
+      if (tn) setPipe(m.index, 'running', T.running + ' turn ' + tn);
     } else if (m.type === 'recon_port') {
       // live progress %: update the recon header with a bar
       if (m.total) {

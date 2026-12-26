@@ -82,8 +82,13 @@ SYSTEM_PROMPT = (
     "injection, path traversal, SSRF, IDOR, auth bypass, etc.), adapting your "
     "payloads to the endpoints you discover. Base every conclusion on the real "
     "responses you received -- never claim a finding the responses do not "
-    "support. When done, call report_finding once with the concrete evidence "
-    "(request/response) for each issue you actually confirmed."
+    "support. IMPORTANT: do NOT call report_finding until you have ACTUALLY sent "
+    "concrete attack payloads (e.g. several distinct SQLi strings in the real "
+    "request parameters) and observed a response that clearly shows the "
+    "vulnerability. A single benign request, or an error/denied response, is NOT "
+    "evidence -- keep probing with real payloads first. When done, call "
+    "report_finding once with the concrete evidence (request/response) for each "
+    "issue you actually confirmed."
 )
 
 
