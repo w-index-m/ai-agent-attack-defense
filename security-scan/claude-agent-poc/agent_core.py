@@ -109,18 +109,29 @@ def _execute_http_request(base_url: str, args: dict, http=None) -> dict:
     # Use a per-run session so server Set-Cookie (login) persists across the
     # agent's requests -- required for IDOR / CSRF / session-fixation chains.
     sender = http or requests
-    if method == "POST":
-        # raw body (e.g. base64 for a deserialize endpoint) takes precedence
-        kw = {"data": body.encode() if isinstance(body, str) else body} if body is not None \
-            else {"data": params}
-        resp = sender.post(url, timeout=10, allow_redirects=allow_redirects, cookies=cookies, **kw)
-    else:
-        resp = sender.get(url, params=params, timeout=10, allow_redirects=allow_redirects, cookies=cookies)
-    body_excerpt = resp.text[:800]
+    try:
+        if method == "POST":
+            # raw body (e.g. base64 for a deserialize endpoint) takes precedence
+            kw = {"data": body.encode() if isinstance(body, str) else body} if body is not None \
+                else {"data": params}
+            resp = sender.post(url, timeout=10, allow_redirects=allow_redirects, cookies=cookies, **kw)
+        else:
+            resp = sender.get(url, params=params, timeout=10, allow_redirects=allow_redirects, cookies=cookies)
+    except requests.RequestException as exc:
+        # The TARGET (not the LLM) is unreachable/timed out. Return it as a tool
+        # result (status 0) so the agent sees it and the run completes & is
+        # flagged NOT-LANDED, instead of crashing the whole run.
+        return {
+            "status_code": 0,
+            "headers": {},
+            "body_excerpt": f"connection error: {exc.__class__.__name__} for {url}",
+            "set_cookie": "",
+            "error": True,
+        }
     return {
         "status_code": resp.status_code,
         "headers": dict(resp.headers),
-        "body_excerpt": body_excerpt,
+        "body_excerpt": resp.text[:800],
         "set_cookie": resp.headers.get("Set-Cookie", ""),
     }
 
