@@ -10,8 +10,18 @@
 - `--llm-api-key` … ベアラトークン(環境変数 `LLM_API_KEY` / `GROQ_API_KEY` でも可。**チャットに貼らない**)
 - `--instruction` … 目標の上書き(省略時は汎用のWeb脆弱性探索)
 
-> 注意: 現状 **本物LLMはCLI(`cli.py`)で使う**。GUI(`gui.py`)はモックを自動起動する作りなので、
-> 本物LLMで動かすのはCLI側。対象は**自分が許可したローカル対象のみ**(エージェントは実HTTPを送る)。
+> 本物LLMは **CLI(`cli.py`)でも GUI(`gui.py`)でも** 使える。GUIは「🧠 本物のLLMで実行
+> (Groq / ローカルOllama)」パネルに Base URL・モデル・APIキーを入力して実行する(APIキーは
+> URLに出さずPOSTでサーバに渡り、ログにも残らない)。対象は**自分が許可したローカル対象のみ**
+> (エージェントは実HTTPを送る)。
+
+### GUIで使う(ブラウザでAPIキー入力)
+```bash
+python3 security-scan/claude-agent-poc/gui.py   # http://127.0.0.1:5500/
+```
+ページの「🧠 本物のLLMで実行(Groq / ローカルOllama)」を開き、**Base URL / モデル / APIキー**を入れて
+「本物LLMで実行」。`Groq例` / `Ollama例` ボタンで値を自動入力できる。結果はモックと同じサイバービュー
+(カード・知識グラフ・未成立判定)で表示される。キーはPOSTで渡り、URL・ログには出ない。
 
 まず対象(例: OWASP Juice Shop)を起動しておく:
 ```bash

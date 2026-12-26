@@ -20,6 +20,7 @@ import os
 import queue
 import re
 import requests
+import secrets
 import socket
 import subprocess
 import sys
@@ -36,6 +37,13 @@ app = Flask(__name__)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCK = threading.Lock()
+
+# Special scenario key for a run driven by a REAL LLM (Groq / local Ollama)
+# instead of a scripted mock. The API key is handed in via POST /real_llm_start
+# and kept here in memory keyed by a one-shot id, so it never appears in a URL
+# (EventSource is GET-only) or in the request log.
+REAL_LLM_KEY = "__real_llm__"
+REAL_CFG: dict = {}
 
 SCENARIOS = {
     "single": {
@@ -413,6 +421,13 @@ I18N = {
         "chipCrit": "致命的 {n}", "chipHigh": "高 {n}", "chipNone": "検知なし {n}",
         "weakBadge": "未成立", "weakPrefix": "&#9888; 実際には成立していません",
         "resetOnRun": "実行時に前回分をリセット", "resetDone": "蓄積(知識グラフ)をリセットしました。次の実行から作り直します。",
+        "realLLM": "本物LLM",
+        "rllmTitle": "&#129504; 本物のLLMで実行(Groq / ローカルOllama)",
+        "rllmNote": "モック台本の代わりに本物のLLMにエージェントを駆動させます。APIキーはこのローカルGUIのサーバにPOSTで渡され、URL/ログには出ません。対象はローカル/許可済みのみ。",
+        "rllmBase": "LLM Base URL", "rllmModel": "モデル", "rllmKey": "APIキー",
+        "rllmInstr": "指示(任意)", "rllmRun": "&#129504; 本物LLMで実行",
+        "rllmGroq": "Groq例", "rllmOllama": "Ollama例",
+        "rllmNeed": "LLM Base URL とモデル名を入力してください。",
         "err": "エラー", "connErr": "通信エラー",
         "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
     },
@@ -448,6 +463,13 @@ I18N = {
         "chipCrit": "CRITICAL {n}", "chipHigh": "HIGH {n}", "chipNone": "No finding {n}",
         "weakBadge": "NOT LANDED", "weakPrefix": "&#9888; Did not actually land",
         "resetOnRun": "Reset before each run", "resetDone": "Accumulated knowledge graph reset; it will be rebuilt from the next run.",
+        "realLLM": "Real LLM",
+        "rllmTitle": "&#129504; Run with a real LLM (Groq / local Ollama)",
+        "rllmNote": "Drive the agent with a real LLM instead of a mock script. The API key is POSTed to this local GUI server and never appears in a URL or log. Target localhost / authorized only.",
+        "rllmBase": "LLM Base URL", "rllmModel": "Model", "rllmKey": "API key",
+        "rllmInstr": "Instruction (optional)", "rllmRun": "&#129504; Run with real LLM",
+        "rllmGroq": "Groq example", "rllmOllama": "Ollama example",
+        "rllmNeed": "Enter an LLM Base URL and a model name.",
         "err": "Error", "connErr": "Connection error",
         "disconnected": "Connection lost. Check that the GUI / target app are running.",
     },
@@ -777,6 +799,19 @@ PAGE = """
     </div>
     <div id="rsResult"></div>
   </details>
+  <details class="rswrap">
+    <summary>{{ t.rllmTitle | safe }}</summary>
+    <div class="rsnote">{{ t.rllmNote }}</div>
+    <div class="rsform">
+      <label>{{ t.rllmBase }}</label><input type="text" id="rllmBase" value="https://api.groq.com/openai/v1" size="34">
+      <label>{{ t.rllmModel }}</label><input type="text" id="rllmModel" value="llama-3.3-70b-versatile" size="22">
+      <label>{{ t.rllmKey }}</label><input type="password" id="rllmKey" autocomplete="off" placeholder="gsk_... / (Ollama: blank)" size="20">
+      <label>{{ t.rllmInstr }}</label><input type="text" id="rllmInstr" size="26" placeholder="(optional)">
+      <button id="rllmBtn" onclick="runRealLLM()">{{ t.rllmRun | safe }}</button>
+      <button onclick="fillGroq()" class="rspreset">{{ t.rllmGroq }}</button>
+      <button onclick="fillOllama()" class="rspreset">{{ t.rllmOllama }}</button>
+    </div>
+  </details>
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
 </div>
@@ -793,6 +828,8 @@ const LANG = {{ lang | tojson }};
 const T = {{ t | tojson }};
 // recon is a pseudo-scenario (not an agent mock); give it display meta.
 SCEN[RECON_KEY] = {{ recon_meta | tojson }};
+// real-LLM runs are not a mock scenario; give them a display label + stage.
+SCEN['__real_llm__'] = {label: T.realLLM, label_en: 'Real LLM', stage: 'real-llm'};
 
 // Mouse-driven background: an orange spotlight follows the cursor and the grid
 // shifts with a slight parallax (NERV console feel).
@@ -1399,8 +1436,9 @@ function finalizeCard(idx, run) {
   }
   const fw = FRAMEWORK[run.scenario_key];
   const fwTxt = (fw && run.finding) ? `  |  ${fw[0]} / ${fw[1]}` : '';
-  document.getElementById('cmeta-' + idx).textContent =
-    `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}${fwTxt}`;
+  document.getElementById('cmeta-' + idx).textContent = run.real
+    ? `${T.realLLM}: ${run.mock_script} / ${T.turns}: ${run.turns}${fwTxt}`
+    : `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}${fwTxt}`;
   if (run.finding) {
     document.getElementById('ev-' + idx).innerHTML =
       `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
@@ -1502,6 +1540,8 @@ function renderKillchains(chains) {
 function endRun() {
   if (LIVE && LIVE.es) LIVE.es.close();
   document.getElementById('runBtn').disabled = false;
+  const rbtn = document.getElementById('rllmBtn');
+  if (rbtn) rbtn.disabled = false;
 }
 function downloadReport() {
   const target = document.getElementById('target').value;
@@ -1563,11 +1603,48 @@ function runAgent() {
   }
 }
 function _runAgentStart() {
-  const btn = document.getElementById('runBtn');
   const scenario = document.getElementById('scenario').value;
   const target = document.getElementById('target').value;
   const url = '/run_stream?scenario=' + encodeURIComponent(scenario)
     + '&target=' + encodeURIComponent(target);
+  _openStream(url);
+}
+// Real-LLM run: POST the config (incl. API key) so the key stays server-side
+// and out of the URL/log, get a one-shot id, then stream like a normal run.
+function fillGroq() {
+  document.getElementById('rllmBase').value = 'https://api.groq.com/openai/v1';
+  document.getElementById('rllmModel').value = 'llama-3.3-70b-versatile';
+}
+function fillOllama() {
+  document.getElementById('rllmBase').value = 'http://127.0.0.1:11434/v1';
+  document.getElementById('rllmModel').value = 'hermes3:8b';
+}
+function runRealLLM() {
+  const base = document.getElementById('rllmBase').value.trim();
+  const model = document.getElementById('rllmModel').value.trim();
+  if (!base || !model) { alert(T.rllmNeed); return; }
+  const btn = document.getElementById('rllmBtn');
+  btn.disabled = true;
+  const body = {
+    target: document.getElementById('target').value,
+    llm_base: base, model: model,
+    api_key: document.getElementById('rllmKey').value,
+    instruction: document.getElementById('rllmInstr').value
+  };
+  fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body)})
+    .then(r => r.json())
+    .then(d => {
+      if (d.error) { btn.disabled = false; alert(T.err + ': ' + d.error); return; }
+      _openStream('/run_stream?scenario=' + encodeURIComponent('__real_llm__')
+        + '&cfg=' + encodeURIComponent(d.id));
+    })
+    .catch(e => { btn.disabled = false; alert(T.err + ': ' + e.message); });
+}
+function _openStream(url) {
+  const btn = document.getElementById('runBtn');
+  const rbtn = document.getElementById('rllmBtn');
+  btn.disabled = true;
   const es = new EventSource(url);
   LIVE = {keys: [], states: [], runs: [], es};
   document.getElementById('pipeline').innerHTML = '';
@@ -2489,6 +2566,107 @@ def index():
     )
 
 
+def _weak_from_events(target: str, events_out: list):
+    """Honesty guard shared by mock and real-LLM runs. The agent may emit a
+    report_finding even when nothing actually landed; detect three non-landing
+    cases from the REAL responses and return (weak, reason_ja, reason_en)."""
+    results = [e["detail"]["result"] for e in events_out
+               if e.get("kind") == "tool_result" and isinstance(e.get("detail", {}).get("result"), dict)]
+    statuses = [r.get("status_code") for r in results]
+    bodies = [(r.get("body_excerpt", "") or "")[:400] for r in results]
+    if statuses and all(isinstance(c, int) and c >= 400 for c in statuses):
+        # (a) endpoint missing: every response was an error (404/4xx/5xx).
+        only404 = all(c == 404 for c in statuses)
+        if only404:
+            return (True,
+                    "対象の応答が全て404。この対象に該当エンドポイントが無く、実際には成立していない(“確証”表示は無効)。",
+                    "All responses were 404: the endpoint does not exist on this target, so nothing actually landed.")
+        joined = '/'.join(str(c) for c in sorted(set(statuses)))
+        return (True,
+                f"対象の応答が全てエラー({joined})。実際には成立していない可能性が高い。",
+                f"All responses were errors ({joined}); likely did not actually land.")
+    if len(bodies) >= 2 and len(set(bodies)) == 1:
+        # (b) payload had no effect: every DIFFERENT payload returned the SAME
+        # body (e.g. a SPA like Juice Shop serves index.html for any path).
+        return (True,
+                "全ペイロードで応答が同一(ペイロードが効いていない)。SPA等が全URLで同じ画面を返すだけで、実際には成立していない。",
+                "Every (different) payload returned an identical response: the payload had no effect (e.g. a SPA), so nothing actually landed.")
+    if results:
+        # (c) baseline comparison (also catches single-probe classes): send ONE
+        # benign request to the same path; if every payload response is
+        # byte-identical to that benign baseline, the payload had no effect.
+        try:
+            first_call = next((e["detail"] for e in events_out
+                               if e.get("kind") == "tool_call" and e["detail"].get("name") == "http_request"), None)
+            if first_call:
+                a = first_call.get("args", {})
+                method = (a.get("method") or "GET").upper()
+                url = target.rstrip("/") + a.get("path", "/")
+                benign = {k: "benign_baseline_000" for k in (a.get("params") or {})}
+                if method == "POST":
+                    br = requests.post(url, data=(benign or {"x": "benign_baseline_000"}),
+                                       timeout=8, allow_redirects=a.get("allow_redirects", True))
+                else:
+                    br = requests.get(url, params=(benign or {"x": "benign_baseline_000"}),
+                                      timeout=8, allow_redirects=a.get("allow_redirects", True))
+                base_body = (br.text or "")[:400]
+                if bodies and all(b == base_body for b in bodies):
+                    return (True,
+                            "無害リクエスト(ベースライン)と応答が同一=ペイロードが効いていない。実際には成立していない。",
+                            "Identical to a benign baseline request: the payload had no effect, so nothing actually landed.")
+        except requests.RequestException:
+            pass
+    return (False, "", "")
+
+
+def _run_real_llm(cfg: dict, event_sink=None) -> dict:
+    """Drives the SAME agent with a REAL LLM endpoint (Groq / local Ollama)
+    instead of a scripted mock. No subprocess: it points run_agent straight at
+    the user-supplied OpenAI-compatible base URL + model + API key. Returns a
+    run dict compatible with the mock pipeline. Raises RuntimeError on failure."""
+    target = cfg["target"]
+    events_out = []
+
+    def on_event(ev):
+        rec = {"kind": ev.kind, "detail": ev.detail}
+        events_out.append(rec)
+        if event_sink is not None:
+            event_sink(rec)
+
+    try:
+        result = run_agent(
+            target_base_url=target,
+            llm_api_base=cfg["llm_base"],
+            llm_api_key=cfg.get("api_key") or "dummy-mock-key",
+            model=cfg.get("model") or "",
+            system_prompt=cfg.get("instruction") or None,
+            llm_timeout=float(cfg.get("timeout") or 180),
+            on_event=on_event,
+        )
+    except requests.HTTPError as exc:
+        code = exc.response.status_code if exc.response is not None else "?"
+        raise RuntimeError(
+            f"LLM endpoint returned HTTP {code} (check the model name and API key).")
+    except requests.RequestException as exc:
+        raise RuntimeError(f"Could not reach the LLM endpoint {cfg['llm_base']}: {exc}")
+
+    weak, weak_reason, weak_reason_en = _weak_from_events(target, events_out)
+    return {
+        "scenario_key": REAL_LLM_KEY,
+        "scenario_label": "本物LLM", "scenario_label_en": "Real LLM",
+        "stage": "real-llm",
+        "risk": "", "risk_en": "", "impact": "", "impact_en": "",
+        "outcome": "", "outcome_en": "",
+        "mock_script": cfg.get("model") or "(real LLM)",
+        "mock_port": "-",
+        "real": True,
+        "turns": result["turns"],
+        "events": events_out,
+        "finding": result["finding"],
+        "weak": weak, "weak_reason": weak_reason, "weak_reason_en": weak_reason_en,
+    }
+
+
 def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
     """Runs a single scenario end-to-end (starts its mock, drives the agent,
     stops the mock) and returns a result dict. Raises RuntimeError on failure.
@@ -2526,59 +2704,7 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
         proc.terminate()
         proc.wait(timeout=5)
 
-    # Honesty guard: the mock always emits report_finding, but if the target's
-    # real responses never actually landed (every http_request got 404/4xx/5xx,
-    # e.g. the endpoint does not exist on this target), the "confirmed" verdict
-    # is not real. Flag it so the GUI shows "未成立" instead of a severity.
-    results = [e["detail"]["result"] for e in events_out
-               if e.get("kind") == "tool_result" and isinstance(e.get("detail", {}).get("result"), dict)]
-    statuses = [r.get("status_code") for r in results]
-    bodies = [(r.get("body_excerpt", "") or "")[:400] for r in results]
-    weak, weak_reason, weak_reason_en = False, "", ""
-    if statuses and all(isinstance(c, int) and c >= 400 for c in statuses):
-        # (a) endpoint missing: every response was an error (404/4xx/5xx).
-        weak = True
-        only404 = all(c == 404 for c in statuses)
-        if only404:
-            weak_reason = "対象の応答が全て404。この対象に該当エンドポイントが無く、実際には成立していない(モック台本の“確証”表示は無効)。"
-            weak_reason_en = "All responses were 404: the endpoint does not exist on this target, so nothing actually landed (ignore the mock's 'confirmed')."
-        else:
-            weak_reason = f"対象の応答が全てエラー({'/'.join(str(c) for c in sorted(set(statuses)))})。実際には成立していない可能性が高い。"
-            weak_reason_en = f"All responses were errors ({'/'.join(str(c) for c in sorted(set(statuses)))}); likely did not actually land."
-    elif len(bodies) >= 2 and len(set(bodies)) == 1:
-        # (b) payload had no effect: every DIFFERENT payload returned the SAME
-        # body (e.g. a SPA like Juice Shop serves index.html for any path with
-        # HTTP 200). The attack did not actually land.
-        weak = True
-        weak_reason = "全ペイロードで応答が同一(ペイロードが効いていない)。SPA等が全URLで同じ画面を返すだけで、実際には成立していない。"
-        weak_reason_en = "Every (different) payload returned an identical response: the payload had no effect (e.g. a SPA serving index.html for any path), so nothing actually landed."
-    elif results:
-        # (c) baseline comparison (also catches single-probe classes like xss/ssrf):
-        # send ONE benign request to the same path; if every payload response is
-        # byte-identical to that benign baseline, the payload had no effect
-        # (a SPA returns index.html for both) -> not actually landed.
-        try:
-            first_call = next((e["detail"] for e in events_out
-                               if e.get("kind") == "tool_call" and e["detail"].get("name") == "http_request"), None)
-            if first_call:
-                a = first_call.get("args", {})
-                method = (a.get("method") or "GET").upper()
-                path = a.get("path", "/")
-                url = target.rstrip("/") + path
-                benign = {k: "benign_baseline_000" for k in (a.get("params") or {})}
-                if method == "POST":
-                    br = requests.post(url, data=(benign or {"x": "benign_baseline_000"}),
-                                       timeout=8, allow_redirects=a.get("allow_redirects", True))
-                else:
-                    br = requests.get(url, params=(benign or {"x": "benign_baseline_000"}),
-                                      timeout=8, allow_redirects=a.get("allow_redirects", True))
-                base_body = (br.text or "")[:400]
-                if bodies and all(b == base_body for b in bodies):
-                    weak = True
-                    weak_reason = "無害リクエスト(ベースライン)と応答が同一=ペイロードが効いていない。SPA等が全URLで同じ画面を返すだけで、実際には成立していない。"
-                    weak_reason_en = "Identical to a benign baseline request: the payload had no effect (e.g. a SPA serving index.html for any path), so nothing actually landed."
-        except requests.RequestException:
-            pass
+    weak, weak_reason, weak_reason_en = _weak_from_events(target, events_out)
 
     return {
         "scenario_key": scenario_key,
@@ -2636,6 +2762,27 @@ def _resolve_keys(scenario_key):
     return None
 
 
+@app.route("/real_llm_start", methods=["POST"])
+def real_llm_start():
+    """Accept a real-LLM run config (incl. API key) by POST so the key is kept
+    server-side in memory and never put in a URL or the request log. Returns a
+    one-shot id the EventSource GET then consumes."""
+    body = request.get_json(force=True)
+    cfg = {
+        "target": (body.get("target") or "http://127.0.0.1:5000").strip(),
+        "llm_base": (body.get("llm_base") or "").strip(),
+        "model": (body.get("model") or "").strip(),
+        "api_key": body.get("api_key") or "",
+        "instruction": (body.get("instruction") or "").strip(),
+        "timeout": body.get("timeout") or 180,
+    }
+    if not cfg["llm_base"] or not cfg["model"]:
+        return jsonify({"error": "llm_base and model are required"}), 400
+    cid = secrets.token_urlsafe(16)
+    REAL_CFG[cid] = cfg
+    return jsonify({"id": cid})
+
+
 @app.route("/run_stream")
 def run_stream():
     """Server-Sent Events variant of /run: streams progress live so the
@@ -2643,18 +2790,29 @@ def run_stream():
     returning everything at the end. EventSource uses GET, hence query args."""
     target = request.args.get("target", "http://127.0.0.1:5000")
     scenario_key = request.args.get("scenario", "single")
-    keys = _resolve_keys(scenario_key)
+    real_cfg = None
+    if scenario_key == REAL_LLM_KEY:
+        # one-shot consume: the API key is removed from memory as the run starts
+        real_cfg = REAL_CFG.pop(request.args.get("cfg", ""), None)
+        keys = [REAL_LLM_KEY] if real_cfg is not None else None
+    else:
+        keys = _resolve_keys(scenario_key)
 
     def sse(obj):
         return f"data: {json.dumps(obj)}\n\n"
 
     def generate():
         if keys is None:
-            yield sse({"type": "error", "error": f"unknown scenario: {scenario_key}"})
+            if scenario_key == REAL_LLM_KEY:
+                yield sse({"type": "error", "error": "real-LLM session expired; press the button again"})
+            else:
+                yield sse({"type": "error", "error": f"unknown scenario: {scenario_key}"})
             return
         def stage_of(k):
             if k == RECON_KEY:
                 return RECON_STAGE
+            if k == REAL_LLM_KEY:
+                return "real-llm"
             return SCENARIOS[k].get("stage", k)
 
         # Announce the planned pipeline up front so the client can lay out nodes.
@@ -2678,6 +2836,10 @@ def run_stream():
                                 q.put({"type": "recon_port", "index": _idx, "port": rec,
                                        "done": done, "total": total})
                             run = _run_recon(target, port_sink=psink)
+                        elif key == REAL_LLM_KEY:
+                            def sink(rec, _idx=idx):
+                                q.put({"type": "turn", "index": _idx, "event": rec})
+                            run = _run_real_llm(real_cfg, event_sink=sink)
                         else:
                             def sink(rec, _idx=idx):
                                 q.put({"type": "turn", "index": _idx, "event": rec})
