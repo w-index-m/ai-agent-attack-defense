@@ -2751,8 +2751,13 @@ def _weak_from_events(target: str, events_out: list):
                if e.get("kind") == "tool_result" and isinstance(e.get("detail", {}).get("result"), dict)]
     statuses = [r.get("status_code") for r in results]
     bodies = [(r.get("body_excerpt", "") or "")[:400] for r in results]
-    if statuses and all(isinstance(c, int) and c >= 400 for c in statuses):
-        # (a) endpoint missing: every response was an error (404/4xx/5xx).
+    if statuses and all(isinstance(c, int) and (c == 0 or c >= 400) for c in statuses):
+        # (a) endpoint missing / target unreachable: every response was an error
+        # (status 0 = could not connect, or 404/4xx/5xx).
+        if all(c == 0 for c in statuses):
+            return (True,
+                    "対象に接続できませんでした(タイムアウト/接続拒否)。対象アプリが起動しているか、TARGETのURL/ポートを確認してください。",
+                    "Could not connect to the target (timeout/refused). Check the target app is running and the TARGET URL/port.")
         only404 = all(c == 404 for c in statuses)
         if only404:
             return (True,
