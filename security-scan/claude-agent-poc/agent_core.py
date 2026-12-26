@@ -127,6 +127,7 @@ def run_agent(
     llm_api_key: str = "dummy-mock-key",
     model: str = "mock-model",
     system_prompt: str | None = None,
+    llm_timeout: float = 180.0,
     on_event: Callable[[TurnEvent], None] | None = None,
 ) -> dict:
     """Runs the ReAct loop until report_finding is called or MAX_TURNS is hit.
@@ -147,7 +148,7 @@ def run_agent(
             llm_api_base.rstrip("/") + "/chat/completions",
             headers={"Authorization": f"Bearer {llm_api_key}"},
             json={"model": model, "messages": messages, "tools": TOOLS, "stream": False},
-            timeout=30,
+            timeout=llm_timeout,
         )
         resp.raise_for_status()
         data = resp.json()
