@@ -784,6 +784,7 @@ PAGE = """
   .csteps { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; }
   .cstep { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px;
     padding: 0.35rem 0.6rem; font-size: 11.5px; line-height: 1.4; max-width: 300px; }
+  .cstep[title] { cursor: help; }
   .cstep.recon { border-color: var(--cyan); color: var(--cyan); }
   .cstep.exploit { border-color: var(--high); color: var(--fg); }
   .cstep.impact { border-color: var(--crit); color: #ffb3c4; background: rgba(255,45,45,0.08); }
@@ -1567,6 +1568,27 @@ function renderGraph(g) {
     + `<svg viewBox="0 0 840 ${H}" class="kgraph" width="100%" height="${H}">${svg}</svg></div>`;
   renderKillchains(g.killchains || [], g.findings || []);
 }
+// Plain-language glossary for kill-chain steps: hover a step to see what the
+// term means. First matching entry (by substring) wins.
+const GLOSS = [
+  {m: /recon|偵察|開放面|surface/i, ja: '偵察: 攻撃前に開放ポートやエンドポイントを調べ、攻撃できる面(攻撃面)を把握すること。', en: 'Recon: probing open ports/endpoints before attacking to map the attack surface.'},
+  {m: /UNION/i, ja: 'UNION抽出: SQLiでUNION SELECTを使い、別テーブル(例:パスワード)の中身を結果に混ぜて盗み出す手法。', en: 'UNION extraction: use SQL UNION SELECT to pull other tables (e.g. passwords) into the result.'},
+  {m: /SQLi|SQL injection|認証バイパス/i, ja: 'SQLインジェクション: 入力がSQL文として実行され、認証回避やDB全件漏洩が起きる脆弱性。', en: 'SQL injection: input is executed as SQL, enabling auth bypass or full DB dump.'},
+  {m: /cmdi|コマンド|command|任意コード/i, ja: 'OSコマンドインジェクション: 入力がサーバのOSコマンドとして実行され、任意操作が可能になる脆弱性。', en: 'OS command injection: input runs as an OS command on the server, enabling arbitrary actions.'},
+  {m: /traversal|パストラバーサル|ソース流出|設定/i, ja: 'パストラバーサル: ../ などで公開範囲外のファイル(/etc/passwd・設定・ソース)を読み取る脆弱性。', en: 'Path traversal: read files outside the web root (/etc/passwd, config, source) via ../.'},
+  {m: /XSS/i, ja: 'クロスサイトスクリプティング: 被害者のブラウザ上で攻撃者のJavaScriptが実行される脆弱性。', en: 'XSS: attacker JavaScript runs in the victim\\'s browser.'},
+  {m: /SSRF/i, ja: 'サーバサイドリクエストフォージェリ: サーバに内部リソース(メタデータ等)へアクセスさせる脆弱性。', en: 'SSRF: make the server fetch internal resources (e.g. cloud metadata).'},
+  {m: /IDOR/i, ja: 'IDOR: user_id等の識別子を差し替えて、他人のデータに不正アクセスする脆弱性。', en: 'IDOR: swap an id (e.g. user_id) to access other users\\' data.'},
+  {m: /CSRF/i, ja: 'CSRF: 被害者のCookieに相乗りして、本人の意図しない操作をさせる攻撃。', en: 'CSRF: ride the victim\\'s cookie to perform unintended actions.'},
+  {m: /固定|fixation/i, ja: 'セッション固定: 攻撃者が用意したセッションIDを被害者に使わせ、同じセッションを共有する攻撃。', en: 'Session fixation: force the victim onto an attacker-known session id.'},
+  {m: /横展開|lateral/i, ja: '横展開: 侵入した1台を足がかりに、他のサーバへ侵入範囲を広げること。', en: 'Lateral movement: use a foothold to spread to other hosts.'},
+  {m: /バックドア|backdoor|常駐/i, ja: 'バックドア常駐: 後から再侵入するための裏口を仕込み、居座ること。', en: 'Backdoor persistence: plant a hidden re-entry to stay in.'},
+  {m: /完全掌握|takeover|乗っ取|なりすまし|impersonation|hijack/i, ja: '掌握/乗っ取り: 対象を完全に支配し、任意の操作・なりすましができる状態。', en: 'Takeover: full control of the target, able to act as/impersonate it.'},
+];
+function glossTip(label) {
+  const g = GLOSS.find(x => x.m.test(label || ''));
+  return g ? (LANG === 'en' ? g.en : g.ja) : '';
+}
 function renderKillchains(chains, findings) {
   const slot = document.getElementById('chain-slot');
   if (!slot) return;
@@ -1583,7 +1605,9 @@ function renderKillchains(chains, findings) {
       + `${esc(LANG === 'en' ? c.name_en : c.name)}</div><div class="csteps">`;
     (c.steps || []).forEach((s, i) => {
       if (i) html += `<div class="carr">&#9654;</div>`;
-      html += `<div class="cstep ${esc(s.kind || 'exploit')}">${esc(LANG === 'en' ? s.label_en : s.label)}</div>`;
+      const lbl = LANG === 'en' ? s.label_en : s.label;
+      const tip = glossTip(lbl);
+      html += `<div class="cstep ${esc(s.kind || 'exploit')}"${tip ? ' title="' + esc(tip) + '"' : ''}>${esc(lbl)}</div>`;
     });
     html += `</div>`;
     // "verify evidence": expand to the real findings (request/response) this
