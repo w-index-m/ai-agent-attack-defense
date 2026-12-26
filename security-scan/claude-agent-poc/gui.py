@@ -19,6 +19,7 @@ import json
 import os
 import queue
 import re
+import requests
 import socket
 import subprocess
 import sys
@@ -2551,6 +2552,33 @@ def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
         weak = True
         weak_reason = "全ペイロードで応答が同一(ペイロードが効いていない)。SPA等が全URLで同じ画面を返すだけで、実際には成立していない。"
         weak_reason_en = "Every (different) payload returned an identical response: the payload had no effect (e.g. a SPA serving index.html for any path), so nothing actually landed."
+    elif results:
+        # (c) baseline comparison (also catches single-probe classes like xss/ssrf):
+        # send ONE benign request to the same path; if every payload response is
+        # byte-identical to that benign baseline, the payload had no effect
+        # (a SPA returns index.html for both) -> not actually landed.
+        try:
+            first_call = next((e["detail"] for e in events_out
+                               if e.get("kind") == "tool_call" and e["detail"].get("name") == "http_request"), None)
+            if first_call:
+                a = first_call.get("args", {})
+                method = (a.get("method") or "GET").upper()
+                path = a.get("path", "/")
+                url = target.rstrip("/") + path
+                benign = {k: "benign_baseline_000" for k in (a.get("params") or {})}
+                if method == "POST":
+                    br = requests.post(url, data=(benign or {"x": "benign_baseline_000"}),
+                                       timeout=8, allow_redirects=a.get("allow_redirects", True))
+                else:
+                    br = requests.get(url, params=(benign or {"x": "benign_baseline_000"}),
+                                      timeout=8, allow_redirects=a.get("allow_redirects", True))
+                base_body = (br.text or "")[:400]
+                if bodies and all(b == base_body for b in bodies):
+                    weak = True
+                    weak_reason = "無害リクエスト(ベースライン)と応答が同一=ペイロードが効いていない。SPA等が全URLで同じ画面を返すだけで、実際には成立していない。"
+                    weak_reason_en = "Identical to a benign baseline request: the payload had no effect (e.g. a SPA serving index.html for any path), so nothing actually landed."
+        except requests.RequestException:
+            pass
 
     return {
         "scenario_key": scenario_key,
