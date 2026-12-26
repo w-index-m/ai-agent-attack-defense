@@ -436,6 +436,7 @@ I18N = {
         "graphHdr": "&#11043; 知識グラフ(Fact-Intent) &mdash; 実行 {runs} 回 / Fact {facts} 件(実行をまたいで蓄積)",
         "chainHdr": "&#9876; キルチェーン(Strix探索 &times; Cairn相関) &mdash; 蓄積Factを連鎖させた攻撃経路 {n} 本",
         "chainNote": "個別の検知を組み合わせ、単体モジュールでは見えない複合攻撃経路をCairn流に合成(Fact未取得の経路は出さない)",
+        "chainVerify": "&#128269; 根拠を確認(実レスポンス証拠)",
         "graphLegend": "凡例: ホスト &#9654; 攻撃面(開放ポート) &#9654; <b>成立した攻撃</b>(クラス:重大度) &#9654; リスク(結末) &mdash; ※未成立(全404/応答同一)はグラフに出しません(カードで「未成立」表示) &mdash; 色: <span style=\"color:#ff2d2d\">&#9632;</span>致命的 <span style=\"color:#ff7a1a\">&#9632;</span>高 <span style=\"color:#ffc23b\">&#9632;</span>中 <span style=\"color:#ffb020\">&#9632;</span>開放ポート/INFO <span style=\"color:#5f6b7a\">&#9632;</span>未成立",
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
@@ -483,6 +484,7 @@ I18N = {
         "graphLegend": "Legend: host &#9654; attack surface (open ports) &#9654; <b>landed attack</b> (class:severity) &#9654; risk (outcome) &mdash; NOT-LANDED runs are excluded from the graph (shown as \"NOT LANDED\" on the card) &mdash; colors: <span style=\"color:#ff2d2d\">&#9632;</span>CRITICAL <span style=\"color:#ff7a1a\">&#9632;</span>HIGH <span style=\"color:#ffc23b\">&#9632;</span>MEDIUM <span style=\"color:#ffb020\">&#9632;</span>open port/INFO <span style=\"color:#5f6b7a\">&#9632;</span>NOT LANDED",
         "chainHdr": "&#9876; Kill-chains (Strix recon &times; Cairn correlation) &mdash; {n} attack paths chained from accumulated facts",
         "chainNote": "Combine individual findings into multi-step attack paths that no single module reports (Cairn-style; paths with no supporting fact are omitted)",
+        "chainVerify": "&#128269; Verify evidence (real responses)",
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
         "logToggle": "Show agent run log ({n} turns)",
@@ -786,6 +788,15 @@ PAGE = """
   .cstep.exploit { border-color: var(--high); color: var(--fg); }
   .cstep.impact { border-color: var(--crit); color: #ffb3c4; background: rgba(255,45,45,0.08); }
   .carr { display: flex; align-items: center; color: var(--crit); padding: 0 0.4rem; font-size: 1rem; }
+  .cverify { margin-top: 0.4rem; }
+  .cverify > summary { cursor: pointer; color: var(--cyan); font-size: 11.5px; list-style: none; }
+  .cverify > summary:hover { text-decoration: underline; }
+  .cev { margin: 0.4rem 0 0 0.6rem; padding-left: 0.6rem; border-left: 2px solid var(--line); font-size: 11.5px; }
+  .cev b { color: var(--fg); }
+  .cevt { color: var(--dim); margin: 0.15rem 0; }
+  .cevpre { background: var(--term, #0f1f23); border: 1px solid var(--line); border-radius: 4px;
+    padding: 0.4rem 0.55rem; font-size: 10.5px; line-height: 1.35; white-space: pre-wrap;
+    word-break: break-all; max-height: 150px; overflow: auto; color: var(--code, #7fc9bd); }
 </style>
 </head>
 <body>
@@ -1554,14 +1565,15 @@ function renderGraph(g) {
     `<div class="graphwrap"><div class="gscan"></div><div class="ghdr">${hdr}</div>`
     + `<div class="glegend">${T.graphLegend}</div>`
     + `<svg viewBox="0 0 840 ${H}" class="kgraph" width="100%" height="${H}">${svg}</svg></div>`;
-  renderKillchains(g.killchains || []);
+  renderKillchains(g.killchains || [], g.findings || []);
 }
-function renderKillchains(chains) {
+function renderKillchains(chains, findings) {
   const slot = document.getElementById('chain-slot');
   if (!slot) return;
   if (!chains.length) { slot.innerHTML = ''; return; }
   const sevCls = s => ({CRITICAL: 'crit', HIGH: 'high', MEDIUM: 'med'})[(s || '').toUpperCase()] || 'info';
   const sevTxt = s => ({CRITICAL: T.sevCritical, HIGH: T.sevHigh, MEDIUM: T.sevMedium})[(s || '').toUpperCase()] || s;
+  const fmap = {}; (findings || []).forEach(f => { fmap[f.key] = f; });
   let html = `<div class="chainwrap"><div class="chdr">`
     + `${tfmt(T.chainHdr, {n: chains.length})}</div><div class="cnote">${esc(T.chainNote)}</div>`;
   chains.forEach(c => {
@@ -1573,7 +1585,22 @@ function renderKillchains(chains) {
       if (i) html += `<div class="carr">&#9654;</div>`;
       html += `<div class="cstep ${esc(s.kind || 'exploit')}">${esc(LANG === 'en' ? s.label_en : s.label)}</div>`;
     });
-    html += `</div></div>`;
+    html += `</div>`;
+    // "verify evidence": expand to the real findings (request/response) this
+    // chain is built from -- confirms the chain is grounded, not fabricated.
+    let ev = '';
+    (c.keys || []).forEach(k => {
+      const f = fmap[k];
+      if (!f) return;
+      const fw = FRAMEWORK[k];
+      const fwTxt = fw ? '  [' + fw[0] + ' / ' + fw[1] + ']' : '';
+      ev += `<div class="cev"><b>${esc((f.stage || k) + ': ' + (f.severity || ''))}</b>${esc(fwTxt)}`
+        + `<div class="cevt">${esc(f.title || '')}</div>`
+        + (f.evidence ? `<pre class="cevpre">${esc(f.evidence)}</pre>` : '')
+        + `</div>`;
+    });
+    if (ev) html += `<details class="cverify"><summary>${T.chainVerify}</summary>${ev}</details>`;
+    html += `</div>`;
   });
   html += `</div>`;
   slot.innerHTML = html;
@@ -2537,8 +2564,9 @@ def _derive_killchains(host: str, ports: list, findings: list) -> list:
         label = " / ".join({"cmdi": "cmdi", "deserialize": "deserialize"}[k] for k in rce)
         steps.append(step(f"{label}: 任意コード実行(root)", f"{label}: arbitrary code exec (root)", "impact"))
         steps.append(step("横展開・バックドア常駐 → サーバー完全掌握", "lateral movement + backdoor -> full host takeover", "impact"))
+        ck = list(rce) + [k for k in ("traversal", "sqli", "8patterns") if k in keys]
         chains.append({"name": "サーバー完全掌握(RCE)チェーン", "name_en": "Full host takeover (RCE) chain",
-                       "severity": "CRITICAL", "steps": steps})
+                       "severity": "CRITICAL", "steps": steps, "keys": ck})
 
     # 2) Data breach: SQLi family + cross-user read.
     if keys & {"sqli", "8patterns", "second_order", "idor"}:
@@ -2550,8 +2578,9 @@ def _derive_killchains(host: str, ports: list, findings: list) -> list:
         if "idor" in keys:
             steps.append(step("IDOR: user_id差し替えで全ユーザーの機微情報", "IDOR: swap user_id for every user's PII"))
         steps.append(step("管理者乗っ取り・顧客情報流出・なりすまし", "admin takeover, customer-data breach, impersonation", "impact"))
+        ck = [k for k in ("sqli", "8patterns", "second_order", "idor") if k in keys]
         chains.append({"name": "データ全漏洩チェーン", "name_en": "Full data-breach chain",
-                       "severity": "CRITICAL", "steps": steps})
+                       "severity": "CRITICAL", "steps": steps, "keys": ck})
 
     # 3) Account/session takeover: XSS / CSRF / fixation.
     if keys & {"xss", "csrf", "fixation"}:
@@ -2563,8 +2592,9 @@ def _derive_killchains(host: str, ports: list, findings: list) -> list:
         if "csrf" in keys:
             steps.append(step("CSRF: トークン無しで本人のCookieに相乗り操作", "CSRF: ride the victim's cookie, no token"))
         steps.append(step("セッション乗っ取り → なりすまし操作", "session hijack -> act as the victim", "impact"))
+        ck = [k for k in ("xss", "csrf", "fixation") if k in keys]
         chains.append({"name": "セッション乗っ取りチェーン", "name_en": "Session-takeover chain",
-                       "severity": "HIGH", "steps": steps})
+                       "severity": "HIGH", "steps": steps, "keys": ck})
 
     # 4) SSRF pivot into the internal network.
     if "ssrf" in keys:
@@ -2572,7 +2602,7 @@ def _derive_killchains(host: str, ports: list, findings: list) -> list:
         steps.append(step("SSRF: サーバー経由で内部メタデータ(秘密鍵)取得", "SSRF: fetch internal metadata (secret key) via the server"))
         steps.append(step("クラウド認証情報の奪取 → 内部横展開", "steal cloud creds -> pivot internally", "impact"))
         chains.append({"name": "SSRF内部ピボットチェーン", "name_en": "SSRF internal-pivot chain",
-                       "severity": "CRITICAL", "steps": steps})
+                       "severity": "CRITICAL", "steps": steps, "keys": ["ssrf"]})
 
     chains.sort(key=lambda c: _SEV_RANK.get(c["severity"], 0), reverse=True)
     return chains
