@@ -22,6 +22,7 @@ import re
 import requests
 import secrets
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -414,6 +415,37 @@ PORT_PROFILE = {
             "SAP/DB2 etc.; known bugs and default creds."),
 }
 
+# Per-port "the real tools you'd reach for" — the SMB/MSRPC/etc. analogue of
+# sqlmap/this-agent for SQLi. These are EXTERNAL tools this HTTP-only PoC does
+# NOT run; the port map surfaces them so the user knows what to use next.
+PORT_TOOLS = {
+    21: "nmap ftp-* / hydra ftp / Metasploit ftp_login",
+    22: "nmap ssh-* / ssh-audit / hydra ssh / Metasploit ssh_login",
+    23: "nmap telnet-* / hydra telnet",
+    25: "nmap smtp-* / smtp-user-enum",
+    53: "dig AXFR / dnsrecon / fierce",
+    80: "sqlmap / nikto / gobuster / nuclei / この自作エージェント(本PoC)",
+    110: "nmap pop3-* / hydra pop3",
+    111: "rpcinfo -p / nmap rpcinfo / showmount -e",
+    135: "impacket rpcdump.py / rpcclient / nmap msrpc-enum / Metasploit dcerpc",
+    139: "enum4linux-ng / nbtscan / smbclient -L / nmap nbstat",
+    143: "nmap imap-* / hydra imap",
+    161: "onesixtyone / snmpwalk / nmap snmp-*",
+    389: "ldapsearch -x / nmap ldap-* / windapsearch",
+    443: "sqlmap / nikto / nuclei / testssl.sh / この自作エージェント(本PoC)",
+    445: "enum4linux-ng / smbclient / smbmap / CrackMapExec(netexec) / nmap smb-vuln-ms17-010(EternalBlue) / impacket psexec・secretsdump",
+    465: "testssl.sh / nmap smtp-*",
+    587: "smtp-user-enum / nmap smtp-*",
+    3306: "sqlmap / nmap mysql-* / hydra mysql / mysql client",
+    3389: "nmap rdp-* / Metasploit ms12_020 / crowbar / rdesktop",
+    5000: "sqlmap / nikto / nuclei / この自作エージェント(本PoC)",
+    5432: "sqlmap / nmap pgsql-* / hydra postgres / psql",
+    6379: "redis-cli / nmap redis-info / Metasploit redis",
+    8080: "sqlmap / nikto / gobuster / nuclei / この自作エージェント(本PoC)",
+    9200: "curl _cat/indices / nmap http-* / nuclei",
+    27017: "mongo client / nmap mongodb-*",
+}
+
 # UI strings for the two supported languages. The agent run log itself
 # (turn / tool_call / tool_result) stays as-is in both -- it is technical
 # wire output, not UI chrome.
@@ -461,6 +493,7 @@ I18N = {
         "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...", "rllmAvail": "利用可能",
         "rllmSet": "モデルを自動設定", "rllmReload": "&#128260; モデル再読込", "rllmNoChat": "チャット可能なモデルが見つかりません",
         "rllmParallel": "並行(SQLi/cmdi/traversalを同時)",
+        "rllmParallelAlways": "SQLi・cmdi・traversal を並行実行",
         "rllmNeed": "LLM Base URL とモデル名を入力してください。",
         "rllmNeedBase": "LLM Base URL を入力してください。",
         "err": "エラー", "connErr": "通信エラー",
@@ -509,6 +542,7 @@ I18N = {
         "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...", "rllmAvail": "available",
         "rllmSet": "model set", "rllmReload": "&#128260; Reload models", "rllmNoChat": "no chat-capable model found",
         "rllmParallel": "Parallel (SQLi/cmdi/traversal at once)",
+        "rllmParallelAlways": "Runs SQLi, cmdi & traversal in parallel",
         "rllmNeed": "Enter an LLM Base URL and a model name.",
         "rllmNeedBase": "Enter an LLM Base URL.",
         "err": "Error", "connErr": "Connection error",
@@ -583,6 +617,7 @@ PAGE = """
   .rschk { color: var(--cyan); font-size: 12px; display: inline-flex; align-items: center; gap: 0.3rem;
     cursor: pointer; user-select: none; }
   .rschk input { accent-color: var(--green); cursor: pointer; }
+  .rsalways { color: var(--cyan); font-size: 12px; opacity: 0.85; }
 
   /* real-scan panel */
   .rswrap { margin-top: 0.7rem; background: var(--panel); border: 1px solid var(--line);
@@ -701,6 +736,10 @@ PAGE = """
     border-top: 1px dashed var(--line); padding-top: 0.2rem; }
   .ptile .pnov { font-size: 10px; margin-top: 0.3rem; color: var(--dim);
     border-top: 1px dashed var(--line); padding-top: 0.2rem; }
+  .ptile .psmb { font-size: 10px; font-weight: bold; margin-top: 0.3rem; color: var(--high);
+    border-top: 1px dashed var(--line); padding-top: 0.2rem; line-height: 1.4; }
+  .ptile .ptool { font-size: 9.5px; margin-top: 0.3rem; color: var(--cyan);
+    line-height: 1.4; word-break: break-word; opacity: 0.92; }
   .ptile[title] { cursor: help; }
   .ptile .emg { font-size: 9px; letter-spacing: 2px; font-weight: bold;
     color: var(--crit); margin-bottom: 0.25rem; }
@@ -873,8 +912,7 @@ PAGE = """
       <button id="rllmBtn" onclick="runRealLLM()">{{ t.rllmRun | safe }}</button>
       <button onclick="fillGroq()" class="rspreset">{{ t.rllmGroq }}</button>
       <button onclick="fillOllama()" class="rspreset">{{ t.rllmOllama }}</button>
-      <label class="rschk" title="SQLi/cmdi/traversal を別エージェントで同時実行">
-        <input type="checkbox" id="rllmParallel" checked> {{ t.rllmParallel }}</label>
+      <span class="rsalways" title="SQLi/cmdi/traversal を別エージェントで同時実行">&#9889; {{ t.rllmParallelAlways }}</span>
     </div>
     <div id="rllmChk" class="rllmchk"></div>
   </details>
@@ -996,14 +1034,17 @@ function portTile(p) {
   const cve = p.cve || [];
   const probe = (LANG === 'en' ? p.probe_en : p.probe) || '';
   // hover tooltip: per-port investigation result (nmap/zgrab2-like summary)
+  const toolsLine = p.tools ? ((LANG === 'en' ? 'Tools: ' : '推奨ツール: ') + p.tools) : '';
   let tip = '';
   if (p.open) {
     const svc = p.product || p.service || '';
     const cveLine = cve.length ? ('既知CVE候補:\\n  - ' + cve.join('\\n  - '))
                                : '既知CVE候補: なし';
     tip = `${p.port}/tcp 調査結果\nサービス: ${svc}\nバナー: ${p.banner || '-'}\n${cveLine}\n${probe}`;
+    if (toolsLine) tip += `\n${toolsLine}`;
   } else {
     tip = `${p.port}/tcp: ${LANG === 'en' ? 'closed/filtered' : '閉/フィルタ(応答なし)'}`;
+    if (toolsLine) tip += `\n${toolsLine}`;
   }
   // inline investigation line (shown in open tiles)
   let inv = '';
@@ -1012,6 +1053,16 @@ function portTile(p) {
       ? `<div class="pcve">&#128737; ${LANG === 'en' ? 'CVE candidates' : '既知CVE候補'} ${cve.length}&#20214;</div>`
       : `<div class="pnov">&#10003; ${LANG === 'en' ? 'no CVE candidate' : '既知CVE候補なし'}</div>`;
   }
+  // SMB/MSRPC active-probe result (dialects + EternalBlue indicator)
+  let smbLine = '';
+  if (p.open && p.smb && (p.smb.dialects || []).length) {
+    const d = p.smb.dialects.join(', ');
+    const warn = p.smb.smbv1 ? ' &#9888; SMBv1(EternalBlue risk)' : '';
+    smbLine = `<div class="psmb">&#128274; SMB: ${esc(d)}${warn}</div>`;
+  }
+  // "what tools to use" line (the SQLi-sqlmap analogue for every port)
+  const toolTile = p.tools
+    ? `<div class="ptool">&#128295; ${esc(p.tools)}</div>` : '';
   return `<div class="ptile ${cls}${p.open ? ' appear' : ''}" title="${esc(tip)}">`
     + emg
     + `<div class="pport">:${p.port} <span class="psvc">${esc(p.service)}</span></div>`
@@ -1019,6 +1070,8 @@ function portTile(p) {
     + (p.open && p.banner ? `<div class="pbanner">${esc(p.banner)}</div>` : '')
     + (desc ? `<div class="pdesc">&#9888; ${esc(desc)}</div>` : '')
     + inv
+    + smbLine
+    + (p.open ? toolTile : '')
     + `</div>`;
 }
 function reconShell(idx) {
@@ -1853,7 +1906,7 @@ function runRealLLM() {
         target: document.getElementById('target').value,
         llm_base: base, model: model, api_key: keyVal,
         instruction: document.getElementById('rllmInstr').value,
-        parallel: document.getElementById('rllmParallel').checked
+        parallel: true  // real-LLM always runs SQLi/cmdi/traversal in parallel
       };
       return fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body)}).then(r => r.json());
@@ -2196,6 +2249,75 @@ def _grab_banner(host: str, port: int) -> tuple:
         return False, ""
 
 
+# ---- SMB/MSRPC recon (pure-Python; the enum4linux/smb-protocols analogue) ----
+# Only protocol-negotiation packets are sent (no auth, no file access), so it is
+# a passive capability probe: which SMB dialects the host offers, whether legacy
+# SMBv1 is enabled (the MS17-010 / EternalBlue risk indicator), and whether
+# message signing is required. Verified against an impacket SMB server.
+_SMB2_DIALECTS = {0x0202: "2.0.2", 0x0210: "2.1", 0x0300: "3.0",
+                  0x0302: "3.0.2", 0x0311: "3.1.1"}
+
+
+def _smb_recv(sock):
+    hdr = sock.recv(4)
+    if len(hdr) < 4:
+        return b""
+    n = struct.unpack(">I", hdr)[0] & 0x1FFFF
+    buf = b""
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            break
+        buf += chunk
+    return buf
+
+
+def _smb_probe(host: str, port: int = 445, timeout: float = 1.2) -> dict:
+    """Return {smbv1, smb2_dialect, signing_required, dialects[]} or {} on error."""
+    out = {"smbv1": None, "smb2_dialect": None, "signing_required": None, "dialects": []}
+    # SMB1 negotiate with ONLY the legacy dialect: if the server answers SMB1,
+    # SMBv1 is enabled (it cannot silently upgrade to SMB2).
+    try:
+        body = b"\x02NT LM 0.12\x00"
+        hdr = b"\xffSMB\x72" + b"\x00" * 4 + b"\x18\x53\xc8" + b"\x00" * 20
+        smb = hdr + b"\x00" + struct.pack("<H", len(body)) + body
+        s = socket.create_connection((host, port), timeout)
+        s.sendall(struct.pack(">I", len(smb)) + smb)
+        r = _smb_recv(s)
+        s.close()
+        if r[:4] == b"\xffSMB" and len(r) >= 39:
+            out["smbv1"] = struct.unpack("<H", r[37:39])[0] != 0xFFFF
+        elif r[:4] == b"\xfeSMB":
+            out["smbv1"] = False
+    except OSError:
+        return {}
+    # SMB2 negotiate: dialect + signing requirement.
+    try:
+        dl = [0x0202, 0x0210, 0x0300, 0x0302, 0x0311]
+        b2 = struct.pack("<HHHH", 36, len(dl), 0x0001, 0) + struct.pack("<I", 0)
+        b2 += b"\x00" * 16 + struct.pack("<IHH", 0, 0, 0)
+        b2 += b"".join(struct.pack("<H", d) for d in dl)
+        h2 = b"\xfeSMB" + struct.pack("<H", 64) + b"\x00" * 2 + struct.pack("<I", 0)
+        h2 += struct.pack("<HHII", 0, 0, 0, 0) + struct.pack("<Q", 0)
+        h2 += struct.pack("<II", 0, 0) + struct.pack("<Q", 0) + b"\x00" * 16
+        smb2 = h2 + b2
+        s = socket.create_connection((host, port), timeout)
+        s.sendall(struct.pack(">I", len(smb2)) + smb2)
+        r = _smb_recv(s)
+        s.close()
+        if r[:4] == b"\xfeSMB" and len(r) >= 72:
+            dialect = struct.unpack("<H", r[68:70])[0]
+            sec = struct.unpack("<H", r[66:68])[0]
+            out["smb2_dialect"] = _SMB2_DIALECTS.get(dialect, hex(dialect))
+            out["signing_required"] = bool(sec & 0x0002)
+            out["dialects"].append(out["smb2_dialect"])
+    except OSError:
+        pass
+    if out["smbv1"]:
+        out["dialects"].insert(0, "SMBv1 (NT LM 0.12)")
+    return out
+
+
 def _run_recon(target: str, port_sink=None) -> dict:
     """Recon stage: scan the target host's common ports and build a port map
     with per-port risk. Emits each port result via port_sink (for live SSE)."""
@@ -2208,6 +2330,8 @@ def _run_recon(target: str, port_sink=None) -> dict:
         rec = {
             "port": port, "open": is_open, "service": svc, "level": level,
             "banner": banner, "desc": desc_ja, "desc_en": desc_en,
+            # "the real tools you'd reach for" on this port (external; not run here)
+            "tools": PORT_TOOLS.get(port),
         }
         if is_open:
             cve = _banner_cve(banner)
@@ -2224,6 +2348,31 @@ def _run_recon(target: str, port_sink=None) -> dict:
             else:
                 rec["probe"] = "追加検査: 既知CVE候補なし(能動攻撃は未実施)"
                 rec["probe_en"] = "Passive: no CVE candidate from banner (not actively exploited)"
+            # SMB/MSRPC: run the pure-Python SMB negotiate probe (enum4linux-ng /
+            # smb-protocols analogue) and surface dialects + the EternalBlue risk.
+            if port in (139, 445):
+                smb = _smb_probe(host, port)
+                if smb and smb.get("dialects"):
+                    rec["smb"] = smb
+                    bits = []
+                    if smb.get("dialects"):
+                        bits.append("対応: " + ", ".join(smb["dialects"]))
+                    if smb.get("smbv1"):
+                        bits.append("SMBv1 有効=MS17-010/EternalBlue の危険指標")
+                    if smb.get("signing_required") is False:
+                        bits.append("署名要求なし=中継攻撃リスク")
+                    rec["probe"] = "能動検査(SMB): " + " / ".join(bits)
+                    bits_en = []
+                    if smb.get("dialects"):
+                        bits_en.append("dialects: " + ", ".join(smb["dialects"]))
+                    if smb.get("smbv1"):
+                        bits_en.append("SMBv1 enabled = MS17-010/EternalBlue risk")
+                    if smb.get("signing_required") is False:
+                        bits_en.append("signing not required = relay risk")
+                    rec["probe_en"] = "Active (SMB): " + " / ".join(bits_en)
+                    # SMBv1 enabled is a concrete high-severity exposure.
+                    if smb.get("smbv1") and rec["level"] != "crit":
+                        rec["level"] = "high"
         ports.append(rec)
         if port_sink is not None:
             port_sink(rec, i + 1, total)
