@@ -786,6 +786,8 @@ PAGE = """
   .ptile .pexp.sev-low { color: var(--cyan); }
   .ptile .ppass { font-size: 9.5px; margin-top: 0.25rem; color: var(--med);
     line-height: 1.4; word-break: break-word; }
+  .ptile .pspider { font-size: 9.5px; margin-top: 0.25rem; color: var(--green);
+    line-height: 1.4; word-break: break-word; border-top: 1px dashed var(--line); padding-top: 0.2rem; }
   .ptile .ptool { font-size: 9.5px; margin-top: 0.3rem; color: var(--cyan);
     line-height: 1.4; word-break: break-word; opacity: 0.92; }
   .ptile[title] { cursor: help; }
@@ -1159,6 +1161,17 @@ function portTile(p) {
     passLine = `<div class="ppass">&#128737; ${esc(notes.join(' / '))}</div>`;
     tip += `\nヘッダ診断: ${notes.join(' / ')}`;
   }
+  // Spider (ZAP spider analogue): discovered attack surface on the target app
+  let spLine = '';
+  if (p.open && p.spider && p.spider.pages) {
+    const sp = p.spider;
+    const parts = [`${sp.pages}${LANG === 'en' ? ' pages' : 'ページ'}`];
+    if ((sp.params || []).length) parts.push((LANG === 'en' ? 'params: ' : 'パラメータ: ') + sp.params.join(', '));
+    const forms = (sp.forms || []).map(f => f.action + '(' + f.inputs.join(',') + ')');
+    if (forms.length) parts.push((LANG === 'en' ? 'forms: ' : 'フォーム: ') + forms.join(' '));
+    spLine = `<div class="pspider">&#128376; ${esc(parts.join(' / '))}</div>`;
+    tip += `\nスパイダー: ${parts.join(' / ')}`;
+  }
   // "what tools to use" line (the SQLi-sqlmap analogue for every port)
   const toolTile = p.tools
     ? `<div class="ptool">&#128295; ${esc(p.tools)}</div>` : '';
@@ -1173,6 +1186,7 @@ function portTile(p) {
     + fpLine
     + expLine
     + passLine
+    + spLine
     + (p.open ? toolTile : '')
     + `</div>`;
 }
@@ -2590,6 +2604,71 @@ def _zap_passive(host, port, is_tls=False):
     return issues
 
 
+_SPIDER_STATIC = re.compile(r"\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|map|pdf)(?:\?|$)", re.I)
+
+
+_SPIDER_SEEDS = ["/", "/index.html", "/home", "/login", "/search", "/app",
+                 "/dashboard", "/admin", "/api"]
+
+
+def _spider(host, port, max_pages=12, max_depth=2, seeds=None):
+    """Lightweight same-host crawler (OWASP ZAP spider analogue): BFS from '/'
+    plus common/forced-browse seeds, extracting links / form inputs / query
+    parameters to discover attack surface. Server-rendered HTML only (no JS);
+    bounded page/depth budget."""
+    seen, pages, params, forms = set(), [], set(), []
+    queue = [(s, 0) for s in dict.fromkeys(_SPIDER_SEEDS + list(seeds or []))]
+    link_re = re.compile(r'(?:href|src|action)\s*=\s*["\']([^"\']+)["\']', re.I)
+    form_re = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.I | re.DOTALL)
+    name_re = re.compile(r'name\s*=\s*["\']([^"\']+)["\']', re.I)
+    action_re = re.compile(r'action\s*=\s*["\']([^"\']*)["\']', re.I)
+    while queue and len(pages) < max_pages:
+        path, depth = queue.pop(0)
+        key = path.split("#")[0]
+        if key in seen:
+            continue
+        seen.add(key)
+        r = _http_get(host, port, path, method="GET")
+        if not r or r[0] >= 400:
+            continue
+        pages.append(path)
+        body = r[2].decode("latin-1", "replace")
+        # record query params on this URL
+        if "?" in path:
+            for kv in path.split("?", 1)[1].split("&"):
+                if "=" in kv:
+                    params.add(kv.split("=", 1)[0])
+        # forms + their input names
+        for attrs, inner in form_re.findall(body):
+            am = action_re.search(attrs)
+            inputs = sorted(set(name_re.findall(inner)))
+            if inputs:
+                forms.append({"action": (am.group(1) if am else path) or path, "inputs": inputs})
+                params.update(inputs)
+        # follow same-host links
+        if depth < max_depth:
+            for href in link_re.findall(body):
+                if href.startswith(("http://", "https://", "//", "mailto:", "javascript:", "#", "data:")):
+                    continue
+                np = href if href.startswith("/") else "/" + href.lstrip("./")
+                base = np.split("?", 1)[0]
+                if "?" in np:
+                    for kv in np.split("?", 1)[1].split("&"):
+                        if "=" in kv:
+                            params.add(kv.split("=", 1)[0])
+                if _SPIDER_STATIC.search(base) or base.split("#")[0] in seen:
+                    continue
+                queue.append((np, depth + 1))
+    # dedupe forms
+    uniq, seenf = [], set()
+    for f in forms:
+        sig = f["action"] + "|" + ",".join(f["inputs"])
+        if sig not in seenf:
+            seenf.add(sig); uniq.append(f)
+    return {"pages": len(pages), "paths": pages[:20], "params": sorted(params)[:20],
+            "forms": uniq[:8]}
+
+
 def _run_recon(target: str, port_sink=None) -> dict:
     """Recon stage: scan the target host's common ports and build a port map
     with per-port risk. Emits each port result via port_sink (for live SSE)."""
@@ -2675,6 +2754,13 @@ def _run_recon(target: str, port_sink=None) -> dict:
                     if {"crit": 3, "high": 2, "med": 1, "low": 0}.get(worst_exp, 0) > \
                        {"crit": 3, "high": 2, "med": 1, "info": 0, "low": 0}.get(rec["level"], 0):
                         rec["level"] = worst_exp
+                # Spider (ZAP spider analogue): crawl the app under test to
+                # discover paths/params/forms = the attack surface. Target only.
+                if port == target_port:
+                    seeds = [x["path"] for x in rec.get("fp", {}).get("paths", [])]
+                    sp = _spider(host, port, seeds=seeds)
+                    if sp.get("pages"):
+                        rec["spider"] = sp
         ports.append(rec)
         if port_sink is not None:
             port_sink(rec, i + 1, total)
