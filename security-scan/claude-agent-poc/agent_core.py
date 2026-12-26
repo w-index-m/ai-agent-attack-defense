@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -162,12 +163,28 @@ def run_agent(
     http = requests.Session()  # persists cookies across the run (IDOR/CSRF/fixation)
 
     for turn in range(1, MAX_TURNS + 1):
-        resp = requests.post(
-            llm_api_base.rstrip("/") + "/chat/completions",
-            headers={"Authorization": f"Bearer {llm_api_key}"},
-            json={"model": model, "messages": messages, "tools": TOOLS, "stream": False},
-            timeout=llm_timeout,
-        )
+        # Signal "waiting for the LLM" BEFORE the (possibly slow) call so the GUI
+        # can show a live "thinking..." indicator -- important for slow local
+        # models where one turn can take tens of seconds on CPU.
+        emit(TurnEvent("llm_wait", {"turn": turn}))
+        # Rate-limit aware: if the LLM endpoint says 429 (too many requests) or
+        # 503 (busy) -- common on Groq's free tier, especially in parallel mode --
+        # wait (honoring Retry-After) and retry a few times instead of erroring.
+        for attempt in range(6):
+            resp = requests.post(
+                llm_api_base.rstrip("/") + "/chat/completions",
+                headers={"Authorization": f"Bearer {llm_api_key}"},
+                json={"model": model, "messages": messages, "tools": TOOLS, "stream": False},
+                timeout=llm_timeout,
+            )
+            if resp.status_code in (429, 503) and attempt < 5:
+                try:
+                    wait = float(resp.headers.get("retry-after", "") or 0)
+                except ValueError:
+                    wait = 0.0
+                time.sleep(min(max(wait, 2.0 * (attempt + 1)), 30.0))
+                continue
+            break
         resp.raise_for_status()
         data = resp.json()
         choice = data["choices"][0]

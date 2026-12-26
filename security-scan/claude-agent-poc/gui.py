@@ -51,20 +51,26 @@ REAL_CFG: dict = {}
 # and kill-chains form exactly as in the mock quick-scan. (A single local Ollama
 # serves requests serially, so the speedup shows mainly on Groq or an Ollama
 # with OLLAMA_NUM_PARALLEL>1.)
+# NOTE: the concrete endpoints below match the bundled lab (security-scan/
+# sqli-lab/vulnerable_app.py), whose routes are all GET. This lets a real LLM
+# land out of the box. For a different target (e.g. Juice Shop), override via the
+# GUI's instruction field.
 REAL_LLM_CLASSES = {
     "sqli": {"stage": "SQLi", "instruction":
-             "Test login and search endpoints for SQL injection. First GET the app to find forms/params, "
-             "then send several DISTINCT SQLi payloads in the REAL parameters (e.g. username=admin'-- , "
-             "q=' OR '1'='1' -- , and a UNION SELECT ...). Only call report_finding if a response clearly "
-             "shows injection (auth bypass, a dumped row, or a SQL error echoing your input)."},
+             "Test for SQL injection with an HTTP GET request to /login with query params username and "
+             "password (this target's login is GET, NOT POST). Put payloads in username: admin'-- , "
+             "' OR '1'='1' -- , and a UNION SELECT. A successful bypass returns a body containing 'Login OK'. "
+             "(You may also try GET /search with param q.) Only call report_finding when a response clearly "
+             "shows injection (Login OK, a dumped row, or a SQL error echoing your input)."},
     "cmdi": {"stage": "cmdi", "instruction":
-             "Test for OS command injection on any diagnostic/ping-style endpoint (e.g. a 'host' or 'cmd' "
-             "param). Send payloads like 'localhost; whoami', 'localhost && whoami', '$(whoami)', "
-             "'`whoami`'. Only report if the response contains command output (e.g. a username)."},
+             "Test for OS command injection with an HTTP GET request to /diag with query param host "
+             "(this target's endpoint is /diag, NOT /ping). Payloads: 'localhost; whoami', "
+             "'localhost && whoami', '$(whoami)'. Only report if the response contains command output "
+             "(e.g. a username)."},
     "traversal": {"stage": "traversal", "instruction":
-                  "Test for path traversal on any file-serving endpoint (e.g. a 'name'/'file'/'path' param). "
-                  "Send '../../../../../../etc/passwd' and URL-encoded variants. Only report if the response "
-                  "contains /etc/passwd contents (a line starting with root:x:0:0:)."},
+                  "Test for path traversal with an HTTP GET request to /file with query param name. "
+                  "Payloads: '../../../../../../etc/passwd' and URL-encoded variants. Only report if the "
+                  "response contains /etc/passwd contents (a line starting with root:x:0:0:)."},
 }
 REAL_LLM_DEFAULT_CLASSES = ["sqli", "cmdi", "traversal"]
 
@@ -424,7 +430,8 @@ I18N = {
         "rsVuln": "脆弱性あり(実検知)", "rsSafe": "検知なし", "rsRunning": "実スキャン中...",
         "idle": "(未実行) &mdash; シナリオを選んで「実行」を押してください",
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
-        "aborted": "中断", "noFinding": "検知なし",
+        "thinking": "LLM応答生成中", "aborted": "中断", "noFinding": "検知なし",
+        "progress": "進捗", "progRunning": "実行中", "progDone": "完了",
         "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
         "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
         "reconHdr": "ポートマップ(開放ポート × リスク)",
@@ -471,7 +478,7 @@ I18N = {
         "rsVuln": "Vulnerable (real detection)", "rsSafe": "Not detected", "rsRunning": "Scanning...",
         "idle": "(not run) &mdash; pick a scenario and press Run",
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
-        "aborted": "aborted", "noFinding": "No finding",
+        "thinking": "LLM thinking", "aborted": "aborted", "noFinding": "No finding",
         "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
         "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
         "reconHdr": "Port map (open ports x risk)",
@@ -789,6 +796,11 @@ PAGE = """
   .cstep.exploit { border-color: var(--high); color: var(--fg); }
   .cstep.impact { border-color: var(--crit); color: #ffb3c4; background: rgba(255,45,45,0.08); }
   .carr { display: flex; align-items: center; color: var(--crit); padding: 0 0.4rem; font-size: 1rem; }
+  #progress { margin: 0.5rem 0; }
+  .progwrap { display: flex; align-items: center; gap: 0.6rem; }
+  .progbar { flex: 1; height: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+  .progfill { height: 100%; background: var(--cyan); transition: width 0.3s; }
+  .progtxt { font-size: 12px; color: var(--cyan); white-space: nowrap; }
   .cverify { margin-top: 0.4rem; }
   .cverify > summary { cursor: pointer; color: var(--cyan); font-size: 11.5px; list-style: none; }
   .cverify > summary:hover { text-decoration: underline; }
@@ -865,6 +877,7 @@ PAGE = """
     </div>
     <div id="rllmChk" class="rllmchk"></div>
   </details>
+  <div id="progress"></div>
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
 </div>
@@ -1635,7 +1648,37 @@ function renderKillchains(chains, findings) {
   html += `</div>`;
   slot.innerHTML = html;
 }
+// Overall progress across stages: "進捗: N / total".
+function setProgress(n, total, running) {
+  const el = document.getElementById('progress');
+  if (!el) return;
+  if (!total) { el.innerHTML = ''; return; }
+  const pct = Math.round(n / total * 100);
+  const state = running ? T.progRunning : (n >= total ? T.progDone : '');
+  el.innerHTML = '<div class="progwrap"><div class="progbar"><div class="progfill" style="width:'
+    + pct + '%"></div></div><span class="progtxt">' + esc(T.progress) + ': ' + n + ' / ' + total
+    + (state ? ' ' + esc(state) : '') + '</span></div>';
+}
+// Live "LLM thinking (Ns)" counter per stage, for slow models.
+let THINK = {};
+function startThinking(idx, turn) {
+  stopThinking(idx);
+  const t0 = Date.now();
+  const tick = () => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    setPipe(idx, 'running', T.thinking + (turn ? ' turn ' + turn : '') + ' (' + s + 's)');
+    const b = document.getElementById('badge-' + idx);
+    if (b) { b.className = 'badge running'; b.textContent = T.thinking + ' ' + s + 's'; }
+  };
+  tick();
+  THINK[idx] = setInterval(tick, 1000);
+}
+function stopThinking(idx) {
+  if (THINK[idx]) { clearInterval(THINK[idx]); delete THINK[idx]; }
+}
+function stopAllThinking() { Object.keys(THINK).forEach(stopThinking); }
 function endRun() {
+  stopAllThinking();
   if (LIVE && LIVE.es) LIVE.es.close();
   document.getElementById('runBtn').disabled = false;
   const rbtn = document.getElementById('rllmBtn');
@@ -1815,6 +1858,8 @@ function _openStream(url) {
       LIVE.keys = m.stages.map(s => s.scenario_key);
       LIVE.states = LIVE.keys.map(() => ({cls: 'queued', text: T.queued}));
       LIVE.runs = new Array(LIVE.keys.length).fill(null);
+      LIVE.total = LIVE.keys.length; LIVE.done = 0;
+      setProgress(0, LIVE.total, false);
       renderPipeline(LIVE.keys, LIVE.states);
       document.getElementById('cards').innerHTML =
         LIVE.keys.map((k, i) => stageShell(i, k)).join('');
@@ -1822,16 +1867,22 @@ function _openStream(url) {
       setPipe(m.index, 'running', T.running);
       const b = document.getElementById('badge-' + m.index);
       if (b) { b.className = 'badge running'; b.textContent = T.running; }
+      setProgress(m.index + 1, LIVE.total, true);
     } else if (m.type === 'turn') {
+      const tn = m.event && m.event.detail && m.event.detail.turn;
+      // "waiting for the LLM" -> start a live "thinking (Ns)" counter so slow
+      // local models (qwen2.5:7b on CPU) visibly show they are alive.
+      if (m.event && m.event.kind === 'llm_wait') {
+        startThinking(m.index, tn);
+        return;
+      }
+      // any real event means the LLM responded -> stop the thinking counter
+      stopThinking(m.index);
       const pre = document.getElementById('live-' + m.index);
       if (pre) {
         pre.textContent += formatEvent(m.event) + '\\n';
         pre.scrollTop = pre.scrollHeight;
       }
-      // live progress: show the current turn number on the pipeline node
-      // (most useful for the single-stage real-LLM run, where one ReAct loop
-      // runs many turns and the model inference is the slow part).
-      const tn = m.event && m.event.detail && m.event.detail.turn;
       if (tn) setPipe(m.index, 'running', T.running + ' turn ' + tn);
     } else if (m.type === 'recon_port') {
       // live progress %: update the recon header with a bar
@@ -1850,7 +1901,10 @@ function _openStream(url) {
         if (map) map.insertAdjacentHTML('beforeend', portTile(m.port));
       }
     } else if (m.type === 'stage_done') {
+      stopThinking(m.index);
       LIVE.runs[m.index] = m.run;
+      LIVE.done = (LIVE.done || 0) + 1;
+      setProgress(LIVE.done, LIVE.total, LIVE.done < LIVE.total);
       if (m.run.kind === 'recon') {
         setPipe(m.index, m.run.worst_level || 'info',
           levelLabel(m.run.worst_level || 'info'), scenOutcome(m.run));
@@ -1864,6 +1918,7 @@ function _openStream(url) {
         finalizeCard(m.index, m.run);
       }
     } else if (m.type === 'all_done') {
+      setProgress(LIVE.total, LIVE.total, false);
       showRiskSummary(LIVE.runs.filter(Boolean));
       if (m.graph) renderGraph(m.graph);
       // mark the attacked app port as "hit" if any exploit found a vuln, so
@@ -1880,6 +1935,9 @@ function _openStream(url) {
       endRun();
     } else if (m.type === 'stage_error') {
       // one parallel class failed (e.g. model 404) -- mark just that stage, keep the rest
+      stopThinking(m.index);
+      LIVE.done = (LIVE.done || 0) + 1;
+      setProgress(LIVE.done, LIVE.total, LIVE.done < LIVE.total);
       setPipe(m.index, 'weak', T.err, '');
       const b = document.getElementById('badge-' + m.index);
       if (b) { b.className = 'badge weak'; b.textContent = T.err; }
