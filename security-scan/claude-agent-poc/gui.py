@@ -3313,7 +3313,8 @@ def run_stream():
         if real_cfg is None:
             keys = None
         elif real_cfg.get("parallel"):
-            keys = list(real_cfg.get("classes") or REAL_LLM_DEFAULT_CLASSES)
+            # recon first (port map + SMB/MSRPC probe), then the attack classes
+            keys = [RECON_KEY] + list(real_cfg.get("classes") or REAL_LLM_DEFAULT_CLASSES)
         else:
             keys = [REAL_LLM_KEY]
     else:
@@ -3362,6 +3363,18 @@ def run_stream():
                 q.put({"type": "stage_start", "index": idx, "scenario_key": key})
 
             def run_cls(idx, key):
+                # recon stage: port map + pure-Python SMB/MSRPC probe (no LLM)
+                if key == RECON_KEY:
+                    def psink(rec, done, total, _idx=idx):
+                        q.put({"type": "recon_port", "index": _idx, "port": rec,
+                               "done": done, "total": total})
+                    try:
+                        run = _run_recon(target, port_sink=psink)
+                    except Exception as exc:  # recon must never sink the whole batch
+                        q.put({"type": "stage_error", "index": idx, "error": str(exc)})
+                        return None
+                    q.put({"type": "stage_done", "index": idx, "run": run})
+                    return run
                 spec = REAL_LLM_CLASSES.get(key, {})
 
                 def sink(rec, _idx=idx):
