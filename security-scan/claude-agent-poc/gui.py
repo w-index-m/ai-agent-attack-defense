@@ -2291,8 +2291,12 @@ def _smb_recv(sock):
     return buf
 
 
-def _smb_probe(host: str, port: int = 445, timeout: float = 1.2) -> dict:
-    """Return {smbv1, smb2_dialect, signing_required, dialects[]} or {} on error."""
+def _smb_probe(host: str, port: int = 445, timeout: float = 2.5) -> dict:
+    """Return {smbv1, smb2_dialect, signing_required, dialects[]} or {} on error.
+
+    The SMB1 and SMB2 negotiations are independent: a modern host with SMBv1
+    disabled may drop/reset the SMBv1-only packet, so an SMB1 failure must NOT
+    abort the SMB2 probe (that was a bug that hid dialects on hardened hosts)."""
     out = {"smbv1": None, "smb2_dialect": None, "signing_required": None, "dialects": []}
     # SMB1 negotiate with ONLY the legacy dialect: if the server answers SMB1,
     # SMBv1 is enabled (it cannot silently upgrade to SMB2).
@@ -2309,7 +2313,7 @@ def _smb_probe(host: str, port: int = 445, timeout: float = 1.2) -> dict:
         elif r[:4] == b"\xfeSMB":
             out["smbv1"] = False
     except OSError:
-        return {}
+        out["smbv1"] = None  # SMBv1 likely disabled/filtered; keep probing SMB2
     # SMB2 negotiate: dialect + signing requirement.
     try:
         dl = [0x0202, 0x0210, 0x0300, 0x0302, 0x0311]
