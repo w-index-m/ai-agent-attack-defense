@@ -2478,6 +2478,16 @@ def _run_recon(target: str, port_sink=None) -> dict:
                     if smb.get("signing_required") is False:
                         bits_en.append("signing not required = relay risk")
                     rec["probe_en"] = "Active (SMB): " + " / ".join(bits_en)
+                    # Link the SMB findings to named CVEs (the banner has none for
+                    # SMB, so attach here). SMBv1 is the classic EternalBlue family.
+                    smb_cves = []
+                    if smb.get("smbv1"):
+                        smb_cves.append("CVE-2017-0144（MS17-010 EternalBlue: SMBv1 RCE / Windows）")
+                        smb_cves.append("CVE-2017-7494（SambaCry: Linux Samba の SMB 共有書込→RCE・要版数確認）")
+                    if smb.get("signing_required") is False:
+                        smb_cves.append("要確認（SMB署名なし=NTLMリレー攻撃が可能・CVEではなく設定不備）")
+                    if smb_cves:
+                        rec["cve"] = (rec.get("cve") or []) + smb_cves
                     # SMBv1 enabled is a concrete high-severity exposure.
                     if smb.get("smbv1") and rec["level"] != "crit":
                         rec["level"] = "high"
