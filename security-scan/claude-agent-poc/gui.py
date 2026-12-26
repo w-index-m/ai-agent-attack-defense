@@ -738,6 +738,10 @@ PAGE = """
     border-top: 1px dashed var(--line); padding-top: 0.2rem; }
   .ptile .psmb { font-size: 10px; font-weight: bold; margin-top: 0.3rem; color: var(--high);
     border-top: 1px dashed var(--line); padding-top: 0.2rem; line-height: 1.4; }
+  .ptile .pfp { font-size: 10px; font-weight: bold; margin-top: 0.3rem; color: var(--fg);
+    border-top: 1px dashed var(--line); padding-top: 0.2rem; line-height: 1.4; word-break: break-word; }
+  .ptile .pfp2 { font-size: 9.5px; margin-top: 0.15rem; color: var(--med);
+    line-height: 1.4; word-break: break-word; }
   .ptile .ptool { font-size: 9.5px; margin-top: 0.3rem; color: var(--cyan);
     line-height: 1.4; word-break: break-word; opacity: 0.92; }
   .ptile[title] { cursor: help; }
@@ -1060,6 +1064,21 @@ function portTile(p) {
     const warn = p.smb.smbv1 ? ' &#9888; SMBv1(EternalBlue risk)' : '';
     smbLine = `<div class="psmb">&#128274; SMB: ${esc(d)}${warn}</div>`;
   }
+  // HTTP fingerprint (what this web port actually serves)
+  let fpLine = '';
+  if (p.open && p.fp) {
+    const bits = [];
+    if (p.fp.title) bits.push('"' + p.fp.title + '"');
+    if (p.fp.server) bits.push(p.fp.server);
+    if (p.fp.powered) bits.push(p.fp.powered);
+    const paths = (p.fp.paths || []).map(x => x.path + '(' + x.status + ')');
+    let html = '';
+    if (bits.length) html += `<div class="pfp">&#127760; ${esc(bits.join(' / '))}</div>`;
+    if (paths.length) html += `<div class="pfp2">&#128270; ${esc(paths.join(' '))}</div>`;
+    fpLine = html;
+    if (p.fp.title || p.fp.server) tip += `\n識別: ${[p.fp.title, p.fp.server, p.fp.powered].filter(Boolean).join(' / ')}`;
+    if (paths.length) tip += `\n検出パス: ${paths.join(' ')}`;
+  }
   // "what tools to use" line (the SQLi-sqlmap analogue for every port)
   const toolTile = p.tools
     ? `<div class="ptool">&#128295; ${esc(p.tools)}</div>` : '';
@@ -1071,6 +1090,7 @@ function portTile(p) {
     + (desc ? `<div class="pdesc">&#9888; ${esc(desc)}</div>` : '')
     + inv
     + smbLine
+    + fpLine
     + (p.open ? toolTile : '')
     + `</div>`;
 }
@@ -2341,6 +2361,68 @@ def _smb_probe(host: str, port: int = 445, timeout: float = 2.5) -> dict:
     return out
 
 
+# Light HTTP fingerprint for open web ports: <title>, Server, and which common
+# paths respond. Content discovery (the nikto/gobuster "what is this?" step) so
+# the user can tell at a glance what an unknown :8080 actually serves.
+_FP_PATHS = ["/robots.txt", "/login", "/admin", "/api", "/.git/HEAD",
+             "/swagger", "/actuator", "/wp-login.php"]
+
+
+def _http_get(host, port, path, method="GET", timeout=0.6):
+    """Raw HTTP request; returns (status_int, headers_dict, body_bytes) or None."""
+    try:
+        with socket.create_connection((host, port), timeout) as s:
+            s.settimeout(timeout)
+            req = (f"{method} {path} HTTP/1.0\r\nHost: {host}\r\n"
+                   "User-Agent: recon-fp\r\nConnection: close\r\n\r\n")
+            s.sendall(req.encode())
+            buf = b""
+            while len(buf) < 8192:
+                try:
+                    chunk = s.recv(2048)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                buf += chunk
+            if not buf:
+                return None
+            head, _, body = buf.partition(b"\r\n\r\n")
+            lines = head.decode("latin-1", "replace").split("\r\n")
+            try:
+                status = int(lines[0].split()[1])
+            except (IndexError, ValueError):
+                return None
+            headers = {}
+            for ln in lines[1:]:
+                if ":" in ln:
+                    k, v = ln.split(":", 1)
+                    headers[k.strip().lower()] = v.strip()
+            return status, headers, body
+    except OSError:
+        return None
+
+
+def _http_fingerprint(host, port):
+    """Return {title, server, powered, paths:[{path,status}]} for an HTTP port."""
+    fp = {"title": "", "server": "", "powered": "", "paths": []}
+    root = _http_get(host, port, "/")
+    if root:
+        _st, headers, body = root
+        fp["server"] = headers.get("server", "")
+        fp["powered"] = headers.get("x-powered-by", "")
+        m = re.search(rb"<title[^>]*>(.*?)</title>", body[:8192],
+                      re.IGNORECASE | re.DOTALL)
+        if m:
+            fp["title"] = m.group(1).decode("latin-1", "replace").strip()[:80]
+    # probe a few common paths; "present" = any status that is not 404/000
+    for p in _FP_PATHS:
+        r = _http_get(host, port, p, method="HEAD")
+        if r and r[0] not in (404, 400, 501):
+            fp["paths"].append({"path": p, "status": r[0]})
+    return fp
+
+
 def _run_recon(target: str, port_sink=None) -> dict:
     """Recon stage: scan the target host's common ports and build a port map
     with per-port risk. Emits each port result via port_sink (for live SSE)."""
@@ -2396,6 +2478,12 @@ def _run_recon(target: str, port_sink=None) -> dict:
                     # SMBv1 enabled is a concrete high-severity exposure.
                     if smb.get("smbv1") and rec["level"] != "crit":
                         rec["level"] = "high"
+            # HTTP fingerprint (title / Server / live paths) so an unknown web
+            # port like :8080 is identifiable at a glance.
+            if port in HTTP_PORTS:
+                fp = _http_fingerprint(host, port)
+                if fp.get("title") or fp.get("server") or fp.get("paths"):
+                    rec["fp"] = fp
         ports.append(rec)
         if port_sink is not None:
             port_sink(rec, i + 1, total)
