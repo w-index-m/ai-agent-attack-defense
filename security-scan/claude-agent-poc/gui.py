@@ -778,6 +778,12 @@ PAGE = """
     border-top: 1px dashed var(--line); padding-top: 0.2rem; line-height: 1.4; word-break: break-word; }
   .ptile .pfp2 { font-size: 9.5px; margin-top: 0.15rem; color: var(--med);
     line-height: 1.4; word-break: break-word; }
+  .ptile .pexp { font-size: 10px; font-weight: bold; margin-top: 0.25rem; line-height: 1.4;
+    word-break: break-word; border-top: 1px dashed var(--line); padding-top: 0.2rem; }
+  .ptile .pexp.sev-crit { color: var(--crit); }
+  .ptile .pexp.sev-high { color: var(--high); }
+  .ptile .pexp.sev-med { color: var(--med); }
+  .ptile .pexp.sev-low { color: var(--cyan); }
   .ptile .ptool { font-size: 9.5px; margin-top: 0.3rem; color: var(--cyan);
     line-height: 1.4; word-break: break-word; opacity: 0.92; }
   .ptile[title] { cursor: help; }
@@ -1134,6 +1140,16 @@ function portTile(p) {
     if (p.fp.title || p.fp.server) tip += `\n識別: ${[p.fp.title, p.fp.server, p.fp.powered].filter(Boolean).join(' / ')}`;
     if (paths.length) tip += `\n検出パス: ${paths.join(' ')}`;
   }
+  // nuclei-style exposure hits (content-confirmed leaks)
+  let expLine = '';
+  if (p.open && (p.exposures || []).length) {
+    const items = p.exposures.map(e => {
+      const note = LANG === 'en' ? e.note_en : e.note;
+      return `<div class="pexp sev-${esc(e.sev)}">&#129513; ${esc(e.path)} &mdash; ${esc(note)} [${esc(e.sev.toUpperCase())}]</div>`;
+    }).join('');
+    expLine = items;
+    tip += `\n露出: ${p.exposures.map(e => e.path + '(' + e.sev + ')').join(', ')}`;
+  }
   // "what tools to use" line (the SQLi-sqlmap analogue for every port)
   const toolTile = p.tools
     ? `<div class="ptool">&#128295; ${esc(p.tools)}</div>` : '';
@@ -1146,6 +1162,7 @@ function portTile(p) {
     + inv
     + smbLine
     + fpLine
+    + expLine
     + (p.open ? toolTile : '')
     + `</div>`;
 }
@@ -2483,6 +2500,50 @@ def _http_fingerprint(host, port):
     return fp
 
 
+# nuclei-style exposure templates: fetch a path and CONFIRM the exposure by
+# matching response content (nuclei's matcher idea), not just a 200 status.
+# Read-only GETs to well-known leak locations; no exploitation.
+_EXPOSURE_TEMPLATES = [
+    {"id": "exposed-dotenv", "path": "/.env", "sev": "crit",
+     "regex": [r"(?im)^[A-Z0-9_]*(?:SECRET|KEY|PASSWORD|PASSWD|TOKEN|DB_|AWS_)[A-Z0-9_]*\s*="],
+     "ja": ".env 露出(APIキー/DB資格情報の漏洩)", "en": "Exposed .env (secrets/credentials)"},
+    {"id": "exposed-git", "path": "/.git/config", "sev": "high",
+     "word": ["[core]", "[remote "], "ja": "Gitリポジトリ露出(ソース/履歴/認証情報)",
+     "en": "Exposed .git/config (source & history leak)"},
+    {"id": "apache-server-status", "path": "/server-status", "sev": "med",
+     "word": ["Apache Server Status"], "ja": "mod_status 露出(内部IP/リクエスト情報)",
+     "en": "Exposed Apache mod_status"},
+    {"id": "spring-actuator-env", "path": "/actuator/env", "sev": "high",
+     "word": ["activeProfiles", "propertySources"], "ja": "Spring Actuator /env 露出(設定/秘密情報)",
+     "en": "Exposed Spring Actuator /env"},
+    {"id": "phpinfo", "path": "/phpinfo.php", "sev": "med",
+     "word": ["phpinfo()", "PHP Version"], "ja": "phpinfo 露出(環境変数/パス情報)",
+     "en": "Exposed phpinfo"},
+    {"id": "swagger-openapi", "path": "/swagger.json", "sev": "low",
+     "word": ["\"swagger\"", "\"openapi\""], "ja": "API定義(Swagger/OpenAPI)露出",
+     "en": "Exposed Swagger/OpenAPI spec"},
+    {"id": "ds-store", "path": "/.DS_Store", "sev": "low",
+     "regex": [r"Bud1"], "ja": ".DS_Store 露出(ディレクトリ構成の漏洩)",
+     "en": "Exposed .DS_Store (directory listing leak)"},
+]
+
+
+def _run_exposure_scan(host, port):
+    """Return a list of confirmed exposures (content-matched) for an HTTP port."""
+    hits = []
+    for t in _EXPOSURE_TEMPLATES:
+        r = _http_get(host, port, t["path"], method="GET")
+        if not r or r[0] >= 400:
+            continue
+        text = r[2].decode("latin-1", "replace")
+        matched = any(w in text for w in t.get("word", [])) or \
+            any(re.search(rx, text) for rx in t.get("regex", []))
+        if matched:
+            hits.append({"id": t["id"], "path": t["path"], "sev": t["sev"],
+                         "note": t["ja"], "note_en": t["en"], "status": r[0]})
+    return hits
+
+
 def _run_recon(target: str, port_sink=None) -> dict:
     """Recon stage: scan the target host's common ports and build a port map
     with per-port risk. Emits each port result via port_sink (for live SSE)."""
@@ -2554,6 +2615,15 @@ def _run_recon(target: str, port_sink=None) -> dict:
                 fp = _http_fingerprint(host, port)
                 if fp.get("title") or fp.get("server") or fp.get("paths"):
                     rec["fp"] = fp
+                # nuclei-style exposure templates (content-matched leaks)
+                exposures = _run_exposure_scan(host, port)
+                if exposures:
+                    rec["exposures"] = exposures
+                    worst_exp = max((e["sev"] for e in exposures),
+                                    key=lambda l: {"crit": 3, "high": 2, "med": 1, "low": 0}.get(l, 0))
+                    if {"crit": 3, "high": 2, "med": 1, "low": 0}.get(worst_exp, 0) > \
+                       {"crit": 3, "high": 2, "med": 1, "info": 0, "low": 0}.get(rec["level"], 0):
+                        rec["level"] = worst_exp
         ports.append(rec)
         if port_sink is not None:
             port_sink(rec, i + 1, total)
