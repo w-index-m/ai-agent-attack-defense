@@ -457,6 +457,14 @@ I18N = {
         "sub": "// 2ツール駆動のReActエージェント",
         "tagline": "http_request と report_finding の2ツールだけで駆動する自作エージェント &mdash; モックLLM(オフライン)で検証",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; 実行",
+        "ptScenario": "シナリオ設計", "ptRecon": "情報収集", "ptAttack": "攻撃の試行", "ptReport": "報告",
+        "ptAuto": "自動", "ptYou": "あなた",
+        "goalTitle": "ゴール", "goalNone": "(指定しない=全クラス網羅)",
+        "goalSqli": "認証を突破して管理者になる(SQLi)",
+        "goalCmdi": "サーバーでコマンド実行・権限確認(RCE)",
+        "goalTrav": "機密ファイルを読む(パストラバーサル)",
+        "goalAll": "全部ためす(SQLi/cmdi/traversal)",
+        "goalHint": "対象(スコープ)は上のTARGET。選ぶと本物LLM実行の攻撃クラスがそのゴールに絞られます(recon→報告は共通)。",
         "reportBtn": "&#8681; レポート出力(MD)",
         "rsTitle": "&#128269; 実スキャン(auto_vuln_scanner / 本物の差分検知)",
         "rsNote": "モック台本ではなく、対象へ実際にペイロードを送って応答差で検知する本物のスキャナ。Juice Shop等の実アプリの“確証”はこちら。対象はlocalhost/RFC1918のみ(スキャナ側で制限)。",
@@ -506,6 +514,14 @@ I18N = {
         "sub": "// two-tool-driven ReAct agent",
         "tagline": "A from-scratch agent driven by just two tools, http_request and report_finding &mdash; verified against an offline mock LLM",
         "target": "TARGET", "scenario": "SCENARIO", "run": "&#9654; Run",
+        "ptScenario": "Scenario design", "ptRecon": "Recon", "ptAttack": "Attack", "ptReport": "Report",
+        "ptAuto": "auto", "ptYou": "you",
+        "goalTitle": "Goal", "goalNone": "(unset = all classes)",
+        "goalSqli": "Bypass auth, become admin (SQLi)",
+        "goalCmdi": "Run commands on the server, check privilege (RCE)",
+        "goalTrav": "Read secret files (path traversal)",
+        "goalAll": "Try everything (SQLi/cmdi/traversal)",
+        "goalHint": "Scope = the TARGET above. Picking a goal narrows the real-LLM attack classes to it (recon/report stay).",
         "reportBtn": "&#8681; Report (MD)",
         "rsTitle": "&#128269; Real scan (auto_vuln_scanner / genuine differential detection)",
         "rsNote": "Not a mock script: actually sends payloads to the target and detects by response difference. Use this for real confirmation on apps like Juice Shop. Target is localhost/RFC1918 only (enforced by the scanner).",
@@ -606,6 +622,23 @@ PAGE = """
     animation: haz 1.1s linear infinite; }
   @keyframes haz { to { background-position: 28px 0; } }
   .tagline { color: var(--dim); font-size: 12px; margin-bottom: 0.4rem; }
+  .ptflow { display: flex; gap: 0.35rem; flex-wrap: wrap; margin: 0.5rem 0 0.4rem; }
+  .ptflow .pt { flex: 1; min-width: 130px; font-size: 11px; color: var(--fg);
+    border: 1px solid var(--line); border-radius: 4px; padding: 0.3rem 0.5rem;
+    background: var(--panel); display: flex; align-items: center; gap: 0.35rem;
+    position: relative; }
+  .ptflow .pt b { color: var(--cyan); }
+  .ptflow .pt.s1 { border-color: var(--high); }
+  .ptflow .ptauto { margin-left: auto; font-size: 9px; font-weight: bold;
+    color: var(--green); border: 1px solid var(--green); border-radius: 3px; padding: 0 0.25rem; }
+  .ptflow .ptyou { margin-left: auto; font-size: 9px; font-weight: bold;
+    color: var(--high); border: 1px solid var(--high); border-radius: 3px; padding: 0 0.25rem; }
+  .scenario1 { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;
+    margin-bottom: 0.5rem; font-size: 12px; }
+  .scenario1 .s1lbl { color: var(--high); font-weight: bold; }
+  .scenario1 select { background: var(--panel2); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 4px; padding: 0.25rem 0.4rem; font-size: 12px; }
+  .scenario1 .s1hint { color: var(--dim); font-size: 11px; }
   .controls { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;
     background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 0.8rem; }
   .controls label { color: var(--cyan); font-size: 12px; }
@@ -872,6 +905,25 @@ PAGE = """
     <path class="rtick" d="M20,0 v5 M20,35 v5 M0,20 h5 M35,20 h5"/>
   </svg> CLAUDE AGENT PoC <span class="sub">{{ t.sub }}</span></h1>
   <div class="tagline">{{ t.tagline | safe }}</div>
+  <!-- Penetration-test lifecycle: STEP1 scenario design (operator) -> STEP2
+       recon -> STEP3 attack -> STEP4 report. 2-4 are automated by this PoC. -->
+  <div class="ptflow">
+    <div class="pt s1"><b>STEP1</b> {{ t.ptScenario }}<span class="ptyou">{{ t.ptYou }}</span></div>
+    <div class="pt s2"><b>STEP2</b> {{ t.ptRecon }}<span class="ptauto">{{ t.ptAuto }}</span></div>
+    <div class="pt s3"><b>STEP3</b> {{ t.ptAttack }}<span class="ptauto">{{ t.ptAuto }}</span></div>
+    <div class="pt s4"><b>STEP4</b> {{ t.ptReport }}<span class="ptauto">{{ t.ptAuto }}</span></div>
+  </div>
+  <div class="scenario1">
+    <span class="s1lbl">STEP1 {{ t.ptScenario }} &mdash; {{ t.goalTitle }}:</span>
+    <select id="goalSel">
+      <option value="">{{ t.goalNone }}</option>
+      <option value="sqli">{{ t.goalSqli }}</option>
+      <option value="cmdi">{{ t.goalCmdi }}</option>
+      <option value="traversal">{{ t.goalTrav }}</option>
+      <option value="all">{{ t.goalAll }}</option>
+    </select>
+    <span class="s1hint">{{ t.goalHint }}</span>
+  </div>
   <div class="hazard"></div>
   <div class="controls">
     <label>{{ t.target }}</label>
@@ -1925,11 +1977,16 @@ function runRealLLM() {
       }
       const model = modelEl.value.trim();
       if (!model) throw new Error(T.rllmNeed);
+      // STEP1 scenario design: the goal narrows the attack classes (recon is
+      // always prepended server-side; empty/"all" => all three classes).
+      const goal = (document.getElementById('goalSel') || {}).value || '';
+      const classes = (goal && goal !== 'all') ? [goal] : null;
       const body = {
         target: document.getElementById('target').value,
         llm_base: base, model: model, api_key: keyVal,
         instruction: document.getElementById('rllmInstr').value,
-        parallel: true  // real-LLM always runs SQLi/cmdi/traversal in parallel
+        parallel: true,  // real-LLM always runs the attack classes in parallel
+        classes: classes
       };
       return fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body)}).then(r => r.json());
