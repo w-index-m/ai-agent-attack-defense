@@ -427,7 +427,9 @@ I18N = {
         "rllmBase": "LLM Base URL", "rllmModel": "モデル", "rllmKey": "APIキー",
         "rllmInstr": "指示(任意)", "rllmRun": "&#129504; 本物LLMで実行",
         "rllmGroq": "Groq例", "rllmOllama": "Ollama例",
+        "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...",
         "rllmNeed": "LLM Base URL とモデル名を入力してください。",
+        "rllmNeedBase": "LLM Base URL を入力してください。",
         "err": "エラー", "connErr": "通信エラー",
         "disconnected": "通信が切断されました。GUI/対象アプリが起動しているか確認してください。",
     },
@@ -469,7 +471,9 @@ I18N = {
         "rllmBase": "LLM Base URL", "rllmModel": "Model", "rllmKey": "API key",
         "rllmInstr": "Instruction (optional)", "rllmRun": "&#129504; Run with real LLM",
         "rllmGroq": "Groq example", "rllmOllama": "Ollama example",
+        "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...",
         "rllmNeed": "Enter an LLM Base URL and a model name.",
+        "rllmNeedBase": "Enter an LLM Base URL.",
         "err": "Error", "connErr": "Connection error",
         "disconnected": "Connection lost. Check that the GUI / target app are running.",
     },
@@ -553,6 +557,10 @@ PAGE = """
   .rsform input[type=text] { width: auto; min-width: 90px; }
   .rsform #rsUrl { min-width: 280px; flex: 1 1 280px; }
   .rspreset { font-size: 11px; padding: 0.35rem 0.7rem; }
+  .rllmchk { margin-top: 0.5rem; font-size: 12px; min-height: 1em; }
+  .rllmchk.ok { color: var(--cyan); }
+  .rllmchk.warn { color: var(--med); }
+  .rllmchk.bad { color: var(--crit); }
   #rsResult { margin-top: 0.6rem; }
   .rscard { border: 1px solid var(--line); border-radius: 6px; padding: 0.7rem 0.9rem; }
   .rscard.vuln { border-left: 3px solid var(--crit); }
@@ -807,10 +815,12 @@ PAGE = """
       <label>{{ t.rllmModel }}</label><input type="text" id="rllmModel" value="llama-3.3-70b-versatile" size="22">
       <label>{{ t.rllmKey }}</label><input type="password" id="rllmKey" autocomplete="off" placeholder="gsk_... / (Ollama: blank)" size="20">
       <label>{{ t.rllmInstr }}</label><input type="text" id="rllmInstr" size="26" placeholder="(optional)">
+      <button id="rllmChkBtn" onclick="checkRealLLM()" class="rspreset">{{ t.rllmCheck | safe }}</button>
       <button id="rllmBtn" onclick="runRealLLM()">{{ t.rllmRun | safe }}</button>
       <button onclick="fillGroq()" class="rspreset">{{ t.rllmGroq }}</button>
       <button onclick="fillOllama()" class="rspreset">{{ t.rllmOllama }}</button>
     </div>
+    <div id="rllmChk" class="rllmchk"></div>
   </details>
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
@@ -1618,6 +1628,25 @@ function fillGroq() {
 function fillOllama() {
   document.getElementById('rllmBase').value = 'http://127.0.0.1:11434/v1';
   document.getElementById('rllmModel').value = 'hermes3:8b';
+}
+// Pre-flight: check the key / endpoint / model before a full run.
+function checkRealLLM() {
+  const base = document.getElementById('rllmBase').value.trim();
+  if (!base) { alert(T.rllmNeedBase); return; }
+  const span = document.getElementById('rllmChk');
+  span.className = 'rllmchk'; span.textContent = T.rllmChecking;
+  fetch('/real_llm_check', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      llm_base: base,
+      model: document.getElementById('rllmModel').value,
+      api_key: document.getElementById('rllmKey').value
+    })})
+    .then(r => r.json())
+    .then(d => {
+      span.textContent = (d.ok ? '\u2713 ' : '\u2717 ') + (d.detail || '');
+      span.className = 'rllmchk ' + (d.ok ? (d.model_ok === false ? 'warn' : 'ok') : 'bad');
+    })
+    .catch(e => { span.textContent = '\u2717 ' + e.message; span.className = 'rllmchk bad'; });
 }
 function runRealLLM() {
   const base = document.getElementById('rllmBase').value.trim();
@@ -2781,6 +2810,40 @@ def real_llm_start():
     cid = secrets.token_urlsafe(16)
     REAL_CFG[cid] = cfg
     return jsonify({"id": cid})
+
+
+@app.route("/real_llm_check", methods=["POST"])
+def real_llm_check():
+    """Lightweight pre-flight: GET {base}/models with the key to tell apart a
+    bad key (401/403), a wrong Base URL (404/unreachable), and a model name that
+    is not in the endpoint's list. Key arrives by POST (not URL/log)."""
+    body = request.get_json(force=True)
+    base = (body.get("llm_base") or "").strip().rstrip("/")
+    model = (body.get("model") or "").strip()
+    key = body.get("api_key") or ""
+    if not base:
+        return jsonify({"ok": False, "detail": "LLM Base URL is required"}), 400
+    try:
+        r = requests.get(base + "/models",
+                         headers={"Authorization": f"Bearer {key or 'dummy'}"}, timeout=15)
+    except requests.RequestException as exc:
+        return jsonify({"ok": False, "detail": f"接続不可 / unreachable ({exc.__class__.__name__})"})
+    if r.status_code in (401, 403):
+        return jsonify({"ok": False, "detail": f"APIキーが無効 / invalid API key (HTTP {r.status_code})"})
+    if r.status_code == 404:
+        return jsonify({"ok": False, "detail": "/models が404。Base URLを確認 / check the Base URL"})
+    if r.status_code != 200:
+        return jsonify({"ok": False, "detail": f"予期しない応答 / unexpected HTTP {r.status_code}"})
+    ids = []
+    try:
+        ids = [m.get("id") for m in r.json().get("data", []) if isinstance(m, dict)]
+    except ValueError:
+        pass
+    model_ok = (not model) or (model in ids)
+    detail = "接続OK・キー有効 / connection OK, key valid"
+    if model and not model_ok:
+        detail += f" — ただしモデル '{model}' は一覧に無し / model not in list ({len(ids)})"
+    return jsonify({"ok": True, "model_ok": model_ok, "detail": detail, "models": ids[:50]})
 
 
 @app.route("/run_stream")
