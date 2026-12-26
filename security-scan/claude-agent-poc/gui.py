@@ -65,9 +65,12 @@ REAL_LLM_CLASSES = {
              "shows injection (Login OK, a dumped row, or a SQL error echoing your input)."},
     "cmdi": {"stage": "cmdi", "instruction":
              "Test for OS command injection with an HTTP GET request to /diag with query param host "
-             "(this target's endpoint is /diag, NOT /ping). Payloads: 'localhost; whoami', "
-             "'localhost && whoami', '$(whoami)'. Only report if the response contains command output "
-             "(e.g. a username)."},
+             "(this target's endpoint is /diag, NOT /ping). First confirm execution with "
+             "'localhost; whoami' (or 'localhost && whoami' / '$(whoami)'). Once a command runs, also "
+             "run 'localhost; id', 'localhost; uname -a', and 'localhost; hostname' to capture the "
+             "running user/privilege (uid/gid, whether root) and the OS/kernel. Only report if a "
+             "response contains real command output, and in the evidence include what whoami/id/uname/"
+             "hostname returned (executing user, privilege level, and OS)."},
     "traversal": {"stage": "traversal", "instruction":
                   "Test for path traversal with an HTTP GET request to /file with query param name. "
                   "Payloads: '../../../../../../etc/passwd' and URL-encoded variants. Only report if the "
