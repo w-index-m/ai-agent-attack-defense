@@ -1527,11 +1527,12 @@ function renderGraph(g) {
   const rows = Math.max(1, ports.length, findings.length);
   const H = rows * rowH + 24;
   const hostY = H / 2 - boxH / 2;
-  const node = (x, y, cls, label) => {
+  const node = (x, y, cls, label, tip) => {
     const c = 12, my = y + boxH / 2;  // flat-top hexagon (points left/right)
     const pts = `${x + c},${y} ${x + boxW - c},${y} ${x + boxW},${my} `
       + `${x + boxW - c},${y + boxH} ${x + c},${y + boxH} ${x},${my}`;
-    return `<g class="gnode ${cls}"><polygon points="${pts}"/>`
+    const title = tip ? `<title>${esc(tip)}</title>` : '';
+    return `<g class="gnode ${cls}"${tip ? ' style="cursor:help"' : ''}>${title}<polygon points="${pts}"/>`
       + `<text x="${x + boxW / 2}" y="${my + 4}" text-anchor="middle">${esc((label || '').slice(0, 20))}</text></g>`;
   };
   const edge = (x1, y1, x2, y2, cls) =>
@@ -1552,14 +1553,19 @@ function renderGraph(g) {
     svg += edge(colX[0] + boxW, hostY + boxH / 2, colX[2], findY[i] + boxH / 2, cls);
     svg += edge(colX[2] + boxW, findY[i] + boxH / 2, colX[3], findY[i] + boxH / 2, cls);
   });
-  // nodes
-  svg += node(colX[0], hostY, 'host', g.host);
-  ports.forEach((p, i) => { svg += node(colX[1], portY[i], p.level, ':' + p.port + ' ' + p.service); });
+  // nodes (with hover tooltips explaining each node)
+  svg += node(colX[0], hostY, 'host', g.host, (LANG === 'en' ? 'Target host under test' : '攻撃対象のホスト'));
+  ports.forEach((p, i) => {
+    const ptip = ':' + p.port + ' ' + p.service + ' — '
+      + (LANG === 'en' ? 'open port (risk: ' : '開放ポート(リスク: ') + levelLabel(p.level) + ')';
+    svg += node(colX[1], portY[i], p.level, ':' + p.port + ' ' + p.service, ptip);
+  });
   findings.forEach((fd, i) => {
     const cls = sevClass({severity: fd.severity});
-    svg += node(colX[2], findY[i], cls, (fd.stage || fd.key) + ': ' + fd.severity);
+    const ftip = glossTip(fd.stage || fd.key) || (fd.title || ((fd.stage || fd.key) + ': ' + fd.severity));
+    svg += node(colX[2], findY[i], cls, (fd.stage || fd.key) + ': ' + fd.severity, ftip);
     const oc = (LANG === 'en' ? fd.outcome_en : fd.outcome) || '';
-    svg += node(colX[3], findY[i], cls, oc);
+    svg += node(colX[3], findY[i], cls, oc, oc);
   });
   const hdr = tfmt(T.graphHdr, {runs: g.runs, facts: g.fact_count});
   document.getElementById('graph-slot').innerHTML =
@@ -2420,6 +2426,22 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
     fl = [{"key": k, **v} for k, v in findings.items()]
     chains = _derive_killchains(host, ports, fl)
     ja = (lang != "en")
+
+    def chain_evidence(c, label):
+        """Per kill-chain: list the real findings (title/severity/OWASP/CWE +
+        response excerpt) it is grounded in, so the chain is verifiable."""
+        out, ks = [], [k for k in c.get("keys", []) if k in findings]
+        if not ks:
+            return out
+        out.append(f"\n**{label}**\n")
+        for k in ks:
+            f = findings[k]
+            owasp, cwe = CLASS_FRAMEWORK.get(k, ("-", "-"))
+            out.append(f"- {f.get('title', k)} — {f.get('severity', '')} / {owasp} / {cwe}")
+            ev = (f.get("evidence", "") or "")[:400]
+            if ev:
+                out.append("```\n" + ev + "\n```")
+        return out
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     sev_count = {}
@@ -2488,6 +2510,7 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
         for c in chains:
             L.append(f"### [{c['severity']}] {c['name']}")
             L.append(" → ".join(s["label"] for s in c["steps"]) + "\n")
+            L.extend(chain_evidence(c, "このチェーンの根拠(実レスポンス証拠)"))
         L.append("## 推奨対策(方針)\n")
         L.append("- 入力の検証/エスケープ、パラメータ化クエリ、出力エンコード(Injection系)")
         L.append("- 認可の実装: オブジェクト所有者チェック・最小権限(IDOR/BOLA/アクセス制御)")
@@ -2554,6 +2577,7 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
         for c in chains:
             L.append(f"### [{c['severity']}] {c['name_en']}")
             L.append(" -> ".join(s["label_en"] for s in c["steps"]) + "\n")
+            L.extend(chain_evidence(c, "Evidence grounding this chain (real responses)"))
         L.append("## Recommended mitigations (direction)\n")
         L.append("- Input validation/escaping, parameterized queries, output encoding (injection)")
         L.append("- Enforce authorization: object-owner checks, least privilege (IDOR/BOLA/access control)")
