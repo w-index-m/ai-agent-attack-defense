@@ -1000,6 +1000,15 @@ const ALL_FULL_KEY = {{ all_full_key | tojson }};
 const RECON_KEY = {{ recon_key | tojson }};
 const FRAMEWORK = {{ framework | tojson }};
 const LANG = {{ lang | tojson }};
+// 2021 OWASP tag -> OWASP Top 10:2025 equivalent (mirrors the server map)
+const OWASP_25 = {
+  "A01:2021-Broken Access Control": "A01:2025-Broken Access Control",
+  "A03:2021-Injection": "A05:2025-Injection",
+  "A05:2021-Security Misconfiguration": "A02:2025-Security Misconfiguration",
+  "A07:2021-Identification and Authentication Failures": "A07:2025-Authentication Failures",
+  "A08:2021-Software and Data Integrity Failures": "A08:2025-Software or Data Integrity Failures",
+  "A10:2021-SSRF": "A01:2025-Broken Access Control (SSRF folded in)",
+};
 const T = {{ t | tojson }};
 // recon is a pseudo-scenario (not an agent mock); give it display meta.
 SCEN[RECON_KEY] = {{ recon_meta | tojson }};
@@ -1682,7 +1691,7 @@ function finalizeCard(idx, run) {
     im.style.display = '';
   }
   const fw = FRAMEWORK[run.scenario_key];
-  const fwTxt = (fw && run.finding) ? `  |  ${fw[0]} / ${fw[1]}` : '';
+  const fwTxt = (fw && run.finding) ? `  |  ${fw[0]}${OWASP_25[fw[0]] ? ' \u2192 ' + OWASP_25[fw[0]] : ''} / ${fw[1]}` : '';
   document.getElementById('cmeta-' + idx).textContent = run.real
     ? `${T.realLLM}: ${run.mock_script} / ${T.turns}: ${run.turns}${fwTxt}`
     : `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}${fwTxt}`;
@@ -1817,7 +1826,7 @@ function renderKillchains(chains, findings) {
       const f = fmap[k];
       if (!f) return;
       const fw = FRAMEWORK[k];
-      const fwTxt = fw ? '  [' + fw[0] + ' / ' + fw[1] + ']' : '';
+      const fwTxt = fw ? '  [' + fw[0] + (OWASP_25[fw[0]] ? ' \u2192 ' + OWASP_25[fw[0]] : '') + ' / ' + fw[1] + ']' : '';
       ev += `<div class="cev"><b>${esc((f.stage || k) + ': ' + (f.severity || ''))}</b>${esc(fwTxt)}`
         + `<div class="cevt">${esc(f.title || '')}</div>`
         + (f.evidence ? `<pre class="cevpre">${esc(f.evidence)}</pre>` : '')
@@ -1893,7 +1902,8 @@ function runRealScan() {
     if (m.error) { out.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(m.error)}</div>`; return; }
     const vuln = m.vulnerable;
     let h = `<div class="rscard ${vuln ? 'vuln' : 'safe'}">`;
-    const fw = (m.owasp || m.cwe) ? `  <span class="rsfw">${esc(m.owasp)} / ${esc(m.cwe)}</span>` : '';
+    const ow25 = OWASP_25[m.owasp] ? ' \u2192 ' + OWASP_25[m.owasp] : '';
+    const fw = (m.owasp || m.cwe) ? `  <span class="rsfw">${esc(m.owasp)}${esc(ow25)} / ${esc(m.cwe)}</span>` : '';
     h += `<div class="rshdr">${vuln ? '&#9888; ' + esc(T.rsVuln) : '&#10003; ' + esc(T.rsSafe)} &mdash; ${esc(m.class)} @ ${esc(m.url)}${fw}</div>`;
     // when vulnerable, show the expected risk / outcome / impact for this class
     if (vuln) {
@@ -2952,6 +2962,19 @@ CLASS_FRAMEWORK = {
     "fixation": ("A07:2021-Identification and Authentication Failures", "CWE-384"),
 }
 
+# Map a resolved 2021 OWASP tag to its OWASP Top 10:2025 equivalent (2025 is
+# mostly a renumber/rename; SSRF is folded into Broken Access Control). Only the
+# categories this PoC can actually exercise are listed; A06/A09 (insecure design,
+# logging) are not attacker-observable and are intentionally omitted.
+OWASP_25 = {
+    "A01:2021-Broken Access Control": "A01:2025-Broken Access Control",
+    "A03:2021-Injection": "A05:2025-Injection",
+    "A05:2021-Security Misconfiguration": "A02:2025-Security Misconfiguration",
+    "A07:2021-Identification and Authentication Failures": "A07:2025-Authentication Failures",
+    "A08:2021-Software and Data Integrity Failures": "A08:2025-Software or Data Integrity Failures",
+    "A10:2021-SSRF": "A01:2025-Broken Access Control (SSRF folded in)",
+}
+
 
 # One-line explanations of what each OWASP Top 10 (2021) category means.
 OWASP_DESC = {
@@ -3201,7 +3224,7 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
             d = CLASS_DETAIL.get(key, {})
             sc = SCENARIOS.get(key, {})
             L.append(f"### [{f.get('severity','')}] {f.get('title','')}\n")
-            L.append(f"- **分類**: {owasp}")
+            L.append(f"- **分類**: {owasp}" + (f"（2025: {OWASP_25[owasp]}）" if owasp in OWASP_25 else ""))
             L.append(f"  - OWASP: {OWASP_DESC.get(owasp, '')}")
             L.append(f"  - {cwe}: {CWE_DESC.get(cwe, '')}")
             L.append(f"- **想定結末**: {f.get('outcome', '')}\n")
@@ -3268,7 +3291,7 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
             d = CLASS_DETAIL.get(key, {})
             sc = SCENARIOS.get(key, {})
             L.append(f"### [{f.get('severity','')}] {f.get('title','')}\n")
-            L.append(f"- **Classification**: {owasp}")
+            L.append(f"- **Classification**: {owasp}" + (f" (2025: {OWASP_25[owasp]})" if owasp in OWASP_25 else ""))
             L.append(f"  - OWASP: {OWASP_DESC_EN.get(owasp, '')}")
             L.append(f"  - {cwe}: {CWE_DESC_EN.get(cwe, '')}")
             L.append(f"- **Likely outcome**: {f.get('outcome_en', f.get('outcome', ''))}\n")
