@@ -2847,6 +2847,14 @@ def _weak_from_events(target: str, events_out: list):
                if e.get("kind") == "tool_result" and isinstance(e.get("detail", {}).get("result"), dict)]
     statuses = [r.get("status_code") for r in results]
     bodies = [(r.get("body_excerpt", "") or "")[:400] for r in results]
+    # Error-based injection evidence: a DB error message echoing the injected
+    # input is a GENUINE landed finding, even though the HTTP status is 5xx/4xx
+    # (e.g. a quote broke the query -> "SQL error: unrecognized token"). Treat it
+    # as landed so the honesty guard does not suppress a real error-based SQLi.
+    _sql_err = ("sql error", "unrecognized token", "syntax error", "sqlite",
+                "you have an error in your sql", "ora-00", "psql:", "pg::")
+    if any(any(sig in (b or "").lower() for sig in _sql_err) for b in bodies):
+        return (False, "", "")
     if statuses and all(isinstance(c, int) and (c == 0 or c >= 400) for c in statuses):
         # (a) endpoint missing / target unreachable: every response was an error
         # (status 0 = could not connect, or 404/4xx/5xx).
