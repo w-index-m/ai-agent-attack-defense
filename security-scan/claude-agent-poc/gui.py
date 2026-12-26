@@ -31,7 +31,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, Response, jsonify, render_template_string, request
 
-from agent_core import run_agent
+from agent_core import run_agent, MAX_TURNS
 
 app = Flask(__name__)
 
@@ -431,7 +431,7 @@ I18N = {
         "idle": "(未実行) &mdash; シナリオを選んで「実行」を押してください",
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
         "thinking": "LLM応答生成中", "aborted": "中断", "noFinding": "検知なし",
-        "progress": "進捗", "progRunning": "実行中", "progDone": "完了",
+        "progress": "進捗", "progRunning": "実行中", "progDone": "完了", "turnsUnit": "ターン",
         "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
         "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
         "reconHdr": "ポートマップ(開放ポート × リスク)",
@@ -479,6 +479,7 @@ I18N = {
         "idle": "(not run) &mdash; pick a scenario and press Run",
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
         "thinking": "LLM thinking", "aborted": "aborted", "noFinding": "No finding",
+        "progress": "Progress", "progRunning": "running", "progDone": "done", "turnsUnit": "turns",
         "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
         "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
         "reconHdr": "Port map (open ports x risk)",
@@ -1648,15 +1649,17 @@ function renderKillchains(chains, findings) {
   html += `</div>`;
   slot.innerHTML = html;
 }
-// Overall progress across stages: "進捗: N / total".
-function setProgress(n, total, running) {
+// Overall progress: stage-based "進捗: N / total", or (single real-LLM run)
+// turn-based "進捗(ターン): N / max_turns".
+function setProgress(n, total, running, unit) {
   const el = document.getElementById('progress');
   if (!el) return;
   if (!total) { el.innerHTML = ''; return; }
-  const pct = Math.round(n / total * 100);
+  const pct = Math.min(100, Math.round(n / total * 100));
   const state = running ? T.progRunning : (n >= total ? T.progDone : '');
+  const label = T.progress + (unit ? '(' + unit + ')' : '');
   el.innerHTML = '<div class="progwrap"><div class="progbar"><div class="progfill" style="width:'
-    + pct + '%"></div></div><span class="progtxt">' + esc(T.progress) + ': ' + n + ' / ' + total
+    + pct + '%"></div></div><span class="progtxt">' + esc(label) + ': ' + n + ' / ' + total
     + (state ? ' ' + esc(state) : '') + '</span></div>';
 }
 // Live "LLM thinking (Ns)" counter per stage, for slow models.
@@ -1859,7 +1862,10 @@ function _openStream(url) {
       LIVE.states = LIVE.keys.map(() => ({cls: 'queued', text: T.queued}));
       LIVE.runs = new Array(LIVE.keys.length).fill(null);
       LIVE.total = LIVE.keys.length; LIVE.done = 0;
-      setProgress(0, LIVE.total, false);
+      // single real-LLM run -> show turn-based progress (turn N / max_turns)
+      LIVE.turnBased = !!m.turn_based; LIVE.maxTurns = m.max_turns || 10; LIVE.lastTurn = 0;
+      if (LIVE.turnBased) setProgress(0, LIVE.maxTurns, false, T.turnsUnit);
+      else setProgress(0, LIVE.total, false);
       renderPipeline(LIVE.keys, LIVE.states);
       document.getElementById('cards').innerHTML =
         LIVE.keys.map((k, i) => stageShell(i, k)).join('');
@@ -1867,17 +1873,20 @@ function _openStream(url) {
       setPipe(m.index, 'running', T.running);
       const b = document.getElementById('badge-' + m.index);
       if (b) { b.className = 'badge running'; b.textContent = T.running; }
-      setProgress(m.index + 1, LIVE.total, true);
+      if (!LIVE.turnBased) setProgress(m.index + 1, LIVE.total, true);
     } else if (m.type === 'turn') {
       const tn = m.event && m.event.detail && m.event.detail.turn;
       // "waiting for the LLM" -> start a live "thinking (Ns)" counter so slow
       // local models (qwen2.5:7b on CPU) visibly show they are alive.
       if (m.event && m.event.kind === 'llm_wait') {
         startThinking(m.index, tn);
+        if (LIVE.turnBased && tn) setProgress(tn, LIVE.maxTurns, true, T.turnsUnit);
         return;
       }
       // any real event means the LLM responded -> stop the thinking counter
       stopThinking(m.index);
+      if (tn) LIVE.lastTurn = tn;
+      if (LIVE.turnBased && tn) setProgress(tn, LIVE.maxTurns, true, T.turnsUnit);
       const pre = document.getElementById('live-' + m.index);
       if (pre) {
         pre.textContent += formatEvent(m.event) + '\\n';
@@ -1904,7 +1913,7 @@ function _openStream(url) {
       stopThinking(m.index);
       LIVE.runs[m.index] = m.run;
       LIVE.done = (LIVE.done || 0) + 1;
-      setProgress(LIVE.done, LIVE.total, LIVE.done < LIVE.total);
+      if (!LIVE.turnBased) setProgress(LIVE.done, LIVE.total, LIVE.done < LIVE.total);
       if (m.run.kind === 'recon') {
         setPipe(m.index, m.run.worst_level || 'info',
           levelLabel(m.run.worst_level || 'info'), scenOutcome(m.run));
@@ -1918,7 +1927,8 @@ function _openStream(url) {
         finalizeCard(m.index, m.run);
       }
     } else if (m.type === 'all_done') {
-      setProgress(LIVE.total, LIVE.total, false);
+      if (LIVE.turnBased) setProgress(LIVE.lastTurn || LIVE.maxTurns, LIVE.maxTurns, false, T.turnsUnit);
+      else setProgress(LIVE.total, LIVE.total, false);
       showRiskSummary(LIVE.runs.filter(Boolean));
       if (m.graph) renderGraph(m.graph);
       // mark the attacked app port as "hit" if any exploit found a vuln, so
@@ -3133,9 +3143,13 @@ def run_stream():
             return SCENARIOS[k].get("stage", k)
 
         # Announce the planned pipeline up front so the client can lay out nodes.
+        # For a single real-LLM run, 1 stage conveys little, so the client shows
+        # turn-based progress (turn N / max_turns) instead of stage-based.
         yield sse({
             "type": "init",
             "stages": [{"scenario_key": k, "stage": stage_of(k)} for k in keys],
+            "max_turns": MAX_TURNS,
+            "turn_based": (len(keys) == 1 and keys[0] == REAL_LLM_KEY),
         })
 
         q: "queue.Queue" = queue.Queue()
