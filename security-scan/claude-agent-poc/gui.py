@@ -784,6 +784,8 @@ PAGE = """
   .ptile .pexp.sev-high { color: var(--high); }
   .ptile .pexp.sev-med { color: var(--med); }
   .ptile .pexp.sev-low { color: var(--cyan); }
+  .ptile .ppass { font-size: 9.5px; margin-top: 0.25rem; color: var(--med);
+    line-height: 1.4; word-break: break-word; }
   .ptile .ptool { font-size: 9.5px; margin-top: 0.3rem; color: var(--cyan);
     line-height: 1.4; word-break: break-word; opacity: 0.92; }
   .ptile[title] { cursor: help; }
@@ -1150,6 +1152,13 @@ function portTile(p) {
     expLine = items;
     tip += `\n露出: ${p.exposures.map(e => e.path + '(' + e.sev + ')').join(', ')}`;
   }
+  // OWASP ZAP passive-scan analogue: missing security headers / cookie flags
+  let passLine = '';
+  if (p.open && (p.passive || []).length) {
+    const notes = p.passive.map(e => (LANG === 'en' ? e.en : e.ja));
+    passLine = `<div class="ppass">&#128737; ${esc(notes.join(' / '))}</div>`;
+    tip += `\nヘッダ診断: ${notes.join(' / ')}`;
+  }
   // "what tools to use" line (the SQLi-sqlmap analogue for every port)
   const toolTile = p.tools
     ? `<div class="ptool">&#128295; ${esc(p.tools)}</div>` : '';
@@ -1163,6 +1172,7 @@ function portTile(p) {
     + smbLine
     + fpLine
     + expLine
+    + passLine
     + (p.open ? toolTile : '')
     + `</div>`;
 }
@@ -2544,6 +2554,42 @@ def _run_exposure_scan(host, port):
     return hits
 
 
+def _zap_passive(host, port, is_tls=False):
+    """OWASP ZAP passive-scan analogue: inspect response headers of GET / for
+    missing security headers and insecure cookie flags. Observation only (no
+    payloads) -- these are hardening gaps, reported as warnings."""
+    r = _http_get(host, port, "/", method="GET")
+    if not r:
+        return []
+    h = r[1]
+    issues = []
+    if "content-security-policy" not in h:
+        issues.append({"sev": "med", "ja": "CSPなし(XSS緩和ヘッダ欠如)",
+                       "en": "Missing Content-Security-Policy"})
+    if "x-frame-options" not in h and "content-security-policy" not in h:
+        issues.append({"sev": "med", "ja": "クリックジャッキング対策なし(X-Frame-Options)",
+                       "en": "Missing X-Frame-Options (clickjacking)"})
+    if h.get("x-content-type-options", "").lower() != "nosniff":
+        issues.append({"sev": "low", "ja": "MIMEスニッフィング対策なし(X-Content-Type-Options)",
+                       "en": "Missing X-Content-Type-Options: nosniff"})
+    if "referrer-policy" not in h:
+        issues.append({"sev": "low", "ja": "Referrer-Policyなし(リファラ漏洩)",
+                       "en": "Missing Referrer-Policy"})
+    if is_tls and "strict-transport-security" not in h:
+        issues.append({"sev": "med", "ja": "HSTSなし(TLSダウングレードリスク)",
+                       "en": "Missing Strict-Transport-Security"})
+    sc = h.get("set-cookie", "")
+    if sc:
+        low = sc.lower()
+        if "httponly" not in low:
+            issues.append({"sev": "med", "ja": "Cookie HttpOnlyなし(XSSでCookie窃取可)",
+                           "en": "Cookie without HttpOnly"})
+        if is_tls and "secure" not in low:
+            issues.append({"sev": "low", "ja": "Cookie Secureなし",
+                           "en": "Cookie without Secure"})
+    return issues
+
+
 def _run_recon(target: str, port_sink=None) -> dict:
     """Recon stage: scan the target host's common ports and build a port map
     with per-port risk. Emits each port result via port_sink (for live SSE)."""
@@ -2615,6 +2661,11 @@ def _run_recon(target: str, port_sink=None) -> dict:
                 fp = _http_fingerprint(host, port)
                 if fp.get("title") or fp.get("server") or fp.get("paths"):
                     rec["fp"] = fp
+                # OWASP ZAP passive-scan analogue: missing security headers /
+                # insecure cookie flags (hardening gaps, observation only).
+                passive = _zap_passive(host, port, is_tls=(port in (443, 8443)))
+                if passive:
+                    rec["passive"] = passive
                 # nuclei-style exposure templates (content-matched leaks)
                 exposures = _run_exposure_scan(host, port)
                 if exposures:
