@@ -189,9 +189,16 @@ def run_agent(
         data = resp.json()
         choice = data["choices"][0]
         msg = choice["message"]
-        messages.append(msg)
-
         tool_calls = msg.get("tool_calls") or []
+        # Append a SANITIZED assistant message (role/content/tool_calls only).
+        # Some models (e.g. gpt-oss on Groq) return extra fields (reasoning,
+        # list-shaped content, etc.); echoing those back verbatim can make the
+        # next request fail with HTTP 400. Keep only the standard OpenAI shape.
+        clean = {"role": "assistant", "content": msg.get("content") or ""}
+        if tool_calls:
+            clean["tool_calls"] = tool_calls
+        messages.append(clean)
+
         if not tool_calls:
             ev = TurnEvent("assistant_text", {"turn": turn, "text": msg.get("content", "")})
             events.append(ev)
