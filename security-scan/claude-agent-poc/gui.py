@@ -1823,26 +1823,48 @@ function checkRealLLM(forceSet) {
 }
 function runRealLLM() {
   const base = document.getElementById('rllmBase').value.trim();
-  const model = document.getElementById('rllmModel').value.trim();
-  if (!base || !model) { alert(T.rllmNeed); return; }
+  if (!base) { alert(T.rllmNeedBase); return; }
   const btn = document.getElementById('rllmBtn');
   btn.disabled = true;
-  const body = {
-    target: document.getElementById('target').value,
-    llm_base: base, model: model,
-    api_key: document.getElementById('rllmKey').value,
-    instruction: document.getElementById('rllmInstr').value,
-    parallel: document.getElementById('rllmParallel').checked
-  };
-  fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(body)})
+  const modelEl = document.getElementById('rllmModel');
+  const span = document.getElementById('rllmChk');
+  const keyVal = document.getElementById('rllmKey').value;
+  // Auto-validate & resolve the model FIRST, so pressing Run right after "Groq例"
+  // (which fills a model that may not be in this account) just works: a model not
+  // in the endpoint's list is auto-replaced with a valid chat model before the run.
+  fetch('/real_llm_check', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({llm_base: base, model: modelEl.value, api_key: keyVal})})
     .then(r => r.json())
     .then(d => {
+      if (!d.ok) {
+        if (span) { span.className = 'rllmchk bad'; span.textContent = '\u2717 ' + (d.detail || ''); }
+        throw new Error(d.detail || 'endpoint check failed');
+      }
+      if (d.model_ok === false && d.models) {
+        const pick = pickChatModel(d.models);
+        if (pick) {
+          modelEl.value = pick;
+          if (span) { span.className = 'rllmchk ok'; span.textContent = '\u2713 ' + T.rllmSet + ': ' + pick; }
+        }
+      }
+      const model = modelEl.value.trim();
+      if (!model) throw new Error(T.rllmNeed);
+      const body = {
+        target: document.getElementById('target').value,
+        llm_base: base, model: model, api_key: keyVal,
+        instruction: document.getElementById('rllmInstr').value,
+        parallel: document.getElementById('rllmParallel').checked
+      };
+      return fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)}).then(r => r.json());
+    })
+    .then(d => {
+      if (!d) return;
       if (d.error) { btn.disabled = false; alert(T.err + ': ' + d.error); return; }
       _openStream('/run_stream?scenario=' + encodeURIComponent('__real_llm__')
         + '&cfg=' + encodeURIComponent(d.id));
     })
-    .catch(e => { btn.disabled = false; alert(T.err + ': ' + e.message); });
+    .catch(e => { btn.disabled = false; alert(T.err + ': ' + (e.message || e)); });
 }
 function _openStream(url) {
   const btn = document.getElementById('runBtn');
