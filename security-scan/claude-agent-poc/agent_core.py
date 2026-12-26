@@ -163,6 +163,10 @@ def run_agent(
     http = requests.Session()  # persists cookies across the run (IDOR/CSRF/fixation)
 
     for turn in range(1, MAX_TURNS + 1):
+        # Signal "waiting for the LLM" BEFORE the (possibly slow) call so the GUI
+        # can show a live "thinking..." indicator -- important for slow local
+        # models where one turn can take tens of seconds on CPU.
+        emit(TurnEvent("llm_wait", {"turn": turn}))
         # Rate-limit aware: if the LLM endpoint says 429 (too many requests) or
         # 503 (busy) -- common on Groq's free tier, especially in parallel mode --
         # wait (honoring Retry-After) and retry a few times instead of erroring.
