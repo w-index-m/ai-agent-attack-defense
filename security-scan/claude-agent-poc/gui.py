@@ -1715,7 +1715,8 @@ function fillGroq() {
 }
 function fillOllama() {
   document.getElementById('rllmBase').value = 'http://127.0.0.1:11434/v1';
-  document.getElementById('rllmModel').value = 'hermes3:8b';
+  // qwen2.5:7b は tool-calling + 戦略が実用レベル(小型は未成立になりがち)
+  document.getElementById('rllmModel').value = 'qwen2.5:7b';
 }
 // Pick a chat/tool-capable model id from an endpoint's list (exclude speech,
 // embedding, guard/classifier, tts models; prefer known chat families).
