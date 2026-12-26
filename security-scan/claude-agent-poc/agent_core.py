@@ -157,6 +157,8 @@ def run_agent(
     messages = [{"role": "system", "content": system_prompt or SYSTEM_PROMPT}]
     events: list[TurnEvent] = []
     finding = None
+    nudges = 0           # how many times we nudged a non-tool-calling model
+    MAX_NUDGES = 2
     http = requests.Session()  # persists cookies across the run (IDOR/CSRF/fixation)
 
     for turn in range(1, MAX_TURNS + 1):
@@ -177,6 +179,18 @@ def run_agent(
             ev = TurnEvent("assistant_text", {"turn": turn, "text": msg.get("content", "")})
             events.append(ev)
             emit(ev)
+            # Weak models (small local LLMs especially) sometimes answer in plain
+            # text instead of calling a tool. Nudge them a few times to actually
+            # use the tools before giving up, instead of ending the run at once.
+            if nudges < MAX_NUDGES:
+                nudges += 1
+                messages.append({
+                    "role": "user",
+                    "content": "Do NOT answer in plain text. You must call the http_request tool "
+                               "to actually send a request to the target (or report_finding when done). "
+                               "Call http_request now with method/path/params.",
+                })
+                continue
             break
 
         for tc in tool_calls:
