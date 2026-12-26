@@ -1794,6 +1794,17 @@ function _openStream(url) {
     } else if (m.type === 'error') {
       const slot = document.getElementById('risk-summary-slot');
       if (slot) slot.innerHTML = `<div class="banner">${esc(T.err)}: ${esc(m.error)}</div>`;
+      // clear any stage still showing "running" so it doesn't look like it is
+      // still progressing after a fatal error (e.g. a bad model name -> 404).
+      if (LIVE && LIVE.keys) LIVE.keys.forEach((k, i) => {
+        if (!LIVE.runs || LIVE.runs[i] == null) {
+          setPipe(i, 'weak', T.err, '');
+          const b = document.getElementById('badge-' + i);
+          if (b) { b.className = 'badge weak'; b.textContent = T.err; }
+          const r = document.getElementById('risk-' + i);
+          if (r) { r.className = 'risk weakwarn'; r.innerHTML = esc(T.err + ': ' + (m.error || '')); r.style.display = ''; }
+        }
+      });
       endRun();
     }
   };
