@@ -153,6 +153,10 @@
     "R36": {
       "kind": "detection",
       "name": "NemesIIS(CVE-2026-142748、CVSS 9.8)。Microsoft IIS上のクラシックASP.NET(.NET Framework)への未認証リモートコード実行。Searchlight Cyberが2026-12-02に報告、Microsoftが2026-12-08に修正。パッチ公開後数時間で実際の悪用が開始(英国NCSC確認)。ASP.NET Core/.NET 5以降は対象外。IIS+クラシックASP.NETの露出確認、またはWindows側の.NET Framework更新状況の代理確認(個別のKB確認ではない)"
+    },
+    "R40": {
+      "kind": "detection",
+      "name": "1つのセッション/プロセスグループから、短時間に、異なる種類のローカル権限昇格向けの列挙(SUID/SGID探索・書き込み可能パス探索・sudo -l・getcap・/etc/shadow等の読み取り・cron/タイマー一覧・認証情報ファイル探し・環境変数の吸い出し・クラウドメタデータ・コンテナ脱出の下調べ)が多数そろう(linpeas.sh等の侵入後列挙スクリプトの形。R3のホスト版。R7(既知ツールの起動)・R10(プロキシ側のメタデータ資格情報)・R21(結果としてのroot遷移)を置き換えず補完する、特定キャンペーン非依存の汎用ヒューリスティック)"
     }
   },
   "governance_events": {
@@ -417,6 +421,12 @@
         "falco": false
       },
       "R36": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R40": {
         "sigma": true,
         "datadog": true,
         "elastic": false,

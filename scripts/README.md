@@ -27,6 +27,7 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `github_workflow_leak_check.py` | Finds a private-repo read followed by a public write in the same workflow run | R27 | none |
 | | `memory_poisoning_check.py` | Links a write to an agent memory file with a later, separate session's outbound call | R32 | none |
 | | `port_scan_burst_check.py` | Finds one source IP hitting many destination ports (port scan) | R35 | none |
+| | `privesc_enum_burst_check.py` | Finds one session running many kinds of privilege-escalation checks in a few minutes (linpeas-style) | R40 | none |
 | | `cloud_audit_check.py` | Looks for takeover and log-wiping signs in cloud/GitHub audit logs (**draft, unverified**) | — (own IDs) | none |
 | B. Version / CVE checks | `bind_version_check.py` | Is BIND 9 in range of the four CVEs fixed on 2026-10-21? | R22 | local host (active only with `--query`) |
 | | `f5_bigip_apm_check.py` | Is BIG-IP APM affected by CVE-2026-94127, and are there signs of compromise? (runs in the device's bash) | R23 | local host |
@@ -143,6 +144,12 @@ All of these read **JSON Lines** (one event per line) as the base format and acc
 - **Input**: Firewall/connection events (JSON Lines).
 - **Example**: `python3 scripts/port_scan_burst_check.py --log-path fw.jsonl --threshold 50`
 - **More detail**: [port-scan-burst-check-notes.md](../security-scan/port-scan-burst-check-notes.md)
+
+### `privesc_enum_burst_check.py`
+- **What it does**: Flags a login session (or process group) that runs commands from at least 4 (default) of 10 different local privilege-escalation enumeration categories within 5 minutes (default): SUID/SGID search, writable-path search, `sudo -l`, `getcap`, reads of `/etc/shadow`, cron listing, credential-file hunting, environment dumps, cloud metadata, container-escape checks (R40, host-side analogue of R3).
+- **Input**: Process execution (execve) events (JSON Lines), e.g. from auditd or Sysmon for Linux.
+- **Example**: `python3 scripts/privesc_enum_burst_check.py --log-path exec.jsonl --min-categories 4 --window-seconds 300 --allow-parent lynis`
+- **More detail**: [privesc-enum-burst-check-notes.md](../security-scan/privesc-enum-burst-check-notes.md)
 
 ### `cloud_audit_check.py` (**draft, unverified**)
 - **What it does**: Looks for new access keys or key pairs, resources made public (allUsers), owner/editor grants, AI APIs being enabled, quota increase requests, deleted workflow runs, and bursts of actions or repeated dry-runs from one identity. Results use the script's own IDs such as `CLOUD-AWS-1`; there are no R numbers yet.
