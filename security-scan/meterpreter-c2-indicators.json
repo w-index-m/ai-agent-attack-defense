@@ -1,10 +1,24 @@
 {
-  "_comment": "R52(Meterpreter 型の C2・ステージング)の既定値と確度ブースターの一覧。唯一の定義で、scripts/meterpreter_c2_check.py がこれを読み、tools/check_consistency.py が Sigma(security-scan/detections/sigma/r52_meterpreter_c2_staging.yml)と照合する。ここにあるのは防御側で観測するための値だけで、攻撃の手順やペイロードは含まない。既定値は Metasploit の現在の版と突き合わせていない(notes 参照)。",
-  "server_zones": ["server", "production", "dmz", "backend"],
-  "common_egress_ports": [25, 53, 80, 123, 443, 465, 587],
+  "_comment": "R52(Meterpreter 型の C2・ステージング)の既定値と確度ブースターの一覧。唯一の定義で、scripts/meterpreter_c2_check.py がこれを読み、tools/check_consistency.py が Sigma(security-scan/detections/sigma/r52_meterpreter_c2_staging.yml)と照合する。ここにあるのは防御側で観測するための値だけで、攻撃の手順やペイロードは含まない。既定値の一部は Metasploit の公開ソース(2026-12-28 時点)と照合した(notes 参照)。",
+  "server_zones": [
+    "server",
+    "production",
+    "dmz",
+    "backend"
+  ],
+  "common_egress_ports": [
+    25,
+    53,
+    80,
+    123,
+    443,
+    465,
+    587
+  ],
   "thresholds": {
     "small_flow_max_bytes_in": 65536,
     "stage_min_bytes_in": 204800,
+    "stage_small_min_bytes_in": 24576,
     "stage_min_in_out_ratio": 3,
     "two_step_window_seconds": 300,
     "inline_min_duration_seconds": 300,
@@ -14,18 +28,55 @@
     "beacon_max_interval_seconds": 3600,
     "beacon_max_cv": 0.25,
     "beacon_min_regular_fraction": 0.8,
+    "backoff_min_steps": 15,
+    "backoff_min_step_seconds": 0.02,
+    "backoff_max_step_seconds": 1.0,
+    "backoff_step_tolerance": 0.5,
+    "backoff_min_abs_tolerance_seconds": 0.03,
+    "backoff_min_total_growth_seconds": 1.0,
     "booster_lookback_seconds": 3600
   },
   "default_handler_ports": [
-    {"port": 4444, "note": "Metasploit の reverse_tcp 系でよく知られた既定の待受ポート。簡単に変えられるので確度ブースターのみ"}
+    {
+      "port": 4444,
+      "note": "Metasploit の reverse_tcp 系でよく知られた既定の待受ポート。簡単に変えられるので確度ブースターのみ"
+    }
   ],
   "stager_cradles": [
-    {"id": "certutil_urlcache", "description": "certutil の -urlcache で URL から取得", "pattern": "\\bcertutil(?:\\.exe)?\\b.*-urlcache\\b.*\\bhttps?://"},
-    {"id": "bitsadmin_transfer", "description": "bitsadmin /transfer で URL から取得", "pattern": "\\bbitsadmin(?:\\.exe)?\\b.*/transfer\\b.*\\bhttps?://"},
-    {"id": "powershell_download", "description": "PowerShell のダウンロード(WebClient・Invoke-WebRequest など)", "pattern": "\\b(?:powershell|pwsh)(?:\\.exe)?\\b.*(?:downloadstring|downloadfile|downloaddata|invoke-webrequest|invoke-restmethod|net\\.webclient|start-bitstransfer|\\biwr\\b|\\birm\\b)"},
-    {"id": "mshta_url", "description": "mshta に URL を渡す", "pattern": "\\bmshta(?:\\.exe)?\\b.*\\bhttps?://"},
-    {"id": "regsvr32_url", "description": "regsvr32 の /i: に URL を渡す", "pattern": "\\bregsvr32(?:\\.exe)?\\b.*/i:https?://"},
-    {"id": "fetch_to_tmp", "description": "wget/curl で /tmp・/dev/shm・/var/tmp に保存", "pattern": "\\b(?:wget|curl)\\b.*\\bhttps?://.*\\s-[oO]\\s*/(?:tmp|dev/shm|var/tmp)/"},
-    {"id": "fetch_pipe_shell", "description": "wget/curl の出力をそのままシェルへ渡す", "pattern": "\\b(?:wget|curl)\\b[^|;&]*\\bhttps?://[^|;&]*\\|\\s*(?:ba|da|z)?sh\\b"}
+    {
+      "id": "certutil_urlcache",
+      "description": "certutil の -urlcache で URL から取得",
+      "pattern": "\\bcertutil(?:\\.exe)?\\b.*-urlcache\\b.*\\bhttps?://"
+    },
+    {
+      "id": "bitsadmin_transfer",
+      "description": "bitsadmin /transfer で URL から取得",
+      "pattern": "\\bbitsadmin(?:\\.exe)?\\b.*/transfer\\b.*\\bhttps?://"
+    },
+    {
+      "id": "powershell_download",
+      "description": "PowerShell のダウンロード(WebClient・Invoke-WebRequest など)",
+      "pattern": "\\b(?:powershell|pwsh)(?:\\.exe)?\\b.*(?:downloadstring|downloadfile|downloaddata|invoke-webrequest|invoke-restmethod|net\\.webclient|start-bitstransfer|\\biwr\\b|\\birm\\b)"
+    },
+    {
+      "id": "mshta_url",
+      "description": "mshta に URL を渡す",
+      "pattern": "\\bmshta(?:\\.exe)?\\b.*\\bhttps?://"
+    },
+    {
+      "id": "regsvr32_url",
+      "description": "regsvr32 の /i: に URL を渡す",
+      "pattern": "\\bregsvr32(?:\\.exe)?\\b.*/i:https?://"
+    },
+    {
+      "id": "fetch_to_tmp",
+      "description": "wget/curl で /tmp・/dev/shm・/var/tmp に保存",
+      "pattern": "\\b(?:wget|curl)\\b.*\\bhttps?://.*\\s-[oO]\\s*/(?:tmp|dev/shm|var/tmp)/"
+    },
+    {
+      "id": "fetch_pipe_shell",
+      "description": "wget/curl の出力をそのままシェルへ渡す",
+      "pattern": "\\b(?:wget|curl)\\b[^|;&]*\\bhttps?://[^|;&]*\\|\\s*(?:ba|da|z)?sh\\b"
+    }
   ]
 }

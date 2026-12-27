@@ -194,7 +194,7 @@ F・G は個別に書きます。
 - **詳しい説明**: [web-fuzz-burst-check-notes.md](../security-scan/web-fuzz-burst-check-notes.md)
 
 ### `meterpreter_c2_check.py`
-- **何をするか**: サーバ系ゾーンから外部の同じ相手への通信に、2段のステージング(小さな最初の通信のあと既定300秒以内に受信200KiB以上・受信が送信の3倍以上)、1本で居座るステージ(同じ大きさの受信で300秒以上つながり続ける)、ビーコン(小さな通信が8回以上・10分以上、間隔の変動係数0.25以下)があるかを報告します(R52)。1つで medium、ステージングとビーコンがそろうと high。80/443 ではステージングだけでは出しません(更新の形のため)。Metasploit 既定の待受ポート4444と、同じ宛先を含むステージャ取得型のコマンド(プロセス実行の行)は high に上げるだけで、それだけなら `[R52-booster-only] info` の参考表示にして数えません。既定値の一覧は `security-scan/meterpreter-c2-indicators.json`。監視エージェント・更新サーバなどは `--allow-dest`・`--allow-dest-host` で宛先ごとに除外します。
+- **何をするか**: サーバ系ゾーンから外部の同じ相手への通信に、2段のステージング(小さな最初の通信のあと既定300秒以内に受信200KiB以上・受信が送信の3倍以上)、1本で居座るステージ(同じ大きさの受信で300秒以上つながり続ける)、ビーコン(小さな通信が8回以上・10分以上、間隔の変動係数0.25以下)、PHP・Python 版の小さめのステージ(24KiB 以上で居座る、または問い合わせと重なる)、間隔が一定の幅ずつ伸びていく問い合わせ(HTTP(S) 版、秒未満の時刻が必要)があるかを報告します(R52)。1つで medium、ステージングとビーコンがそろうと high。80/443 ではステージングだけでは出しません(更新の形のため)。Metasploit 既定の待受ポート4444と、同じ宛先を含むステージャ取得型のコマンド(プロセス実行の行)は high に上げるだけで、それだけなら `[R52-booster-only] info` の参考表示にして数えません。既定値の一覧は `security-scan/meterpreter-c2-indicators.json`。監視エージェント・更新サーバなどは `--allow-dest`・`--allow-dest-host` で宛先ごとに除外します。
 - **入力**: JSON Lines(`ts`・`src_ip`・`dst_ip`・`dst_port`・`dst_host`・`bytes_in`・`bytes_out`・`duration`・`src_network_zone`。Zeek の JSON の欄名も可。プロセス実行の行は `command_line`・`host_ip`)、または Zeek の conn.log(タブ区切り)。
 - **例**: `python3 scripts/meterpreter_c2_check.py --log-path conn.log --allow-dest-host monitoring.example`
 - **詳しい説明**: [meterpreter-c2-check-notes.md](../security-scan/meterpreter-c2-check-notes.md)
