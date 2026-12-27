@@ -5,8 +5,8 @@
 対象は2種類、security-scan/detection-fixtures/<スクリプト名>/配下の合成ログ(positive.*/
 negative.*)に対して実行する:
 
-  1. R1-R35系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
-     スクリプト12本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
+  1. R1-R39系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
+     スクリプト16本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
   2. CVEバージョン照合系の「--log-path/--outでSARIFを書き出す」スクリプト8本: これらは
      設計上、終了コードが常に0(確認専用で、何を見つけてもCIを止めない)なので、代わりに
      --outで書き出したSARIFの中身(指定したruleIdの有無、またはseverityLabel)を見る。
@@ -51,7 +51,7 @@ def run(args: list[str]) -> tuple[int, str]:
 
 
 # --------------------------------------------------------------------------
-# 1. 終了コード(0/1)で判定するスクリプト(R1-R35系)
+# 1. 終了コード(0/1)で判定するスクリプト(R1-R39系)
 # --------------------------------------------------------------------------
 
 # (スクリプト名, positive/negativeに追加で渡すCLI引数)
@@ -69,6 +69,10 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     ("cloud_audit_check", []),  # 下書き(実ログで未確認)。合成ログでの動作の確認のみ
     ("port_scan_burst_check", []),
     ("ids_signature_check", []),
+    # R37-R39(PHPリバースシェルの痕跡、2026-12-27追加)
+    ("webserver_egress_check", []),
+    ("shell_socket_check", []),
+    ("webroot_php_content_check", []),
 ]
 
 
@@ -108,6 +112,8 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
     ("cloud_audit_check", [], "positive_gcp.jsonl", ["[CLOUD-GCP-1]", "[CLOUD-GCP-2]", "[CLOUD-GCP-3]", "[CLOUD-GCP-4]", "[CLOUD-GCP-5]"]),
     ("cloud_audit_check", [], "positive_github.jsonl", ["[CLOUD-GH-1]"]),
     ("cloud_audit_check", [], "positive_burst.jsonl", ["[CLOUD-BURST]", "[CLOUD-DRYRUN]"]),
+    ("shell_socket_check", [], "positive_relay.jsonl", ["[R38-relay]", "[Web/PHP文脈]"]),
+    ("shell_socket_check", [], "positive_direct.jsonl", ["[R38-direct]"]),
 ]
 
 

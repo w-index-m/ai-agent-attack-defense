@@ -1,0 +1,2 @@
+{"kind": "socket", "inode": 9002, "proto": "tcp", "remote_ip": "198.51.100.20", "remote_port": 4444, "state": "ESTABLISHED"}
+{"pid": 600, "ppid": 1, "image": "/usr/bin/bash", "cmdline": "bash -i", "fds": {"0": "socket:[9002]", "1": "socket:[9002]", "2": "socket:[9002]"}}

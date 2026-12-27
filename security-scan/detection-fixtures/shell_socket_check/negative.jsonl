@@ -1,0 +1,17 @@
+{"kind": "socket", "inode": 9101, "proto": "tcp", "remote_ip": "10.0.0.5", "remote_port": 3306, "state": "ESTABLISHED"}
+{"kind": "socket", "inode": 9102, "proto": "tcp", "remote_ip": "203.0.113.80", "remote_port": 51000, "state": "ESTABLISHED"}
+{"kind": "socket", "inode": 9103, "proto": "tcp", "remote_ip": "203.0.113.90", "remote_port": 443, "state": "ESTABLISHED"}
+{"pid": 700, "ppid": 1, "image": "/usr/sbin/php-fpm8", "cmdline": "php-fpm: pool www", "fds": {"3": "socket:[9101]", "4": "pipe:[701]", "5": "pipe:[702]"}}
+{"pid": 701, "ppid": 700, "image": "/usr/bin/dash", "cmdline": "sh -c convert in.png out.jpg", "fds": {"0": "pipe:[701]", "1": "pipe:[702]"}}
+{"pid": 800, "ppid": 1, "image": "/usr/sbin/sshd", "cmdline": "sshd: alice@pts/0", "fds": {"3": "socket:[9102]", "5": "/dev/ptmx"}}
+{"pid": 801, "ppid": 800, "image": "/usr/bin/bash", "cmdline": "-bash -i", "fds": {"0": "/dev/pts/0", "1": "/dev/pts/0", "2": "/dev/pts/0"}}
+{"pid": 900, "ppid": 1, "image": "/usr/bin/tmux", "cmdline": "tmux", "fds": {"4": "pipe:[901]", "5": "pipe:[902]"}}
+{"pid": 901, "ppid": 900, "image": "/usr/bin/bash", "cmdline": "bash -i", "fds": {"0": "pipe:[901]", "1": "pipe:[902]"}}
+{"pid": 950, "ppid": 1, "image": "/usr/bin/python3", "cmdline": "python3 client.py", "fds": {"0": "socket:[9103]", "1": "socket:[9103]"}}
+{"kind": "socket", "inode": 9104, "proto": "tcp", "remote_ip": "203.0.113.81", "remote_port": 52000, "state": "ESTABLISHED"}
+{"pid": 820, "ppid": 1, "image": "/usr/sbin/sshd", "cmdline": "sshd: bob [priv]", "fds": {"3": "socket:[9104]", "7": "pipe:[821]", "8": "pipe:[822]"}}
+{"pid": 821, "ppid": 820, "image": "/usr/bin/bash", "cmdline": "bash -i", "fds": {"0": "pipe:[821]", "1": "pipe:[822]"}}
+{"kind": "socket", "inode": 9105, "proto": "tcp", "remote_ip": "203.0.113.95", "remote_port": 443, "state": "ESTABLISHED"}
+{"pid": 1000, "ppid": 1, "image": "/opt/agent/bin/agent", "cmdline": "agent --serve", "fds": {"9": "socket:[9105]"}}
+{"pid": 1001, "ppid": 1000, "image": "/usr/bin/python3", "cmdline": "python3 runner.py", "fds": {"4": "pipe:[1011]", "5": "pipe:[1012]"}}
+{"pid": 1002, "ppid": 1001, "image": "/usr/bin/dash", "cmdline": "/bin/sh -i", "fds": {"0": "pipe:[1011]", "1": "pipe:[1012]"}}

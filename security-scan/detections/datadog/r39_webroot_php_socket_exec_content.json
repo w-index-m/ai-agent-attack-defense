@@ -1,0 +1,16 @@
+{
+  "name": "[R39] PHP file under a web root written by the web server / PHP process itself",
+  "type": "log_detection",
+  "message": "A .php/.phtml/.php5/.php7/.phar file under a web root was written by the web server or PHP process itself (php-fpm, php, php-cgi, apache2, httpd, lighttpd). This is the log-only part of R39, a narrower variant of R8 (placement) -- the typical way a PHP reverse-shell file lands is an upload or file-write flaw in the web app. The core of R39 is a content check (outbound-socket function + process-execution function + shell path in the same file) that log queries cannot do; run scripts/webroot_php_content_check.py on the reported path or on the web root.\n\nTune: allowlist CMS cache/template paths that legitimately get PHP written at runtime. See ../php-reverse-shell-detection-notes.md.",
+  "tags": ["source:ai-agent-attack-defense", "technique:T1505.003", "tactic:persistence"],
+  "queries": [
+    {
+      "name": "webroot_php_by_web_writer",
+      "query": "source:file_event @process.name:(*php-fpm OR *php-fpm7 OR *php-fpm8 OR *\\/php OR *php-cgi OR *httpd OR *apache2 OR *lighttpd) @file.path:(*\\/var\\/www\\/* OR *\\/usr\\/share\\/nginx\\/* OR *\\/htdocs\\/* OR *\\/wwwroot\\/*) @file.path:(*.php OR *.phtml OR *.php5 OR *.php7 OR *.phar)"
+    }
+  ],
+  "cases": [
+    { "name": "Web server / PHP wrote a PHP file under the web root", "status": "high", "condition": "webroot_php_by_web_writer > 0" }
+  ],
+  "options": { "evaluationWindow": 300, "keepAlive": 3600, "maxSignalDuration": 86400 }
+}

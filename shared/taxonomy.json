@@ -153,6 +153,18 @@
     "R36": {
       "kind": "detection",
       "name": "NemesIIS(CVE-2026-142748、CVSS 9.8)。Microsoft IIS上のクラシックASP.NET(.NET Framework)への未認証リモートコード実行。Searchlight Cyberが2026-12-02に報告、Microsoftが2026-12-08に修正。パッチ公開後数時間で実際の悪用が開始(英国NCSC確認)。ASP.NET Core/.NET 5以降は対象外。IIS+クラシックASP.NETの露出確認、またはWindows側の.NET Framework更新状況の代理確認(個別のKB確認ではない)"
+    },
+    "R37": {
+      "kind": "detection",
+      "name": "Webサーバ/PHPプロセス(php-fpm・php・Apache(mod_php)・lighttpd)から、プライベートでない宛先の通常アプリ用以外のポートへの外向き接続(PHPリバースシェルのコールバックの兆候。pentestmonkeyのphp-reverse-shellはPHPワーカー内からfsockopen()で接続し返し、forkはするがexecしないのでプロセス名がPHP/Webサーバのまま残る。R29のPHP版。80/443へのコールバックは対象外。特定キャンペーン非依存の汎用ヒューリスティック、2026-12-27追加)"
+    },
+    "R38": {
+      "kind": "detection",
+      "name": "ネットワークソケットにつながった対話シェル。直結型(シェルの標準入出力がTCPソケット)と、パイプ中継型(sh -iの標準入出力のパイプの反対側を持つプロセスが外部へのTCPソケットを持つ。php-reverse-shellはproc_open()+パイプでこちら)の両方。SigmaはWeb/PHP配下のsh -i起動のみ、fd/ソケット対応はスクリプトで見る。R8(spawn)の高確度版(2026-12-27追加)"
+    },
+    "R39": {
+      "kind": "detection",
+      "name": "Webルート配下の.phpの中身に、外向きソケットの関数(fsockopen等)・プロセス起動の関数(proc_open等)・シェルのパス(/bin/sh等)が揃う(R8(placement)の内容検査による強化)。SigmaはWeb/PHPプロセス自身による.php書き込みのみ、中身の判定はスクリプトで見る。難読化された関数名は対象外(2026-12-27追加)"
     }
   },
   "governance_events": {
@@ -417,6 +429,24 @@
         "falco": false
       },
       "R36": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R37": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R38": {
+        "sigma": true,
+        "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R39": {
         "sigma": true,
         "datadog": true,
         "elastic": false,

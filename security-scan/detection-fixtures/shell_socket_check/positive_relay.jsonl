@@ -1,0 +1,4 @@
+{"kind": "socket", "inode": 9001, "proto": "tcp", "remote_ip": "203.0.113.50", "remote_port": 1234, "state": "ESTABLISHED"}
+{"pid": 400, "ppid": 1, "image": "/usr/sbin/php-fpm8", "cmdline": "php-fpm: pool www", "fds": {"0": "/dev/null", "3": "socket:[9001]", "4": "pipe:[501]", "5": "pipe:[502]", "6": "pipe:[503]"}}
+{"pid": 401, "ppid": 400, "image": "/usr/bin/dash", "cmdline": "sh -c uname -a; w; id; /bin/sh -i", "fds": {"0": "pipe:[501]", "1": "pipe:[502]", "2": "pipe:[503]"}}
+{"pid": 402, "ppid": 401, "image": "/usr/bin/dash", "cmdline": "/bin/sh -i", "fds": {"0": "pipe:[501]", "1": "pipe:[502]", "2": "pipe:[503]"}}

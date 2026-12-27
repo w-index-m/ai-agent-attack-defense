@@ -27,6 +27,9 @@ English: [`README.md`](README.md)
 | | `github_workflow_leak_check.py` | GitHubのイベントログから、非公開リポジトリを読んだ直後の公開書き込みを探す | R27 | なし |
 | | `memory_poisoning_check.py` | エージェントのメモリファイルの汚染と、別セッションでの外向き通信を結びつける | R32 | なし |
 | | `port_scan_burst_check.py` | 接続ログから、1つのIPが多数のポートへ接続するポートスキャンを探す | R35 | なし |
+| | `webserver_egress_check.py` | 接続ログから、php-fpm・Apache等のPHP系プロセスが外部の珍しいポートへ接続し返す動きを探す | R37 | なし |
+| | `shell_socket_check.py` | プロセスとソケットの対応から、ネットワークにつながった対話シェル(直結型・パイプ中継型)を探す | R38 | なし(`--live` 時は自ホストの /proc を読むだけ) |
+| | `webroot_php_content_check.py` | Webルートの .php の中身に、外向きソケット+プロセス起動+シェルが揃ったものを探す | R39 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
 | B. 版・CVEの確認 | `bind_version_check.py` | BIND 9 の版が 2026-10-21 の4件のCVEの対象か | R22 | 自ホスト(`--query` 時のみ能動) |
 | | `f5_bigip_apm_check.py` | BIG-IP APM の CVE-2026-94127 の対象か・侵害の兆候があるか(実機の bash で実行) | R23 | 自ホスト |
@@ -143,6 +146,24 @@ F・G は個別に書きます。
 - **入力**: ファイアウォール/接続イベント(JSON Lines)。
 - **例**: `python3 scripts/port_scan_burst_check.py --log-path fw.jsonl --threshold 50`
 - **詳しい説明**: [port-scan-burst-check-notes.md](../security-scan/port-scan-burst-check-notes.md)
+
+### `webserver_egress_check.py`
+- **何をするか**: php-fpm・php・php-cgi・Apache(httpd/apache2)・lighttpd のプロセスが、プライベートでない宛先の、通常のアプリ用ポート(53/80/443/25/465/587/3306/5432/6379/11211)以外へ接続したものを報告します(R37)。`--all-ports` で443等も対象にできます。
+- **入力**: ネットワーク接続イベント(JSON Lines)。
+- **例**: `python3 scripts/webserver_egress_check.py --log-path connections.jsonl --allowlist-suffix api.payment.example`
+- **詳しい説明**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md)
+
+### `shell_socket_check.py`
+- **何をするか**: シェルの標準入出力がそのまま外部へのTCPソケットのもの(直結型)と、`-i` 付きシェルの標準入出力がパイプで、そのパイプの反対側を持つプロセスが外部へのTCPソケットを持つもの(パイプ中継型。PHPリバースシェルはこちら)を報告します(R38)。
+- **入力**: プロセス/fd/ソケットのスナップショット(JSON Lines)、または `--live` でこのホストの /proc。
+- **例**: `python3 scripts/shell_socket_check.py --live`
+- **詳しい説明**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md)
+
+### `webroot_php_content_check.py`
+- **何をするか**: Webルート配下の .php 系ファイルの中身に、外向きソケットの関数・プロセス起動の関数・シェルのパスの3つが揃ったものを報告します(R39)。2つだけのものは参考表示のみです。
+- **入力**: 中身の先頭部分を含むファイルイベント(JSON Lines)、または `--root` でWebルートのディレクトリ。
+- **例**: `python3 scripts/webroot_php_content_check.py --root /var/www/html`
+- **詳しい説明**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md)
 
 ### `cloud_audit_check.py` (**下書き・未検証**)
 - **何をするか**: 新しいアクセスキー・キーペアの作成、全員公開(allUsers)、owner/editor の付与、AI 系 API の有効化、クオータの引き上げ、ワークフロー実行の削除、同じIDの短時間の大量操作やドライランの連発を探します。表示の ID は `CLOUD-AWS-1` などの独自のもので、R 番号はまだありません。

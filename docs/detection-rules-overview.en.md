@@ -1,11 +1,11 @@
-# Detection rules R1–R36
+# Detection rules R1–R39
 
 日本語: [`detection-rules-overview.ja.md`](detection-rules-overview.ja.md)
 
-All 36 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
+All 39 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
 Formal definitions (full names, sources) are in [`shared/taxonomy.json`](../shared/taxonomy.json); the rule files (Sigma / Falco / Datadog / Elastic) and their verification details are in [`security-scan/detections/README.md`](../security-scan/detections/README.md).
 
-![Detection rules R1–R36 at a glance](figures/detection-rules-overview.en.png)
+![Detection rules R1–R39 at a glance](figures/detection-rules-overview.en.png)
 
 ## How to read it
 
@@ -56,6 +56,8 @@ Staying in and spreading after entry.
 | **R8** | Web shell placed or run | Process events | Synthetic logs | `file_event_check.py` / `process_tool_check.py` |
 | **R21** | Kernel privilege escalation | Kernel log / version | Primary source checked, unconfirmed | `linux_kernel_infinitycore_check.py` |
 | **R28** | IDE extension adds SSH key | File-write events | Primary source checked, unconfirmed | `file_event_check.py` |
+| **R38** | Shell on a socket | Process events | Synthetic logs | `shell_socket_check.py` |
+| **R39** | Suspicious .php content | File-write events | Synthetic logs | `webroot_php_content_check.py` |
 
 ## Infrastructure & outbound
 
@@ -68,6 +70,7 @@ Calls to AI, commands, data going out.
 | **R30** | One account, many IPs | Authentication log | Primary source checked, unconfirmed | `auth_proxy_rotation_check.py` |
 | **R31** | Server → crypto exchange | Proxy / network log | Primary source checked | `proxy_egress_check.py` |
 | **R33** | Server → webhook / OAST | Proxy / network log | Synthetic logs | `proxy_egress_check.py` |
+| **R37** | Web/PHP callback out | Network connections | Synthetic logs | `webserver_egress_check.py` |
 
 ## Attacks on AI agents
 

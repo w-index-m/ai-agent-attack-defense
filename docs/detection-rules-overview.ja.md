@@ -1,11 +1,11 @@
-# 検知ルール R1–R36 の一覧
+# 検知ルール R1–R39 の一覧
 
 English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 
-このリポジトリの検知ルール 36 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
+このリポジトリの検知ルール 39 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
 正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は [`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。
 
-![検知ルール R1–R36 の全体図](figures/detection-rules-overview.ja.png)
+![検知ルール R1–R39 の全体図](figures/detection-rules-overview.ja.png)
 
 ## 読み方
 
@@ -56,6 +56,8 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 | **R8** | Webシェルの設置・起動 | プロセス実行ログ | 合成ログで確認 | `file_event_check.py` / `process_tool_check.py` |
 | **R21** | カーネルの権限昇格(Infinity Core) | カーネルログ・版数 | 一次情報で裏取り・未確証 | `linux_kernel_infinitycore_check.py` |
 | **R28** | IDE拡張がSSH鍵を作る | ファイル書き込みログ | 一次情報で裏取り・未確証 | `file_event_check.py` |
+| **R38** | ソケットにつながった対話シェル | プロセス実行ログ | 合成ログで確認 | `shell_socket_check.py` |
+| **R39** | Webルートの不審な.php(中身) | ファイル書き込みログ | 合成ログで確認 | `webroot_php_content_check.py` |
 
 ## 攻撃基盤・外への通信
 
@@ -68,6 +70,7 @@ AIへの問い合わせ・指令・持ち出し。
 | **R30** | 1アカウントに多数の送信元IP | 認証ログ | 一次情報で裏取り・未確証 | `auth_proxy_rotation_check.py` |
 | **R31** | サーバから暗号資産取引所へ | プロキシ・通信ログ | 一次情報で裏取り | `proxy_egress_check.py` |
 | **R33** | webhook・OAST宛の通信 | プロキシ・通信ログ | 合成ログで確認 | `proxy_egress_check.py` |
+| **R37** | Web/PHPの外向きコールバック | ネットワーク接続ログ | 合成ログで確認 | `webserver_egress_check.py` |
 
 ## AIエージェント自体が狙われる
 
