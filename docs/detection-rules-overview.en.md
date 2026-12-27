@@ -1,11 +1,11 @@
-# Detection rules R1–R51
+# Detection rules R1–R52
 
 日本語: [`detection-rules-overview.ja.md`](detection-rules-overview.ja.md)
 
-All 51 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
+All 52 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
 Formal definitions (full names, sources) are in [`shared/taxonomy.json`](../shared/taxonomy.json); the rule files (Sigma / Falco / Datadog / Elastic) and their verification details are in [`security-scan/detections/README.md`](../security-scan/detections/README.md).
 
-![Detection rules R1–R51 at a glance](figures/detection-rules-overview.en.png)
+![Detection rules R1–R52 at a glance](figures/detection-rules-overview.en.png)
 
 ## How to read it
 
@@ -83,6 +83,7 @@ Calls to AI, commands, data going out.
 | **R33** | Server → webhook / OAST | Proxy / network log | Synthetic logs | `proxy_egress_check.py` |
 | **R37** | Web/PHP callback out | Network connections | Synthetic logs | `webserver_egress_check.py` |
 | **R43** | WP pingback reflection | Web access log | Primary source checked | `cms_attack_check.py` |
+| **R52** | Meterpreter-style C2 | Firewall / connection log | Synthetic logs | `meterpreter_c2_check.py` |
 
 ## Attacks on AI agents
 

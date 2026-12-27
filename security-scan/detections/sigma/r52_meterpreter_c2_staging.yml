@@ -1,0 +1,584 @@
+title: Small outbound flow from a server-zone host to an external address (event rule for the R52 correlations below)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d001
+name: r52_small_egress_flow
+status: experimental
+description: >
+  R52 looks for the network footprint that a Metasploit Meterpreter-style
+  implant leaves on an egress log when a compromised web or application
+  server calls back to an operator's handler: (1) staging -- a small first
+  contact followed shortly by a large inbound transfer from the same
+  external address (the stage), (2) a stage received on one connection that
+  then stays open as the session, and (3) beaconing -- small flows to the
+  same address at an almost fixed interval (HTTP-style polling or reconnect
+  attempts). It watches the SHAPE of the traffic (sizes, order, timing), not
+  payload content or process names, so it also works on firewall or flow
+  logs that do not say which process made the connection.
+
+  This first document only LABELS a small outbound flow (bytes received by
+  the server <= 64 KiB) from a server zone to a non-private address. On its
+  own it says nothing; the correlations below make the alerts.
+
+  Relation to other rules: R1/R4/R31/R33 look at the KIND of destination
+  (LLM API, chat, exchange, webhook); R37 at a PHP/web-server process
+  connecting out; R38 at a shell on a socket; R37-R39 cover the generic
+  reverse shell. R52 is about multi-step staging and periodic callbacks,
+  whatever the destination and whatever the process.
+
+  Field names are generic firewall/flow names: bytes_in = bytes received by
+  the source (Zeek resp_bytes, Palo Alto bytes_received), bytes_out = bytes
+  sent by the source, duration in seconds. Map them in your pipeline.
+  Replace the placeholders in filter_allowlisted_dest with your monitoring
+  agents, telemetry, update mirrors and backup services (destinations,
+  never sources alone). The thresholds and lists are kept in
+  security-scan/meterpreter-c2-indicators.json (read by
+  scripts/meterpreter_c2_check.py; tools/check_consistency.py checks this
+  file against it).
+references:
+  - https://attack.mitre.org/techniques/T1105/
+  - https://attack.mitre.org/techniques/T1071/
+  - https://attack.mitre.org/techniques/T1571/
+  - ../../meterpreter-c2-check-notes.md
+  - ../../../scripts/meterpreter_c2_check.py
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: firewall
+detection:
+  selection_scope:
+    src_network_zone:
+      - 'server'
+      - 'production'
+      - 'dmz'
+      - 'backend'
+  selection_small:
+    bytes_in|lte: 65536
+  filter_private:
+    dst_ip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  filter_allowlisted_dest:
+    # Placeholders (documentation range / example domain). Replace with your
+    # own monitoring, telemetry, update and backup destinations.
+    - dst_ip|cidr:
+        - '192.0.2.0/24'
+    - dst_host|endswith:
+        - '.monitoring.example'
+  condition: selection_scope and selection_small and not filter_private and not filter_allowlisted_dest
+fields:
+  - src_ip
+  - dst_ip
+  - dst_host
+  - dst_port
+  - bytes_in
+  - bytes_out
+  - duration
+falsepositives:
+  - Nearly every outbound API call. This document is informational and only feeds the correlations below.
+level: informational
+tags:
+  - attack.command_and_control
+  - attack.t1071
+---
+title: Large inbound transfer to a server-zone host from an external address, any port (R52 event rule)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d002
+name: r52_large_inbound_flow
+status: experimental
+description: >
+  Labels a flow in which the server RECEIVED 200 KiB or more from a
+  non-private address (the size range of a staged payload body). Used only
+  together with a beacon to the same address (correlation
+  r52_beacon_after_staging below), because on 80/443 this shape alone is
+  every software update. scripts/meterpreter_c2_check.py also requires the
+  server to have received at least 3 times what it sent (Sigma cannot
+  compare two fields; add it in the SIEM when you can).
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: firewall
+detection:
+  selection_scope:
+    src_network_zone:
+      - 'server'
+      - 'production'
+      - 'dmz'
+      - 'backend'
+  selection_large:
+    bytes_in|gte: 204800
+  filter_private:
+    dst_ip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  filter_allowlisted_dest:
+    - dst_ip|cidr:
+        - '192.0.2.0/24'
+    - dst_host|endswith:
+        - '.monitoring.example'
+  condition: selection_scope and selection_large and not filter_private and not filter_allowlisted_dest
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+  - bytes_in
+  - bytes_out
+falsepositives:
+  - Software updates, package and container image pulls, backups. Informational only.
+level: informational
+tags:
+  - attack.command_and_control
+  - attack.t1105
+---
+title: Large inbound transfer on an uncommon destination port (R52 event rule)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d003
+name: r52_large_inbound_flow_uncommon_port
+status: experimental
+description: >
+  Same as r52_large_inbound_flow, but only when the destination port is
+  not one of the common egress ports (25, 53, 80, 123, 443, 465, 587).
+  Second step of the two-step staging correlation below.
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: firewall
+detection:
+  selection_scope:
+    src_network_zone:
+      - 'server'
+      - 'production'
+      - 'dmz'
+      - 'backend'
+  selection_large:
+    bytes_in|gte: 204800
+  filter_private:
+    dst_ip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  filter_common_ports:
+    dst_port:
+      - 25
+      - 53
+      - 80
+      - 123
+      - 443
+      - 465
+      - 587
+  filter_allowlisted_dest:
+    - dst_ip|cidr:
+        - '192.0.2.0/24'
+    - dst_host|endswith:
+        - '.monitoring.example'
+  condition: selection_scope and selection_large and not filter_private and not filter_common_ports and not filter_allowlisted_dest
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+  - bytes_in
+  - bytes_out
+falsepositives:
+  - Downloads from object storage or vendor services on custom ports (allowlist the destination).
+level: informational
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1571
+---
+title: Two-step staging -- small first contact, then a large inbound transfer from the same external address (R52, medium)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d004
+name: r52_two_step_staging
+status: experimental
+description: >
+  A small flow to an external address, then within 5 minutes a large
+  inbound transfer from the SAME address on an uncommon port: the shape of
+  a stager making first contact and then pulling the stage body. Same
+  meaning as sub-signature stage_two_step in scripts/meterpreter_c2_check.py
+  (default window --window-seconds 300). Grouping by dst_ip, not dst_port,
+  is deliberate: the stage can come on a different port of the same host.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: temporal_ordered
+  rules:
+    - r52_small_egress_flow
+    - r52_large_inbound_flow_uncommon_port
+  group-by:
+    - src_ip
+    - dst_ip
+  timespan: 5m
+falsepositives:
+  - An application that checks a vendor endpoint and then downloads a file from it on a custom port (allowlist the destination).
+level: medium
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1571
+---
+title: Stage received on one connection that then stays open (R52, medium)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d005
+name: r52_inline_stage_session
+status: experimental
+description: >
+  One flow from a server zone to an external address on an uncommon port in
+  which the server received 200 KiB or more and the connection stayed open
+  for 300 seconds or more: a stage delivered on the callback connection,
+  which then becomes the interactive session (the reverse_tcp shape). A
+  normal download ends when the file is done. Same meaning as
+  sub-signature stage_inline in scripts/meterpreter_c2_check.py (which also
+  requires received >= 3 x sent; a two-way sync that sends as much as it
+  receives is not a stage). Needs a flow log that records duration at the
+  end of the connection (Zeek conn.log, firewall session-end logs).
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: firewall
+detection:
+  selection_scope:
+    src_network_zone:
+      - 'server'
+      - 'production'
+      - 'dmz'
+      - 'backend'
+  selection_stage:
+    bytes_in|gte: 204800
+    duration|gte: 300
+  filter_private:
+    dst_ip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  filter_common_ports:
+    dst_port:
+      - 25
+      - 53
+      - 80
+      - 123
+      - 443
+      - 465
+      - 587
+  filter_allowlisted_dest:
+    - dst_ip|cidr:
+        - '192.0.2.0/24'
+    - dst_host|endswith:
+        - '.monitoring.example'
+  condition: selection_scope and selection_stage and not filter_private and not filter_common_ports and not filter_allowlisted_dest
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+  - bytes_in
+  - bytes_out
+  - duration
+falsepositives:
+  - Long-running replication or streaming to a vendor on a custom port that mostly receives (allowlist the destination).
+level: medium
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1571
+  - attack.t1095
+---
+title: Many small flows to the same external address within an hour (R52 beacon candidate, low)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d006
+name: r52_beacon_candidate
+status: experimental
+description: >
+  8 or more small flows from one server to one external address within an
+  hour. Sigma can count but cannot measure how REGULAR the intervals are,
+  and regularity is what separates a beacon from an API client. That is
+  why this is low. scripts/meterpreter_c2_check.py additionally requires:
+  span >= 10 minutes, median interval 1 s to 1 h, at least 80 % of the
+  intervals within a factor of 3 of the median, and a coefficient of
+  variation (stdev / mean) of those intervals <= 0.25 (tolerates jitter).
+  Add the same in the SIEM when you can: Splunk streamstats current=f
+  last(_time) by src_ip dst_ip, then stats avg/stdev of the gap; Elastic
+  ES|QL or a transform; or a dedicated beacon analyzer such as RITA on
+  Zeek logs.
+
+  Long gaps (one call a day) are out of scope on purpose (max interval
+  1 h); so are destinations in filter_allowlisted_dest of the event rule.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: event_count
+  rules:
+    - r52_small_egress_flow
+  group-by:
+    - src_ip
+    - dst_ip
+  timespan: 1h
+  condition:
+    gte: 8
+falsepositives:
+  - Monitoring and EDR agents, telemetry, license checks, health checks, NTP over a public pool (allowlist these destinations in the event rule).
+  - Busy API clients (the regularity check in the script removes most).
+level: low
+tags:
+  - attack.command_and_control
+  - attack.t1071
+  - attack.t1029
+---
+title: Beacon to an address that also delivered a large inbound transfer (R52, high)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d007
+name: r52_beacon_after_staging
+status: experimental
+description: >
+  The beacon candidate above and a large inbound transfer from the same
+  address within an hour, on ANY port. This is how R52 catches HTTPS-style
+  sessions on 443, where a staging transfer alone is indistinguishable
+  from an update but staging plus a steady callback is not. Same meaning
+  as stage_* + beacon (high) in scripts/meterpreter_c2_check.py.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: temporal
+  rules:
+    - r52_large_inbound_flow
+    - r52_beacon_candidate
+  group-by:
+    - src_ip
+    - dst_ip
+  timespan: 1h
+falsepositives:
+  - An agent that polls its vendor and occasionally downloads an update from the same address (allowlist the destination).
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1071
+---
+title: Server-zone host connecting to a well-known Metasploit handler default port (R52 confidence booster, never alerts alone)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d008
+name: r52_default_handler_port
+status: experimental
+description: >
+  Outbound flow to destination port 4444, the well-known default listener
+  port of Metasploit reverse_tcp handlers. Only a confidence booster: the
+  port is trivial to change and some legitimate software uses it, so this
+  is informational and must not alert on its own.
+  scripts/meterpreter_c2_check.py shows a port-only pair as
+  [R52-booster-only] info and does not count it as a hit. 8080 and 8443
+  are deliberately not listed here (too common to be a useful signal).
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: firewall
+detection:
+  selection_scope:
+    src_network_zone:
+      - 'server'
+      - 'production'
+      - 'dmz'
+      - 'backend'
+  selection_port:
+    dst_port:
+      - 4444
+  filter_private:
+    dst_ip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  condition: selection_scope and selection_port and not filter_private
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+falsepositives:
+  - Legitimate services listening on 4444. Treat as a hint only.
+level: informational
+tags:
+  - attack.command_and_control
+  - attack.t1571
+---
+title: Two-step staging to a Metasploit default handler port (R52, high)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d009
+status: experimental
+description: >
+  r52_two_step_staging plus a flow to the default handler port from the
+  same source to the same address within 10 minutes.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: temporal
+  rules:
+    - r52_two_step_staging
+    - r52_default_handler_port
+  group-by:
+    - src_ip
+    - dst_ip
+  timespan: 10m
+falsepositives:
+  - Same as r52_two_step_staging.
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1571
+---
+title: Stage on one long connection to a Metasploit default handler port (R52, high)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d010
+status: experimental
+description: >
+  r52_inline_stage_session where the destination port is also the default
+  handler port. One event, so no correlation is needed.
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: firewall
+detection:
+  selection_scope:
+    src_network_zone:
+      - 'server'
+      - 'production'
+      - 'dmz'
+      - 'backend'
+  selection_stage:
+    bytes_in|gte: 204800
+    duration|gte: 300
+    dst_port:
+      - 4444
+  filter_private:
+    dst_ip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  condition: selection_scope and selection_stage and not filter_private
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+  - bytes_in
+  - duration
+falsepositives:
+  - Same as r52_inline_stage_session.
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1571
+---
+title: Typical stager download command line (R52 confidence booster, never alerts alone)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d011
+name: r52_stager_cradle_process
+status: experimental
+description: >
+  Command lines that commonly fetch a first-stage file from a URL:
+  certutil -urlcache, bitsadmin /transfer, PowerShell download calls,
+  mshta or regsvr32 given a URL, wget/curl saving into /tmp, /dev/shm or
+  /var/tmp, or piping into a shell. Administrators and installers use
+  these too, so this is informational. It raises R52 to high only when
+  the same host then shows the staging shape (correlations below), and
+  scripts/meterpreter_c2_check.py additionally requires the command line
+  to contain the staging destination (IP or host name).
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: process_creation
+detection:
+  selection_cradle:
+    CommandLine|re|i:
+      - '\bcertutil(?:\.exe)?\b.*-urlcache\b.*\bhttps?://'
+      - '\bbitsadmin(?:\.exe)?\b.*/transfer\b.*\bhttps?://'
+      - '\b(?:powershell|pwsh)(?:\.exe)?\b.*(?:downloadstring|downloadfile|downloaddata|invoke-webrequest|invoke-restmethod|net\.webclient|start-bitstransfer|\biwr\b|\birm\b)'
+      - '\bmshta(?:\.exe)?\b.*\bhttps?://'
+      - '\bregsvr32(?:\.exe)?\b.*/i:https?://'
+      - '\b(?:wget|curl)\b.*\bhttps?://.*\s-[oO]\s*/(?:tmp|dev/shm|var/tmp)/'
+      - '\b(?:wget|curl)\b[^|;&]*\bhttps?://[^|;&]*\|\s*(?:ba|da|z)?sh\b'
+  condition: selection_cradle
+fields:
+  - host_ip
+  - Image
+  - CommandLine
+  - ParentImage
+falsepositives:
+  - Installers and admin scripts (curl | sh install scripts, certutil used to fetch CRLs or files). Treat as a hint only.
+level: informational
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.defense_evasion
+  - attack.t1218
+---
+title: Stager-like download command followed by two-step staging on the same host (R52, high)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d012
+status: experimental
+description: >
+  Process creation (EDR / Sysmon / auditd) and firewall logs joined on the
+  host address. Replace the alias for r52_stager_cradle_process with the
+  field your EDR uses for the host IP (ECS host.ip, for example).
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: temporal
+  rules:
+    - r52_stager_cradle_process
+    - r52_two_step_staging
+  group-by:
+    - host_ip
+  aliases:
+    host_ip:
+      r52_stager_cradle_process: host_ip
+      r52_two_step_staging: src_ip
+  timespan: 1h
+falsepositives:
+  - An installer fetched with curl | sh that then downloads its components from the same vendor on a custom port.
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1105
+---
+title: Stager-like download command followed by a stage on one long connection on the same host (R52, high)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d013
+status: experimental
+description: >
+  As above, for r52_inline_stage_session.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: temporal
+  rules:
+    - r52_stager_cradle_process
+    - r52_inline_stage_session
+  group-by:
+    - host_ip
+  aliases:
+    host_ip:
+      r52_stager_cradle_process: host_ip
+      r52_inline_stage_session: src_ip
+  timespan: 1h
+falsepositives:
+  - Same as r52_inline_stage_session.
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1105

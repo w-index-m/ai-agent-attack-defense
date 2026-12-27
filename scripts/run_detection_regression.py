@@ -5,8 +5,8 @@
 対象は2種類、security-scan/detection-fixtures/<スクリプト名>/配下の合成ログ(positive.*/
 negative.*)に対して実行する:
 
-  1. R1-R51系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
-     スクリプト18本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
+  1. R1-R52系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
+     スクリプト19本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
   2. CVEバージョン照合系の「--log-path/--outでSARIFを書き出す」スクリプト8本: これらは
      設計上、終了コードが常に0(確認専用で、何を見つけてもCIを止めない)なので、代わりに
      --outで書き出したSARIFの中身(指定したruleIdの有無、またはseverityLabel)を見る。
@@ -51,7 +51,7 @@ def run(args: list[str]) -> tuple[int, str]:
 
 
 # --------------------------------------------------------------------------
-# 1. 終了コード(0/1)で判定するスクリプト(R1-R51系)
+# 1. 終了コード(0/1)で判定するスクリプト(R1-R52系)
 # --------------------------------------------------------------------------
 
 # (スクリプト名, positive/negativeに追加で渡すCLI引数)
@@ -87,6 +87,11 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     # --allow-src で除外)・印に似た普通の検索・UA だけのスキャナ(参考表示のみ)・1分窓に入らないゆっくりの
     # スキャン・1つの欄に同じ種類の印を繰り返すだけ(広がりも型の多さも無い)が入っている
     ("web_fuzz_burst_check", ["--allow-src", "192.0.2.10"]),
+    # R52(Meterpreter 型の C2・ステージング)。negative.jsonl には、443 の OS 更新(小さな取得→大きな取得)・
+    # 監視エージェントの心拍(--allow-dest-host monitoring.example で除外)・不規則な API 呼び出し・利用者ゾーン・
+    # 回数の少ない通信・4444 への接続だけ/ステージャ型のコマンドだけ(参考表示のみ)・短時間の大きな取得・社内宛て・
+    # 許可した宛先(--allow-dest 192.0.2.0/24)・受信と送信が同じくらいの長い接続・2時間ごとのジョブが入っている
+    ("meterpreter_c2_check", ["--allow-dest-host", "monitoring.example", "--allow-dest", "192.0.2.0/24"]),
 ]
 
 
@@ -158,6 +163,17 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
       "sqli_union", "sqli_boolean", "sqli_time", "xss", "traversal", "cmdi", "scanner UA: sqlmap/"]),
     # R51: combined 形式で、パーセントエンコード・二重エンコード・+ の空白をデコードして拾えるか
     ("web_fuzz_burst_check", [], "positive_combined.log", ["[R51] high 203.0.113.77", "scanner UA: nikto", "traversal=8"]),
+    # R52: 2段のステージング(medium)・1本で居座る+既定ポート(high)・HTTPS のビーコン(medium)・
+    # 443 でステージング+ビーコン(high)・ステージャ型のコマンド(wget/certutil)が宛先を含む(high)
+    ("meterpreter_c2_check", [], "positive.jsonl",
+     ["[R52] medium 10.10.1.20 -> 203.0.113.80:8081 (stage_two_step)",
+      "[R52] high 10.10.1.21 -> 198.51.100.44:4444 (stage_inline; default port 4444)",
+      "[R52] medium 10.10.1.22 -> 203.0.113.91:443 (beacon)",
+      "[R52] high 10.10.1.23 -> 198.51.100.60:443 (beacon; stage_two_step)",
+      "stager fetch (fetch_to_tmp", "stager fetch (certutil_urlcache"]),
+    # R52: Zeek conn.log(タブ区切り)を読み、resp_bytes を受信量として2段のステージング+ビーコン+既定ポートを拾えるか
+    ("meterpreter_c2_check", [], "positive_zeek_conn.log",
+     ["(zeek,", "[R52] high 10.10.3.7 -> 203.0.113.44:4444 (beacon; stage_two_step; default port 4444)"]),
 ]
 
 

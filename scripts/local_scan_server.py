@@ -438,7 +438,7 @@ def scan_detection_regression():
             "results": results,
         }],
         "_skip_reason": ("" if findings else
-                          "検知スクリプト18本が、合成ログの陽性/陰性入力をすべて正しく分類しました"
+                          "検知スクリプト19本が、合成ログの陽性/陰性入力をすべて正しく分類しました"
                           "(回帰なし)。"),
     }
 
@@ -486,6 +486,7 @@ LOG_CHECK_SCRIPTS = {
     "gtfobins_shell_escape_check": [],  # R41
     "cms_attack_check": [],  # R42-R50
     "web_fuzz_burst_check": [],  # R51
+    "meterpreter_c2_check": [],  # R52
 }
 
 # /scan/log_checkの結果一覧で、一覧の太字見出し(properties.title)に使う短い表示名。
@@ -506,6 +507,7 @@ LOG_CHECK_LABELS = {
     "gtfobins_shell_escape_check": "R41(プロセス実行ログ: GTFOBins型のシェル脱出・権限昇格)",
     "cms_attack_check": "R42–R50(Webアクセスログ: WordPress・Drupal・Joomla・Magento・Movable TypeのCMS攻撃と既知の悪用)",
     "web_fuzz_burst_check": "R51(Webアクセスログ: Web脆弱性スキャナのファジング・バースト)",
+    "meterpreter_c2_check": "R52(ファイアウォール/フローのログ: Meterpreter型のC2・ステージング)",
 }
 
 
