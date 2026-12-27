@@ -1,4 +1,4 @@
-// 検知ルール R1–R51 の全体像スライド(日本語・英語)を作る。
+// 検知ルール R1–R52 の全体像スライド(日本語・英語)を作る。
 //   npm i pptxgenjs
 //   node docs/slides/build_detection_rules_overview_deck.js ja docs/slides/detection-rules-overview.pptx
 //   node docs/slides/build_detection_rules_overview_deck.js en docs/slides/detection-rules-overview_EN.pptx

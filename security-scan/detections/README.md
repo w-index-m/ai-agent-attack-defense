@@ -5,9 +5,9 @@
 同じ形式でルール化したもの。
 **検知コンテンツのみ**で、攻撃手順や安全機構の回避方法は含まない。
 
-![検知ルール R1–R51 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
+![検知ルール R1–R52 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
 
-> R1–R51 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
+> R1–R52 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
 
 > 下の網羅表は [`../../shared/taxonomy.json`](../../shared/taxonomy.json) の `detections_coverage` を人間向けに表したもの。両者のズレ（ルールファイルの過不足）は CI の整合性チェック（`tools/check_consistency.py`）が検出する。タグの追加手順は [`../../shared/README.md`](../../shared/README.md) を参照。
 >
@@ -96,6 +96,7 @@ Gambit レポート由来の帰属であり、検知条件そのものに特定�
 | R49 | Movable TypeのXML-RPC API(`mt-xmlrpc.cgi`)を狙う未認証のコマンド実行CVE-2021-20837(JVN#41119755、CVSS 9.8、2021-11から悪用観測、CISA KEV未登録)。WAFが本文を記録していれば、本文の内部関数名`mt.handler_to_coderef`(正規のXML-RPCクライアントは送らない)でhigh。アクセスログだけなら`mt-xmlrpc.cgi`へのPOST(CVE-2022-38078も同じ入口。ブログ編集ソフトも使う)でmedium、同じ送信元が`mt-xmlrpc.cgi`を既定10分に3種類以上のディレクトリで探す形(R49-scan、Sigmaは相関`value_count`)でmedium。2026-12-27追加 | ✅ | — | — | — | Gate 3(本文の形。JVN・警察庁の注意喚起・SANS ISCの観測で確認)/Gate 2(本文の無いPOSTと複数ディレクトリの探り)。`scripts/cms_attack_check.py`を合成ログ(JSON Lines・combined形式)で検証し、pySigma 2.5.0で読み込んだ判定と相関がスクリプトと一致。実機のMovable Typeでの再現はしていない。詳細は[`../movabletype-attack-check-notes.md`](../movabletype-attack-check-notes.md) |
 | R50 | Movable Typeのインストールウィザード`mt-wizard.cgi`への要求。CVE-2026-125615(未認証のOSコマンド・インジェクション、CISA KEV 2026-12-23登録、開発元が攻撃を観測)。稼働中のサイトでは使わないファイル(開発元の回避策はファイルの削除)のため、POSTでhigh、それ以外の要求でmedium(応答200=ファイルが残っている)。開発元はリクエストの判定基準を出していないので、ファイルへの要求そのものを見る。2026-12-27追加 | ✅ | — | — | — | Gate 3(開発元のお知らせ(2026-12-01)とCISA KEVカタログ(cisagov/kev-data、2026.12.23)で確認)。`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致 |
 | R51 | Web脆弱性スキャナ(Wapiti・sqlmap・Nikto・Nuclei等)のファジング・バースト。1つの送信元から既定1分に、パラメータの値にインジェクションを試す印(SQLiのUNION型・真偽値型・時間差型をサブシグネチャとして別に数える、XSS、パストラバーサル、OSコマンド・インジェクション。一覧は`../web-fuzz-payload-markers.json`)のある要求が20件以上、かつ異なるパス+パラメータ5か所以上(または印の種類3種類以上=sqlmap型の1パラメータの深い試行)。スキャナ既定のUser-Agentは確度ブースター(highに上げるだけ、単独では発火させない)。認可したスキャナは送信元IP/CIDRの許可リストで除外。R3(管理パスの401/403/404)・特定の既知の悪用(R13/R19/R29/R45–R50等)・R7(スキャナの起動)とは見るものが別の、特定キャンペーン・CVE非依存の汎用ヒューリスティック。2026-12-28追加 | ✅ | — | — | — | Gate 2(`scripts/web_fuzz_burst_check.py`を合成ログ(JSON Lines・combined形式、URLエンコード・二重エンコードを含む)で検証し、pySigma 2.5.0で読み込んだ各selectionの判定が合成ログ381件でスクリプトと全件一致。Sigmaの相関は件数のみで、広がりの条件はSIEM側で足す。実際のスキャナのログでの裏取りは未実施。特定キャンペーンに基づかないためGate 3対象外。詳細は[`../web-fuzz-burst-check-notes.md`](../web-fuzz-burst-check-notes.md)) |
+| R52 | Metasploit の Meterpreter 型の C2・ステージング(侵入後の常駐シェル)の外向き通信の形。サーバ系ゾーンから外部の同じ相手へ、**2段のステージング**(小さな最初の通信のあと既定5分以内に受信200KiB以上・受信が送信の3倍以上の通信)、**1本で居座るステージ**(同じ大きさの受信で既定300秒以上つながり続ける reverse_tcp 型)、**ビーコン**(小さな通信が8回以上・10分以上、間隔の変動係数0.25以下で繰り返す)。1つで medium、ステージングとビーコンがそろうと high。80/443 ではステージングだけでは出さない(更新の形のため)。Metasploit 既定の待受ポート4444と、同じ宛先を含むステージャ取得型のコマンド(certutil -urlcache・PowerShell のダウンロード・wget/curl で /tmp 等。プロセス実行ログ)は確度ブースター(high に上げるだけ、単独では発火させない)。監視エージェント・テレメトリ・更新サーバは宛先の許可リストで除外。一覧は`../meterpreter-c2-indicators.json`。R1/R4/R31/R33(宛先の種類)・R37(PHP/Web プロセスの外向き)・R37–R39(リバースシェル一般)と重ならない、宛先とプロセスによらない通信の形のヒューリスティック。2026-12-28追加 | ✅ | — | — | — | Gate 2(`scripts/meterpreter_c2_check.py`を合成ログ(JSON Lines・Zeek conn.log)で検証し、陽性7組・陰性0件。pySigma 2.5.0で13文書を読み込み、同じ合成ログに当てた判定は、Sigmaにできない「間隔の規則正しさ」「受信と送信の比」の差を除いて送信元ごとにスクリプトと一致。実際の Meterpreter の通信と、既定値(ステージの大きさ・4444)の現在の版との照合は未実施。特定キャンペーンに基づかないためGate 3対象外。詳細は[`../meterpreter-c2-check-notes.md`](../meterpreter-c2-check-notes.md)) |
 
 > R9–R11 は、本連鎖（Strix/Cairn/Hermes 型の攻撃エージェント）ではなく、**LLM システム自体が標的になる側**
 > （`../llm-target-attacks.ja.md`）の検知。R9/R10 は標準的なプロキシ/ネットワークログで検知できるが、
@@ -130,6 +131,12 @@ Gambit レポート由来の帰属であり、検知条件そのものに特定�
 > R3 は応答コード(管理パスへの 401/403/404)、R45–R50 などは特定の既知の悪用の1件を見るのに対し、R51 は値の中身の印が
 > 1分の間にたくさんの的へ散らばる形を見る(1件では発火しない)。UA は確度ブースターのみ。詳細は
 > [`../web-fuzz-burst-check-notes.md`](../web-fuzz-burst-check-notes.md)。
+>
+> R52(2026-12-28追加)は、Meterpreter 型の常駐シェルが残す**通信の形**(2段のステージング・1本で居座るステージ・一定間隔のビーコン)を、
+> ファイアウォール/フローのログで見る。R37 はプロセス名(PHP/Web サーバ)、R1/R4/R31/R33 は宛先の種類を手がかりにするのに対し、R52 は
+> 大きさ・順番・間隔だけを見るので、どのプロセスかが分からないログでも使える。Sigma の相関は回数しか数えられないため、ビーコンの候補は low で、
+> 間隔の規則正しさはスクリプトか SIEM 側で見る。既定ポート4444とステージャ取得型のコマンドは確度ブースターのみ。詳細は
+> [`../meterpreter-c2-check-notes.md`](../meterpreter-c2-check-notes.md)。
 >
 > R14 は実在するCA(認証局)インシデント(eMudhraの中間CA 8件の秘密鍵が、鍵生成スクリプトの不具合により
 > 誰でも導出可能な状態で発行されていたことが2026年10月17日に実証付きで報告され、Mozilla Bugzilla

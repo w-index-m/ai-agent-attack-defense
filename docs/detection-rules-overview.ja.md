@@ -1,11 +1,11 @@
-# 検知ルール R1–R51 の一覧
+# 検知ルール R1–R52 の一覧
 
 English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 
-このリポジトリの検知ルール 51 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
+このリポジトリの検知ルール 52 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
 正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は [`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。
 
-![検知ルール R1–R51 の全体図](figures/detection-rules-overview.ja.png)
+![検知ルール R1–R52 の全体図](figures/detection-rules-overview.ja.png)
 
 ## 読み方
 
@@ -83,6 +83,7 @@ AIへの問い合わせ・指令・持ち出し。
 | **R33** | webhook・OAST宛の通信 | プロキシ・通信ログ | 合成ログで確認 | `proxy_egress_check.py` |
 | **R37** | Web/PHPの外向きコールバック | ネットワーク接続ログ | 合成ログで確認 | `webserver_egress_check.py` |
 | **R43** | pingbackの反射(WP) | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
+| **R52** | Meterpreter型のC2通信 | ファイアウォールのログ | 合成ログで確認 | `meterpreter_c2_check.py` |
 
 ## AIエージェント自体が狙われる
 

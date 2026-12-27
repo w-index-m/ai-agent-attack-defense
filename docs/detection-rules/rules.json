@@ -605,6 +605,15 @@
    "script": "web_fuzz_burst_check.py",
    "ja": "Webスキャナのファジング",
    "en": "Web scanner fuzzing burst"
+  },
+  {
+   "id": "R52",
+   "group": "out",
+   "log": "fw",
+   "gate": 2,
+   "script": "meterpreter_c2_check.py",
+   "ja": "Meterpreter型のC2通信",
+   "en": "Meterpreter-style C2"
   }
  ]
 }

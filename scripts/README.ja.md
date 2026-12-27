@@ -34,6 +34,7 @@ English: [`README.md`](README.md)
 | | `gtfobins_shell_escape_check.py` | プロセス実行ログから、find・vim・less・awk・gdb などの普通のツールが空のシェルを開く動き(GTFOBins型)を探す。sudo経由やSUID/capabilities付きなら確度を上げる | R41 | なし |
 | | `cms_attack_check.py` | Webアクセスログ(WAF/プロキシも)から、WordPress の xmlrpc.php の総当たり・pingback の悪用・ユーザー列挙と、WordPress のプラグイン・Drupal・Joomla・Magento・Movable Type の既知の悪用の形のリクエストを探す | R42–R50 | なし |
 | | `web_fuzz_burst_check.py` | Webアクセスログ(WAFも)から、1つの送信元が1分ほどの間に、たくさんのパラメータへインジェクションを試す値(SQLi・XSS・パストラバーサル・コマンド)を撒く形(Web 脆弱性スキャナのファジング)を探す | R51 | なし |
+| | `meterpreter_c2_check.py` | ファイアウォール/フローのログ(Zeek conn.log も)から、サーバが外の同じ相手と「小さな通信→大きな受信」の2段の取得をする形、大きく受信した接続が居座る形、一定間隔で呼び戻す形(Meterpreter 型の C2・ステージング)を探す | R52 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
 | B. 版・CVEの確認 | `bind_version_check.py` | BIND 9 の版が 2026-10-21 の4件のCVEの対象か | R22 | 自ホスト(`--query` 時のみ能動) |
 | | `f5_bigip_apm_check.py` | BIG-IP APM の CVE-2026-94127 の対象か・侵害の兆候があるか(実機の bash で実行) | R23 | 自ホスト |
@@ -191,6 +192,12 @@ F・G は個別に書きます。
 - **入力**: Apache/Nginx の combined ログ、または JSON Lines(`src_ip`・`method`・`path`・`query`・`status`・`user_agent`・`ts`、WAF が POST の本文を記録していれば `request_body`)。
 - **例**: `python3 scripts/web_fuzz_burst_check.py --log-path access.log --allow-src 192.0.2.10`
 - **詳しい説明**: [web-fuzz-burst-check-notes.md](../security-scan/web-fuzz-burst-check-notes.md)
+
+### `meterpreter_c2_check.py`
+- **何をするか**: サーバ系ゾーンから外部の同じ相手への通信に、2段のステージング(小さな最初の通信のあと既定300秒以内に受信200KiB以上・受信が送信の3倍以上)、1本で居座るステージ(同じ大きさの受信で300秒以上つながり続ける)、ビーコン(小さな通信が8回以上・10分以上、間隔の変動係数0.25以下)があるかを報告します(R52)。1つで medium、ステージングとビーコンがそろうと high。80/443 ではステージングだけでは出しません(更新の形のため)。Metasploit 既定の待受ポート4444と、同じ宛先を含むステージャ取得型のコマンド(プロセス実行の行)は high に上げるだけで、それだけなら `[R52-booster-only] info` の参考表示にして数えません。既定値の一覧は `security-scan/meterpreter-c2-indicators.json`。監視エージェント・更新サーバなどは `--allow-dest`・`--allow-dest-host` で宛先ごとに除外します。
+- **入力**: JSON Lines(`ts`・`src_ip`・`dst_ip`・`dst_port`・`dst_host`・`bytes_in`・`bytes_out`・`duration`・`src_network_zone`。Zeek の JSON の欄名も可。プロセス実行の行は `command_line`・`host_ip`)、または Zeek の conn.log(タブ区切り)。
+- **例**: `python3 scripts/meterpreter_c2_check.py --log-path conn.log --allow-dest-host monitoring.example`
+- **詳しい説明**: [meterpreter-c2-check-notes.md](../security-scan/meterpreter-c2-check-notes.md)
 
 ### `cloud_audit_check.py` (**下書き・未検証**)
 - **何をするか**: 新しいアクセスキー・キーペアの作成、全員公開(allUsers)、owner/editor の付与、AI 系 API の有効化、クオータの引き上げ、ワークフロー実行の削除、同じIDの短時間の大量操作やドライランの連発を探します。表示の ID は `CLOUD-AWS-1` などの独自のもので、R 番号はまだありません。

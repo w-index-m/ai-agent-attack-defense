@@ -16,6 +16,7 @@
   7. R41 の Sigma の親バイナリ一覧が security-scan/gtfobins-shell-binaries.json と一致するか
   8. R45–R50 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて対応する Sigma にあるか
   9. R51 の印の一覧(security-scan/web-fuzz-payload-markers.json)の正規表現と User-Agent が、すべて Sigma にあるか
+ 10. R52 の一覧(security-scan/meterpreter-c2-indicators.json)のポート・閾値・ステージャ型コマンドの正規表現が、Sigma と一致するか
 
 標準ライブラリだけで動く（Python 3.8+）。外部ネットワークもサブプロセスも使わない。
     python3 -I tools/check_consistency.py
@@ -228,6 +229,35 @@ def main():
             for ua in markers["scanner_user_agents"]:
                 if ua not in values:
                     errors.append("r51_web_scanner_fuzzing_burst.yml: 一覧の User-Agent %r がありません。" % ua)
+
+    # 10. R52 の一覧(security-scan/meterpreter-c2-indicators.json)が、Sigma と一致するか ---
+    #     (一覧を唯一の定義とし、meterpreter_c2_check.py もこれを読む。Sigma は閾値・ポート・正規表現を
+    #      YAML に直接書くので、それぞれが YAML にあるかを文字列で照合する)
+    m_json = rp("security-scan", "meterpreter-c2-indicators.json")
+    m_yml = rp("security-scan", "detections", "sigma", "r52_meterpreter_c2_staging.yml")
+    if os.path.exists(m_json):
+        if not os.path.exists(m_yml):
+            errors.append("meterpreter-c2-indicators.json に対応する r52_meterpreter_c2_staging.yml がありません。")
+        else:
+            text = read(m_yml)
+            values = {v.replace("''", "'") for v in re.findall(r"^\s*-\s*'((?:[^']|'')*)'\s*$", text, re.M)}
+            ind = json.loads(read(m_json))
+            for c in ind["stager_cradles"]:
+                if c["pattern"] not in values:
+                    errors.append("r52_meterpreter_c2_staging.yml: 一覧の %s の正規表現 %r がありません。" % (c["id"], c["pattern"]))
+            for z in ind["server_zones"]:
+                if z not in values:
+                    errors.append("r52_meterpreter_c2_staging.yml: 一覧のゾーン %r がありません。" % z)
+            ports_in_yml = set(re.findall(r"^\s*-\s*(\d+)\s*$", text, re.M))
+            for port in ind["common_egress_ports"] + [p["port"] for p in ind["default_handler_ports"]]:
+                if str(port) not in ports_in_yml:
+                    errors.append("r52_meterpreter_c2_staging.yml: 一覧のポート %s がありません。" % port)
+            th = ind["thresholds"]
+            for key, pat in (("small_flow_max_bytes_in", r"bytes_in\|lte:\s*%d\b"),
+                             ("stage_min_bytes_in", r"bytes_in\|gte:\s*%d\b"),
+                             ("inline_min_duration_seconds", r"duration\|gte:\s*%d\b")):
+                if not re.search(pat % th[key], text):
+                    errors.append("r52_meterpreter_c2_staging.yml: 閾値 %s=%s が Sigma にありません。" % (key, th[key]))
 
     # 結果 --------------------------------------------------------------------
     if errors:
