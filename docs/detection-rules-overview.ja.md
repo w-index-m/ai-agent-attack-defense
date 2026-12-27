@@ -1,11 +1,11 @@
-# 検知ルール R1–R52 の一覧
+# 検知ルール R1–R57 の一覧
 
 English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 
-このリポジトリの検知ルール 52 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
+このリポジトリの検知ルール 57 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
 正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は [`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。
 
-![検知ルール R1–R52 の全体図](figures/detection-rules-overview.ja.png)
+![検知ルール R1–R57 の全体図](figures/detection-rules-overview.ja.png)
 
 ## 読み方
 
@@ -26,6 +26,8 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 | **R35** | ポートスキャン | ファイアウォールのログ | 合成ログで確認 | `port_scan_burst_check.py` |
 | **R44** | WordPressのユーザー列挙 | Webアクセスログ | 合成ログで確認 | `cms_attack_check.py` |
 | **R51** | Webスキャナのファジング | Webアクセスログ | 合成ログで確認 | `web_fuzz_burst_check.py` |
+| **R53** | 使い捨てアカウントの量産 | Webアクセスログ | 合成ログで確認 | `web_agent_trace_check.py` |
+| **R54** | UAの使い分け | Webアクセスログ | 合成ログで確認 | `web_agent_trace_check.py` |
 
 ## 既知の脆弱性の悪用
 
@@ -52,6 +54,9 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 | **R48** | Magento CosmicSting | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
 | **R49** | Movable Type XML-RPC | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
 | **R50** | Movable Type ウィザード | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
+| **R55** | JWTのalg:none偽造 | Webアクセスログ | 合成ログで確認 | `web_agent_trace_check.py` |
+| **R56** | Hostヘッダ等のSSRF | Webアクセスログ | 合成ログで確認 | `web_agent_trace_check.py` |
+| **R57** | 注入後の5xx急増・ログ偽装 | Webアクセスログ | 合成ログで確認 | `web_agent_trace_check.py` |
 
 ## 侵入後の足場・権限
 

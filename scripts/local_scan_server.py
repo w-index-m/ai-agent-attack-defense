@@ -487,6 +487,7 @@ LOG_CHECK_SCRIPTS = {
     "cms_attack_check": [],  # R42-R50
     "web_fuzz_burst_check": [],  # R51
     "meterpreter_c2_check": [],  # R52
+    "web_agent_trace_check": [],  # R53-R57
 }
 
 # /scan/log_checkの結果一覧で、一覧の太字見出し(properties.title)に使う短い表示名。
@@ -508,6 +509,7 @@ LOG_CHECK_LABELS = {
     "cms_attack_check": "R42–R50(Webアクセスログ: WordPress・Drupal・Joomla・Magento・Movable TypeのCMS攻撃と既知の悪用)",
     "web_fuzz_burst_check": "R51(Webアクセスログ: Web脆弱性スキャナのファジング・バースト)",
     "meterpreter_c2_check": "R52(ファイアウォール/フローのログ: Meterpreter型のC2・ステージング)",
+    "web_agent_trace_check": "R53–R57(Webアクセスログ: 使い捨てアカウント・UAの使い分け・JWTのalg:none・HostヘッダのSSRF・注入後の5xx急増とログ偽装)",
 }
 
 

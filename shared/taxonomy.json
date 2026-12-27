@@ -217,6 +217,26 @@
     "R52": {
       "kind": "detection",
       "name": "Metasploit の Meterpreter 型の C2・ステージング(侵入後の常駐シェル)の外向き通信の形。サーバ系ゾーンから外部の同じ相手へ、(1) 小さな最初の通信のあと既定5分以内に大きな受信(既定200KB以上、受信が送信の3倍以上)が続く2段のステージング、(2) 1本の接続で大きく受信し既定300秒以上つながり続ける形、(3) 小さな通信がほぼ一定の間隔(既定8回以上・10分以上・間隔の変動係数0.25以下)で繰り返されるビーコン。(4) PHP・Python 版のスクリプトのステージ(既定24KiB以上)がつながり続ける形、(5) HTTP(S) 版の問い合わせの間隔が一定の幅(0.1秒ほど)ずつ伸びていく形(公開ソースで確認した Meterpreter の待ちの伸ばし方)。1つで medium、ステージングとビーコン(または伸びていく問い合わせ)がそろうと high。80/443 ではステージングだけでは出さない(更新の形のため)。Metasploit 既定の待受ポート4444・ステージャ取得に典型的なコマンド(certutil -urlcache・PowerShell のダウンロード・wget/curl で /tmp 等)は確度を上げるだけ(high)で、それだけでは発火させない。監視エージェント・テレメトリ・更新サーバは宛先の許可リストで除外。R1/R4/R31/R33(宛先の種類)、R37(PHP/Web プロセスの外向き)、R37–R39(リバースシェル一般)と重ならない、宛先とプロセスによらない通信の形のヒューリスティック"
+    },
+    "R53": {
+      "kind": "detection",
+      "name": "使い捨てアカウントの量産(AI エージェント型の攻撃の指紋、ARTEX の実ログから)。1つの送信元が既定24時間に、合成したような名前のアカウントを3つ以上使う・登録する。名前の印は2段: 強い印(攻撃ツール・試験の名札 artex・redteam・pentest 等、攻撃の種類の名前+数字 ssrf525・jwtlab480 等、ログの時刻の30日前までの UNIX 時刻10桁、登録した名前そのものの注入の印)は1つで、弱い印(予約・内部ドメイン .test・.local・.lab・example.com 等、短い英字+3桁以上の数字・16進の尻尾)は2つで数える。この送信元から2つ以上を登録していれば(または強い印が3つ以上なら) high。自社の試験は送信元の許可リスト、社内で本当に使う内部ドメインは除外リストで外す。R30(1つのアカウントに多数の送信元)の逆向き"
+    },
+    "R54": {
+      "kind": "detection",
+      "name": "User-Agent の使い分け(UA ローテーション)。1つの送信元が既定5分に20種類以上の User-Agent を使い、そのうち10種類以上がその窓で1〜2回しか出ない(使い捨ての UA。NAT の向こうの利用者は同じ UA を何度も使うので除ける)。50種類以上、または UA に注入の印(Shellshock・JNDI・script・SQLi の時間差型)があれば high。R51 では UA は確度ブースターで、R54 は UA の切り替えそのものを見る"
+    },
+    "R55": {
+      "kind": "detection",
+      "name": "JWT の alg:none 偽造(署名なしのトークンでの認証)。ゲートウェイ等が復号して記録した alg、またはログに残った Authorization・Cookie・クエリのトークンのヘッダを復号して、alg が none(大文字小文字を問わない)なら当たり。サーバーが受け入れた(2xx/3xx)なら high、断ったなら試み(medium)。署名部が空で alg が HS256 等のもの(署名の剥がし)も medium"
+    },
+    "R56": {
+      "kind": "detection",
+      "name": "Web の入口での SSRF の試み。Host ヘッダ・絶対形式のリクエスト行・X-Forwarded-Host・パラメータの URL が、クラウドのメタデータ(169.254.169.254・100.100.100.200・metadata.google.internal、10進/16進/8進表記、nip.io への埋め込み)や OAST(oast.*・interact.sh 等)なら high、ループバック・DNS リバインディング用ドメインなら medium。1つの送信元が既定10分に自サイトでない珍しい Host を5種類以上試す vhost の総当たり(R56-vhost)は medium。届いたかどうかは出口側の R10(メタデータ)・R33(OAST)で見る"
+    },
+    "R57": {
+      "kind": "detection",
+      "name": "注入のあとのサーバーエラーの急増と、ログの偽装。R57-errspike: 1つの送信元への応答で既定5分に 5xx が10件以上、うち R51 の注入の印のある要求への 5xx が5件以上(medium)。同じころにほかの送信元にも 5xx が3件以上出れば(壊れ方がほかの利用者に及んだ) high。R57-logforge: パス・クエリ・User-Agent・Referer・利用者名に改行(%0a・%0d・二重エンコード・nginx の \\x0A 等)が入れば medium、改行のあとに偽のログ行の形(IP と \" - \"・[日/月/年:・ISO 時刻)や、引用符を閉じて jwt_user= のような項目を作る形なら high。要求の本文は見ない(JSON の正規のエスケープを拾うため)"
     }
   },
   "governance_events": {
@@ -577,6 +597,36 @@
         "falco": false
       },
       "R52": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R53": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R54": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R55": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R56": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R57": {
         "sigma": true,
         "datadog": false,
         "elastic": false,

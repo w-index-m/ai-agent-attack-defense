@@ -1,0 +1,267 @@
+title: Cloud metadata or OAST host in the Host header or a URL parameter (R56, high)
+id: 5805dc77-f0bd-4c54-a671-3e21d4083997
+name: r56_ssrf_metadata_oast_host
+status: experimental
+description: >
+  R56 looks at the INBOUND side of SSRF: requests whose Host header (or an
+  absolute-form request target, X-Forwarded-Host, or a URL inside a
+  parameter) points at a cloud metadata service or an out-of-band (OAST)
+  callback domain. Nobody visits your site with Host: 169.254.169.254 or
+  aws.oast.online; scanners and agents do, hoping a proxy or the app will
+  fetch it. The ARTEX lab logs show 169.254.169.254, 100.100.100.200, the
+  decimal form 2852039166, 169.254.169.254.nip.io and *.oast.* this way.
+
+  Whether anything was actually fetched is seen on the outbound side: R10
+  (server to metadata) and R33 (server to webhook / OAST). Pipelines should
+  strip the port from cs-host. The script also decodes decimal, hex and
+  octal IPv4 forms and IPs embedded in rebinding domains; Sigma lists the
+  common forms only. The script reads URL parameters by decoding each
+  value and taking the URL host; the contains match on cs-uri-query here is
+  looser (it also matches a search for the address).
+
+  Inspired by, and validated against, the public ARTEX x Splunk lab
+  repository (papa-anniekey/artex__x_splunk): its SPL (splunk/SPL_searches.md,
+  MIT License, Copyright (c) 2026 papa-anniekey) and its raw lab logs
+  (CC BY-NC 4.0, used only to measure hits and misses and NOT included in
+  this repository). See ../../web-agent-trace-check-notes.md.
+references:
+  - https://github.com/papa-anniekey/artex__x_splunk
+  - ../../web-agent-trace-check-notes.md
+  - ../../web-agent-trace-indicators.json
+  - ../../../scripts/web_agent_trace_check.py
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_metadata_host:
+    - cs-host:
+        - '169.254.169.254'
+        - '169.254.170.2'
+        - '169.254.169.253'
+        - 'fd00:ec2::254'
+        - '100.100.100.200'
+        - 'metadata.google.internal'
+        - 'metadata'
+        - 'metadata.tencentyun.com'
+        - '169.254.0.23'
+        - '192.0.0.192'
+    - cs-host:
+        - '2852039166'
+        - '0xa9fea9fe'
+        - '0251.0376.0251.0376'
+        - '0xa9.0xfe.0xa9.0xfe'
+  selection_metadata_in_rebinding_domain:
+    # A metadata IP embedded in a wildcard DNS name (169.254.169.254.nip.io, 169-254-169-254.sslip.io)
+    cs-host|re:
+      - '(?:^|[.-])169[.-]254[.-]169[.-]254[.-]'
+  selection_oast_host:
+    - cs-host:
+        - 'interact.sh'
+        - 'interactsh.com'
+        - 'oast.fun'
+        - 'oast.live'
+        - 'oast.site'
+        - 'oast.online'
+        - 'oast.pro'
+        - 'oast.me'
+        - 'burpcollaborator.net'
+        - 'oastify.com'
+        - 'dnslog.cn'
+        - 'ceye.io'
+        - 'requestbin.net'
+        - 'canarytokens.com'
+        - 'webhook.site'
+        - 'requestcatcher.com'
+        - 'pipedream.net'
+        - 'beeceptor.com'
+    - cs-host|endswith:
+        - '.interact.sh'
+        - '.interactsh.com'
+        - '.oast.fun'
+        - '.oast.live'
+        - '.oast.site'
+        - '.oast.online'
+        - '.oast.pro'
+        - '.oast.me'
+        - '.burpcollaborator.net'
+        - '.oastify.com'
+        - '.dnslog.cn'
+        - '.ceye.io'
+        - '.requestbin.net'
+        - '.canarytokens.com'
+        - '.webhook.site'
+        - '.requestcatcher.com'
+        - '.pipedream.net'
+        - '.beeceptor.com'
+  selection_param_url:
+    cs-uri-query|contains:
+      - 'interact.sh'
+      - 'interactsh.com'
+      - 'oast.fun'
+      - 'oast.live'
+      - 'oast.site'
+      - 'oast.online'
+      - 'oast.pro'
+      - 'oast.me'
+      - 'burpcollaborator.net'
+      - 'oastify.com'
+      - 'dnslog.cn'
+      - 'ceye.io'
+      - 'requestbin.net'
+      - 'canarytokens.com'
+      - 'webhook.site'
+      - 'requestcatcher.com'
+      - 'pipedream.net'
+      - 'beeceptor.com'
+      - '169.254.169.254'
+      - 'metadata.google.internal'
+      - '100.100.100.200'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: 1 of selection_* and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-host
+  - cs-uri-stem
+  - cs-uri-query
+  - sc-status
+falsepositives:
+  - Your own SSRF tests. A security blog or documentation search for these addresses (parameter match only).
+level: high
+tags:
+  - attack.initial_access
+  - attack.t1190
+  - attack.credential_access
+  - attack.t1552.005
+---
+title: Loopback or DNS-rebinding host in the Host header (R56, medium)
+id: 9cb2ba9e-952d-4388-b9b0-3c3b6e9fe0a4
+name: r56_ssrf_loopback_rebinding_host
+status: experimental
+description: >
+  Host: localhost / 127.0.0.1 / ::1 or a wildcard DNS rebinding domain
+  (nip.io, sslip.io ...) on a public site. Used to reach admin-only virtual
+  hosts and to test SSRF filters. Private addresses (10.x, 192.168.x) are not
+  listed here because an internal site is often reached by its own private
+  IP; the script counts them toward the vhost burst below instead.
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_loopback:
+    cs-host:
+      - 'localhost'
+      - 'localhost.localdomain'
+      - 'ip6-localhost'
+      - 'kubernetes.default'
+      - 'kubernetes.default.svc'
+      - '127.0.0.1'
+      - '::1'
+      - '0.0.0.0'
+  selection_rebinding:
+    - cs-host:
+        - 'nip.io'
+        - 'sslip.io'
+        - 'xip.io'
+        - 'localtest.me'
+        - 'lvh.me'
+        - '1u.ms'
+        - 'rbndr.us'
+        - 'traefik.me'
+    - cs-host|endswith:
+        - '.nip.io'
+        - '.sslip.io'
+        - '.xip.io'
+        - '.localtest.me'
+        - '.lvh.me'
+        - '.1u.ms'
+        - '.rbndr.us'
+        - '.traefik.me'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: 1 of selection_* and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-host
+  - cs-uri-stem
+  - sc-status
+falsepositives:
+  - Health checks on the server itself (curl -H 'Host: localhost'); the ARTEX logs show one such setup check from the Docker gateway.
+  - Developers using lvh.me or nip.io against a staging site.
+level: medium
+tags:
+  - attack.initial_access
+  - attack.t1190
+---
+title: One source trying five or more unusual Host headers within 10 minutes (R56-vhost)
+id: 9f659ebc-8a01-4942-ae4e-a70101de321f
+name: r56_vhost_enumeration_event
+status: experimental
+description: >
+  Event rule for the vhost-enumeration correlation below: any request whose
+  Host is not one of your own site names. Replace the placeholder list in
+  filter_own_host with your real host names (the script learns them from
+  volume: hosts with 100+ requests count as your own, or pass --own-host).
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-host|exists: true
+  filter_own_host:
+    cs-host:
+      - 'www.example.com'
+      - 'example.com'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: selection and not filter_own_host and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-host
+falsepositives:
+  - Every request to an unknown host matches; informational, feeds the correlation.
+level: informational
+tags:
+  - attack.reconnaissance
+  - attack.t1595
+---
+title: Virtual-host enumeration from one source (R56-vhost)
+id: d6a19404-104f-4d3a-85f6-921d28502291
+status: experimental
+description: >
+  Five or more different unusual Host values from one source within 10
+  minutes (mail, intranet, ntp, private IPs, random names). Same meaning as
+  R56-vhost medium in the script.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: value_count
+  rules:
+    - r56_vhost_enumeration_event
+  group-by:
+    - src_ip
+  timespan: 10m
+  condition:
+    field: cs-host
+    gte: 5
+falsepositives:
+  - Your own scanners and certificate / DNS inventory tools.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595

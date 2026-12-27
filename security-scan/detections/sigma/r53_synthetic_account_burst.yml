@@ -1,0 +1,143 @@
+title: Web request using a synthetic, throwaway-looking account name (event rule for the R53 correlation below)
+id: adf448c1-2cb7-4108-ad09-727490a0b8b1
+name: r53_synthetic_account_request
+status: experimental
+description: >
+  R53 looks for one source using or registering several synthetic,
+  throwaway-looking accounts. Autonomous AI pentest agents (ARTEX and the
+  like) create a fresh account for each test and tend to put the test name
+  or the creation time into it: artex173a, redteam_ac_<epoch>@lab.test,
+  ssrf525@..., coupon523@test.lab. This first document only LABELS a request
+  whose authenticated user name looks synthetic; the correlation below makes
+  the alert.
+
+  A name counts as synthetic when it carries one strong marker (an attack
+  tool or test prefix, an attack-technique word followed by a number, or a
+  10-digit UNIX time) or two weak ones together (a reserved or internal
+  domain such as .test / .local / .lab / example.com, and a short word
+  followed by 3+ digits or a hex tail). The script additionally checks that
+  an embedded UNIX time is at most 30 days before the event (Sigma cannot),
+  reads names from registration and login bodies, and treats markup or SQL
+  inside a REGISTERED name as a strong marker.
+
+  cs-username here is whatever field your pipeline fills with the
+  authenticated user: the JWT subject / email decoded by a gateway (the
+  ARTEX lab nginx logs it as jwt_user), HTTP basic auth user, or the
+  application's user field.
+
+  Inspired by, and validated against, the public ARTEX x Splunk lab
+  repository (papa-anniekey/artex__x_splunk): its SPL (splunk/SPL_searches.md,
+  MIT License, Copyright (c) 2026 papa-anniekey) and its raw lab logs
+  (CC BY-NC 4.0, used only to measure hits and misses and NOT included in
+  this repository). See ../../web-agent-trace-check-notes.md.
+references:
+  - https://github.com/papa-anniekey/artex__x_splunk
+  - ../../web-agent-trace-check-notes.md
+  - ../../web-agent-trace-indicators.json
+  - ../../../scripts/web_agent_trace_check.py
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_tool_marker:
+    # attack-tool or test marker (artex, redteam, pentest ...)
+    cs-username|re|i:
+        - '^(?:artex|redteam|red-team|red_team|pentest|pentester|attacker|hacker|pwn|exploit)'
+  selection_technique_number:
+    # attack-technique word + number (ssrf525, jwtlab480, nosql31096 ...)
+    cs-username|re|i:
+        - '^(?:sqli|xss|ssrf|csrf|idor|nosql|jwt|bola|bac|bact|acl|rce|lfi|rfi|xxe|ssti|upl|upload|massassign|mass_assign|deser|traversal|cmdi|inject)(?:lab|test)?[-_]?\d'
+  selection_epoch:
+    # creation time (10-digit UNIX epoch) embedded in the name
+    cs-username|re:
+        - '1[6-9]\d{8}'
+  selection_reserved_domain:
+    # reserved / internal domain (.test, .local, .lab, example.com ...)
+    cs-username|endswith:
+        - '.test'
+        - '.example'
+        - '.invalid'
+        - '.localhost'
+        - '.local'
+        - '.lab'
+        - '.internal'
+        - '.lan'
+        - '.home.arpa'
+        - '.example.com'
+        - '.example.net'
+        - '.example.org'
+        - '@test'
+        - '@example'
+        - '@invalid'
+        - '@localhost'
+        - '@local'
+        - '@lab'
+        - '@internal'
+        - '@lan'
+        - '@home.arpa'
+        - '@example.com'
+        - '@example.net'
+        - '@example.org'
+  selection_word_number:
+    # short word + 3+ digits or a hex tail (coupon523, rr23463, artex-a-bf5b97 ...)
+    cs-username|re|i:
+        - '^[a-z]{1,12}[-_.]?\d{3,}[a-z0-9_+.-]*(?:@|$)'
+        - '[-_][0-9a-f]{6,}(?:@|$)'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: (selection_tool_marker or selection_technique_number or selection_epoch or (selection_reserved_domain and selection_word_number)) and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-username
+  - cs-method
+  - cs-uri-stem
+  - sc-status
+falsepositives:
+  - Your own QA, load-test or pentest accounts (allowlist their sources, or exclude a staging host).
+  - Internal apps whose real users have numbered IDs on an internal domain (emp10234@corp.local); exclude that domain (the script has --own-domain).
+level: informational
+tags:
+  - attack.resource_development
+  - attack.t1585
+---
+title: One source using three or more synthetic accounts within 24 hours (R53)
+id: 5bd53bd9-9aa3-4966-bd5e-4015125d3e11
+name: r53_synthetic_account_burst
+status: experimental
+description: >
+  The R53 alert: three or more different synthetic-looking account names
+  from one source within 24 hours. Same meaning as level medium in
+  scripts/web_agent_trace_check.py. The script raises it to high when the
+  source also REGISTERED two or more of them (POST to a sign-up endpoint),
+  or when three or more carry a strong marker; Sigma cannot read sign-up
+  bodies, so that part is script-only.
+
+  On the ARTEX lab logs the default (3 in 24h) catches the agent's source
+  in both campaigns (27 and 26 accounts); a 1-hour window still catches it
+  (14 and 18). R30 is the reverse view (one account, many source IPs).
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: value_count
+  rules:
+    - r53_synthetic_account_request
+  group-by:
+    - src_ip
+  timespan: 24h
+  condition:
+    field: cs-username
+    gte: 3
+falsepositives:
+  - A QA team or CI job behind one address that signs up test accounts all day (allowlist it in the event rule).
+  - A shared NAT or proxy in front of many test users of a staging site.
+level: medium
+tags:
+  - attack.resource_development
+  - attack.t1585
+  - attack.initial_access
+  - attack.t1078

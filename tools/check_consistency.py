@@ -17,6 +17,7 @@
   8. R45–R50 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて対応する Sigma にあるか
   9. R51 の印の一覧(security-scan/web-fuzz-payload-markers.json)の正規表現と User-Agent が、すべて Sigma にあるか
  10. R52 の一覧(security-scan/meterpreter-c2-indicators.json)のポート・閾値・ステージャ型コマンドの正規表現が、Sigma と一致するか
+ 11. R53–R57 の印の一覧(security-scan/web-agent-trace-indicators.json)の正規表現・ドメイン・ホスト名・JWT の接頭辞が、すべて対応する Sigma にあるか
 
 標準ライブラリだけで動く（Python 3.8+）。外部ネットワークもサブプロセスも使わない。
     python3 -I tools/check_consistency.py
@@ -259,6 +260,38 @@ def main():
                              ("inline_min_duration_seconds", r"duration\|gte:\s*%d\b")):
                 if not re.search(pat % th[key], text):
                     errors.append("r52_meterpreter_c2_staging.yml: 閾値 %s=%s が Sigma にありません。" % (key, th[key]))
+
+    # 11. R53–R57 の印の一覧(security-scan/web-agent-trace-indicators.json)が、すべて Sigma にあるか ---
+    #     (一覧を唯一の定義とし、web_agent_trace_check.py もこれを読む。Sigma 側は単一引用符の値として書く。
+    #      ドメインの接尾辞は Sigma では「.接尾辞」の endswith として書くので、その形で探す)
+    w_json = rp("security-scan", "web-agent-trace-indicators.json")
+    if os.path.exists(w_json):
+        ind = json.loads(read(w_json))
+        acc = ind["r53_synthetic_account"]
+        weak = {x["id"]: x for x in acc["weak"]}
+        expect = {
+            "r53_synthetic_account_burst.yml":
+                [p for x in acc["strong"] if x["id"] != "payload_in_name" for p in x["patterns"]]
+                + [acc["epoch"]["pattern"]] + weak["word_number"]["patterns"]
+                + ["." + d for d in weak["reserved_domain"]["domain_suffixes"]],
+            "r54_user_agent_rotation.yml": ind["r54_ua_payload_patterns"],
+            "r55_jwt_alg_none.yml": ind["r55_jwt"]["b64_header_prefixes"],
+            "r56_host_header_ssrf.yml":
+                ind["r56_ssrf_hosts"]["metadata_hosts"] + ind["r56_ssrf_hosts"]["loopback_names"]
+                + ["." + d for d in ind["r56_ssrf_hosts"]["oast_suffixes"] + ind["r56_ssrf_hosts"]["rebinding_suffixes"]],
+            "r57_injection_error_spike_log_forging.yml":
+                ind["r57_logforge"]["crlf_patterns"] + ind["r57_logforge"]["forged_line_patterns"],
+        }
+        for name, wanted in expect.items():
+            path = rp("security-scan", "detections", "sigma", name)
+            if not os.path.exists(path):
+                errors.append("web-agent-trace-indicators.json に対応する %s がありません。" % name)
+                continue
+            text = read(path)
+            values = {v.replace("''", "'") for v in re.findall(r"^\s*-\s*'((?:[^']|'')*)'\s*$", text, re.M)}
+            for v in wanted:
+                if v not in values:
+                    errors.append("%s: 一覧の値 %r がありません。" % (name, v))
 
     # 結果 --------------------------------------------------------------------
     if errors:

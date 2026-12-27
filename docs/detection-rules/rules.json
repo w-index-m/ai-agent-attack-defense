@@ -614,6 +614,51 @@
    "script": "meterpreter_c2_check.py",
    "ja": "Meterpreter型のC2通信",
    "en": "Meterpreter-style C2"
+  },
+  {
+   "id": "R53",
+   "group": "recon",
+   "log": "web",
+   "gate": 2,
+   "script": "web_agent_trace_check.py",
+   "ja": "使い捨てアカウントの量産",
+   "en": "Throwaway account burst"
+  },
+  {
+   "id": "R54",
+   "group": "recon",
+   "log": "web",
+   "gate": 2,
+   "script": "web_agent_trace_check.py",
+   "ja": "UAの使い分け",
+   "en": "User-Agent rotation"
+  },
+  {
+   "id": "R55",
+   "group": "exploit",
+   "log": "web",
+   "gate": 2,
+   "script": "web_agent_trace_check.py",
+   "ja": "JWTのalg:none偽造",
+   "en": "JWT alg:none forgery"
+  },
+  {
+   "id": "R56",
+   "group": "exploit",
+   "log": "web",
+   "gate": 2,
+   "script": "web_agent_trace_check.py",
+   "ja": "Hostヘッダ等のSSRF",
+   "en": "Host-header SSRF probes"
+  },
+  {
+   "id": "R57",
+   "group": "exploit",
+   "log": "web",
+   "gate": 2,
+   "script": "web_agent_trace_check.py",
+   "ja": "注入後の5xx急増・ログ偽装",
+   "en": "5xx spike & log forging"
   }
  ]
 }

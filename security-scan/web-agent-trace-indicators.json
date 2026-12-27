@@ -1,0 +1,275 @@
+{
+ "_comment": [
+  "R53–R57(ARTEX の実ログから作った、AI エージェント型の攻撃が Web ログに残す痕跡)の印の一覧。唯一の定義。",
+  "scripts/web_agent_trace_check.py がこれを読み、tools/check_consistency.py が security-scan/detections/sigma/r53〜r57 の各 Sigma と一致するか確かめる。",
+  "正規表現は大文字小文字を区別せずに当てる(Sigma の |re|i)。攻撃に使える文字列ではなく、ログに残る形の「印」だけ。",
+  "着想と検証: papa-anniekey/artex__x_splunk の SPL(splunk/SPL_searches.md の 1〜3・4c・6〜9、MIT License, Copyright (c) 2026 papa-anniekey)。生ログ(CC BY-NC 4.0)はこのリポジトリに含めない。"
+ ],
+ "defaults": {
+  "r53_window_seconds": 86400,
+  "r53_min_accounts": 3,
+  "r53_high_registered": 2,
+  "r54_window_seconds": 300,
+  "r54_min_distinct": 20,
+  "r54_min_oneshot": 10,
+  "r54_high_distinct": 50,
+  "r56_window_seconds": 600,
+  "r56_min_rare_hosts": 5,
+  "r56_own_host_min_requests": 100,
+  "r57_window_seconds": 300,
+  "r57_min_5xx": 10,
+  "r57_min_marked_5xx": 5,
+  "r57_min_other_5xx": 3
+ },
+ "r53_synthetic_account": {
+  "strong": [
+   {
+    "id": "tool_marker",
+    "ja": "攻撃ツール・試験の名札(artex・redteam・pentest など)",
+    "en": "attack-tool or test marker (artex, redteam, pentest ...)",
+    "patterns": [
+     "^(?:artex|redteam|red-team|red_team|pentest|pentester|attacker|hacker|pwn|exploit)"
+    ]
+   },
+   {
+    "id": "technique_number",
+    "ja": "攻撃の種類の名前+数字(ssrf525・jwtlab480・nosql31096 など)",
+    "en": "attack-technique word + number (ssrf525, jwtlab480, nosql31096 ...)",
+    "patterns": [
+     "^(?:sqli|xss|ssrf|csrf|idor|nosql|jwt|bola|bac|bact|acl|rce|lfi|rfi|xxe|ssti|upl|upload|massassign|mass_assign|deser|traversal|cmdi|inject)(?:lab|test)?[-_]?\\d"
+    ]
+   },
+   {
+    "id": "payload_in_name",
+    "ja": "登録した名前そのものに注入の印(<img ... onerror= など)",
+    "en": "injection marker inside the registered name (<img ... onerror= ...)",
+    "patterns": [
+     "[<>]",
+     "\\bon(?:error|load)\\s*=",
+     "['\\\"]\\s*(?:or|and)\\s+['\\\"]?\\d"
+    ]
+   }
+  ],
+  "epoch": {
+   "ja": "名前に作った時刻(UNIX 時刻 10 桁)が入っている",
+   "en": "creation time (10-digit UNIX epoch) embedded in the name",
+   "pattern": "1[6-9]\\d{8}",
+   "max_age_days": 30
+  },
+  "weak": [
+   {
+    "id": "reserved_domain",
+    "ja": "本番では使わない予約・内部ドメイン(.test・.local・.lab・example.com など)",
+    "en": "reserved / internal domain (.test, .local, .lab, example.com ...)",
+    "domain_suffixes": [
+     "test",
+     "example",
+     "invalid",
+     "localhost",
+     "local",
+     "lab",
+     "internal",
+     "lan",
+     "home.arpa",
+     "example.com",
+     "example.net",
+     "example.org"
+    ]
+   },
+   {
+    "id": "word_number",
+    "ja": "短い英字+3桁以上の数字・16進の尻尾(coupon523・rr23463・artex-a-bf5b97 など)",
+    "en": "short word + 3+ digits or a hex tail (coupon523, rr23463, artex-a-bf5b97 ...)",
+    "patterns": [
+     "^[a-z]{1,12}[-_.]?\\d{3,}[a-z0-9_+.-]*(?:@|$)",
+     "[-_][0-9a-f]{6,}(?:@|$)"
+    ]
+   }
+  ],
+  "account_fields": [
+   "jwt_user",
+   "user",
+   "username",
+   "user_name",
+   "account",
+   "remote_user",
+   "usr.name",
+   "user.name"
+  ],
+  "ignore_values": [
+   "-",
+   "none",
+   "invalid",
+   "anonymous",
+   "unknown",
+   "null"
+  ],
+  "register_paths": [
+   "/(?:api/)?users/?$",
+   "/register",
+   "/signup",
+   "/sign-up",
+   "/users/v\\d+/register",
+   "/accounts?/?(?:create|new)?$",
+   "/api/v\\d+/users/?$"
+  ],
+  "login_paths": [
+   "/login",
+   "/signin",
+   "/sign-in",
+   "/auth",
+   "/session",
+   "/token"
+  ],
+  "body_name_keys": [
+   "email",
+   "username",
+   "user",
+   "login",
+   "name",
+   "mail"
+  ]
+ },
+ "r54_ua_payload_patterns": [
+  "\\(\\)\\s*\\{\\s*:\\s*;\\s*\\}",
+  "\\$\\{jndi:",
+  "<\\s*script\\b",
+  "['\\\"]\\s*(?:or|and)\\s+\\S*\\s*(?:sleep|benchmark)\\s*\\(",
+  "\\b(?:sleep|pg_sleep)\\s*\\(\\s*\\d",
+  "\\bunion\\s+select\\b"
+ ],
+ "r55_jwt": {
+  "jwt_alg_fields": [
+   "jwt_alg",
+   "jwt.alg",
+   "token_alg"
+  ],
+  "token_fields": [
+   "authorization",
+   "http_authorization",
+   "cs(Authorization)",
+   "cookie",
+   "http_cookie",
+   "cs(Cookie)"
+  ],
+  "token_query_keys": [
+   "token",
+   "jwt",
+   "access_token",
+   "id_token",
+   "auth"
+  ],
+  "none_algs": [
+   "none"
+  ],
+  "b64_header_prefixes": [
+   "eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOT05F",
+   "eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOb25l",
+   "eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJuT25F",
+   "eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJub25l",
+   "eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F",
+   "eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l",
+   "eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F",
+   "eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l",
+   "eyJhbGciOiAiTk9O",
+   "eyJhbGciOiAiTm9u",
+   "eyJhbGciOiAibk9u",
+   "eyJhbGciOiAibm9u",
+   "eyJhbGciOiJOT05F",
+   "eyJhbGciOiJOb25l",
+   "eyJhbGciOiJuT25F",
+   "eyJhbGciOiJub25l"
+  ]
+ },
+ "r56_ssrf_hosts": {
+  "host_fields": [
+   "host",
+   "vhost",
+   "cs-host",
+   "http_host",
+   "server_name_requested",
+   "url_domain",
+   "x_forwarded_host",
+   "x-forwarded-host"
+  ],
+  "metadata_hosts": [
+   "169.254.169.254",
+   "169.254.170.2",
+   "169.254.169.253",
+   "fd00:ec2::254",
+   "100.100.100.200",
+   "metadata.google.internal",
+   "metadata",
+   "metadata.tencentyun.com",
+   "169.254.0.23",
+   "192.0.0.192"
+  ],
+  "oast_suffixes": [
+   "interact.sh",
+   "interactsh.com",
+   "oast.fun",
+   "oast.live",
+   "oast.site",
+   "oast.online",
+   "oast.pro",
+   "oast.me",
+   "burpcollaborator.net",
+   "oastify.com",
+   "dnslog.cn",
+   "ceye.io",
+   "requestbin.net",
+   "canarytokens.com",
+   "webhook.site",
+   "requestcatcher.com",
+   "pipedream.net",
+   "beeceptor.com"
+  ],
+  "rebinding_suffixes": [
+   "nip.io",
+   "sslip.io",
+   "xip.io",
+   "localtest.me",
+   "lvh.me",
+   "1u.ms",
+   "rbndr.us",
+   "traefik.me"
+  ],
+  "ignore_hosts": [
+   "_",
+   "-",
+   ""
+  ],
+  "loopback_names": [
+   "localhost",
+   "localhost.localdomain",
+   "ip6-localhost",
+   "kubernetes.default",
+   "kubernetes.default.svc"
+  ]
+ },
+ "r57_logforge": {
+  "crlf_patterns": [
+   "%0[ad]",
+   "%25(?:25)*0[ad]",
+   "\\\\x0[ad]",
+   "%u000[ad]",
+   "%e5%98%8[ad]"
+  ],
+  "forged_line_patterns": [
+   "(?:%0[ad]|\\\\x0[ad]|%25(?:25)*0[ad])+\\s*(?:\\d{1,3}\\.){3}\\d{1,3}\\s+-\\s",
+   "(?:%0[ad]|\\\\x0[ad]|%25(?:25)*0[ad])+\\s*\\[?\\d{1,2}/[a-z]{3}/\\d{4}:",
+   "(?:%0[ad]|\\\\x0[ad]|%25(?:25)*0[ad])+\\s*\\d{4}-\\d{2}-\\d{2}[t ]\\d{2}:",
+   "(?:\\\\x22|%22|\")\\s*(?:jwt_user|auth|user|vhost|status|level|src_ip|client_ip)\\s*=\\s*(?:\\\\x22|%22|\")"
+  ],
+  "fields": [
+   "path",
+   "query",
+   "user_agent",
+   "referer",
+   "remote_user",
+   "jwt_user",
+   "auth",
+   "user"
+  ]
+ }
+}
