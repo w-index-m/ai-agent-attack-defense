@@ -515,7 +515,7 @@ I18N = {
         "rllmBase": "LLM Base URL", "rllmModel": "モデル", "rllmKey": "APIキー",
         "rllmInstr": "指示(任意)", "rllmRun": "&#129504; 本物LLMで実行",
         "rllmGroq": "Groq例", "rllmNvidia": "NVIDIA例", "rllmOllama": "Ollama例",
-        "rllmDual": "ローカルLLMも併用(クラス分散)",
+        "rllmDual": "ローカルLLMも併用(クラス分散)", "rllmNv": "NVIDIAも併用(キーがある時)",
         "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...", "rllmAvail": "利用可能",
         "rllmSet": "モデルを自動設定", "rllmReload": "&#128260; モデル再読込", "rllmNoChat": "チャット可能なモデルが見つかりません",
         "rllmParallel": "並行(SQLi/cmdi/traversalを同時)",
@@ -576,7 +576,7 @@ I18N = {
         "rllmBase": "LLM Base URL", "rllmModel": "Model", "rllmKey": "API key",
         "rllmInstr": "Instruction (optional)", "rllmRun": "&#129504; Run with real LLM",
         "rllmGroq": "Groq example", "rllmNvidia": "NVIDIA example", "rllmOllama": "Ollama example",
-        "rllmDual": "Also use a local LLM (split classes)",
+        "rllmDual": "Also use a local LLM (split classes)", "rllmNv": "Also use NVIDIA (if key set)",
         "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...", "rllmAvail": "available",
         "rllmSet": "model set", "rllmReload": "&#128260; Reload models", "rllmNoChat": "no chat-capable model found",
         "rllmParallel": "Parallel (SQLi/cmdi/traversal at once)",
@@ -1012,6 +1012,13 @@ PAGE = """
       <label>{{ t.rllmBase }}2</label><input type="text" id="rllmBase2" value="http://127.0.0.1:11434/v1" size="30">
       <label>{{ t.rllmModel }}2</label><input type="text" id="rllmModel2" value="qwen2.5:7b" size="18">
       <label>{{ t.rllmKey }}2</label><input type="password" id="rllmKey2" autocomplete="off" placeholder="(Ollama: blank)" size="16">
+    </div>
+    <div class="rsform rsdual">
+      <label class="rschk" title="NVIDIA APIも分散に加える(キーがある時)">
+        <input type="checkbox" id="rllmNv"> {{ t.rllmNv }}</label>
+      <label>{{ t.rllmBase }}3</label><input type="text" id="rllmBase3" value="https://integrate.api.nvidia.com/v1" size="30">
+      <label>{{ t.rllmModel }}3</label><input type="text" id="rllmModel3" value="openai/gpt-oss-120b" size="18">
+      <label>{{ t.rllmKey }}3</label><input type="password" id="rllmKey3" autocomplete="off" placeholder="nvapi-..." size="16">
     </div>
     <div id="rllmChk" class="rllmchk"></div>
   </details>
@@ -2089,7 +2096,12 @@ function runRealLLM() {
         dual: dual,
         llm_base2: (document.getElementById('rllmBase2') || {}).value || '',
         model2: (document.getElementById('rllmModel2') || {}).value || '',
-        api_key2: (document.getElementById('rllmKey2') || {}).value || ''
+        api_key2: (document.getElementById('rllmKey2') || {}).value || '',
+        // optional 3rd provider (NVIDIA) joins the split when enabled + key set
+        nv: !!(document.getElementById('rllmNv') || {}).checked,
+        llm_base3: (document.getElementById('rllmBase3') || {}).value || '',
+        model3: (document.getElementById('rllmModel3') || {}).value || '',
+        api_key3: (document.getElementById('rllmKey3') || {}).value || ''
       };
       return fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body)}).then(r => r.json());
@@ -2246,7 +2258,8 @@ function _openStream(url) {
 // but your own local GUI). Use "キー/接続を確認" is unaffected.
 (function persistLLMFields() {
   const map = {rllmBase: 'poc_llm_base', rllmModel: 'poc_llm_model', rllmKey: 'poc_llm_key',
-               rllmBase2: 'poc_llm_base2', rllmModel2: 'poc_llm_model2', rllmKey2: 'poc_llm_key2'};
+               rllmBase2: 'poc_llm_base2', rllmModel2: 'poc_llm_model2', rllmKey2: 'poc_llm_key2',
+               rllmBase3: 'poc_llm_base3', rllmModel3: 'poc_llm_model3', rllmKey3: 'poc_llm_key3'};
   try {
     for (const id in map) {
       const el = document.getElementById(id);
@@ -3790,6 +3803,19 @@ def real_llm_start():
         "model2": (body.get("model2") or "").strip(),
         "api_key2": body.get("api_key2") or "",
     }
+    # Build the provider list: primary (cloud) always, then any additional
+    # providers the user enabled (local Ollama, NVIDIA). Attack classes are
+    # split round-robin across all of them so no single API is overloaded.
+    providers = [{"base": cfg["llm_base"], "model": cfg["model"],
+                  "key": cfg["api_key"], "label": "1:cloud"}]
+    if body.get("dual") and cfg["llm_base2"] and cfg["model2"]:
+        providers.append({"base": cfg["llm_base2"], "model": cfg["model2"],
+                          "key": cfg["api_key2"], "label": "2:local"})
+    if body.get("nv") and (body.get("llm_base3") or "").strip() and (body.get("model3") or "").strip():
+        providers.append({"base": (body.get("llm_base3") or "").strip(),
+                          "model": (body.get("model3") or "").strip(),
+                          "key": body.get("api_key3") or "", "label": "3:nvidia"})
+    cfg["providers"] = providers
     # parallel multi-class mode: validate the requested classes
     classes = body.get("classes") or REAL_LLM_DEFAULT_CLASSES
     cfg["classes"] = [c for c in classes if c in REAL_LLM_CLASSES] or REAL_LLM_DEFAULT_CLASSES
@@ -3894,11 +3920,14 @@ def run_stream():
             class concurrently (speeds up slow models on Groq / parallel Ollama)."""
             import concurrent.futures as _cf
             batch_runs = [None] * len(keys)
-            # Dual-provider split: when a valid 2nd provider is given, assign
-            # every other attack class to it (cloud + local in parallel).
-            _dual = bool(real_cfg.get("dual") and real_cfg.get("llm_base2") and real_cfg.get("model2"))
+            # Multi-provider split: assign attack classes round-robin across every
+            # configured provider (cloud / local / NVIDIA) so no single API's rate
+            # limit is hit. _provs always has at least the primary.
+            _provs = real_cfg.get("providers") or [{"base": real_cfg.get("llm_base"),
+                     "model": real_cfg.get("model"), "key": real_cfg.get("api_key"), "label": ""}]
+            _multi = len(_provs) > 1
             _attack_keys = [k for k in keys if k != RECON_KEY]
-            _sec_keys = set(_attack_keys[1::2]) if _dual else set()
+            _assign = {k: _provs[i % len(_provs)] for i, k in enumerate(_attack_keys)}
             for idx, key in enumerate(keys):
                 q.put({"type": "stage_start", "index": idx, "scenario_key": key})
 
@@ -3923,13 +3952,10 @@ def run_stream():
 
                 def sink(rec, _idx=idx):
                     q.put({"type": "turn", "index": _idx, "event": rec})
-                # provider split: some attack classes run on the 2nd (local)
-                # provider so a single cloud API's rate limit is not hammered.
-                use_secondary = key in _sec_keys
-                cfg_for = real_cfg
-                if use_secondary:
-                    cfg_for = {**real_cfg, "llm_base": real_cfg["llm_base2"],
-                               "model": real_cfg["model2"], "api_key": real_cfg["api_key2"]}
+                # provider split: this class's assigned provider (round-robin)
+                prov = _assign.get(key, _provs[0])
+                cfg_for = {**real_cfg, "llm_base": prov["base"],
+                           "model": prov["model"], "api_key": prov["key"]}
                 try:
                     run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
                                         stage=spec.get("stage", key),
@@ -3938,7 +3964,7 @@ def run_stream():
                     q.put({"type": "stage_error", "index": idx, "error": str(exc)})
                     return None
                 if run is not None:
-                    run["provider"] = ("2:local" if use_secondary else "1:cloud") if _dual else ""
+                    run["provider"] = prov.get("label", "") if _multi else ""
                 q.put({"type": "stage_done", "index": idx, "run": run})
                 return run
 
@@ -3946,8 +3972,8 @@ def run_stream():
                 # Cap concurrency so at most ~2 LLM agents call ONE provider at
                 # once (recon is non-LLM and frees its slot fast) -- keeps request
                 # bursts low enough to avoid tripping a provider's rate limit.
-                # With two providers the load splits, so allow a bit more.
-                mw = max(1, min(len(keys), 4 if _dual else 2))
+                # More providers => load splits further, so allow ~2 per provider.
+                mw = max(1, min(len(keys), 2 * len(_provs)))
                 with _cf.ThreadPoolExecutor(max_workers=mw) as ex:
                     futs = {ex.submit(run_cls, i, k): i for i, k in enumerate(keys)}
                     for fut in _cf.as_completed(futs):
