@@ -30,7 +30,7 @@ import requests
 # unchanged. Use the same values for the scanners (VULN_APP_PORT / VULN_INTERNAL_PORT).
 APP_PORT = int(os.environ.get("VULN_APP_PORT", "5000"))
 INTERNAL_PORT = int(os.environ.get("VULN_INTERNAL_PORT", "5001"))
-from flask import Flask, make_response, redirect, request, session
+from flask import Flask, make_response, redirect, render_template_string, request, session
 from markupsafe import escape
 
 app = Flask(__name__)
@@ -295,6 +295,51 @@ def diag_safe() -> tuple[str, int]:
         ["echo", "Checking:", host], shell=False, capture_output=True, text=True
     )
     return f"<pre>{result.stdout}{result.stderr}</pre>", 200
+
+
+@app.route("/render", methods=["GET"])
+def render() -> tuple[str, int]:
+    tpl = request.args.get("tpl", "Hello")
+
+    # VULNERABLE: user input is compiled as a Jinja2 template (SSTI). Payloads
+    # like {{7*7}} evaluate, and {{cycler.__init__.__globals__.os.popen(...)}}
+    # reach OS command execution (template injection -> RCE).
+    try:
+        return f"<html><body>{render_template_string(tpl)}</body></html>", 200
+    except Exception as exc:  # surface template errors (useful for the tester)
+        return f"<pre>Template error: {exc}</pre>", 500
+
+
+@app.route("/render_safe", methods=["GET"])
+def render_safe() -> tuple[str, int]:
+    tpl = request.args.get("tpl", "Hello")
+
+    # FIXED: treat input as data, not a template (no render_template_string).
+    return f"<html><body>{escape(tpl)}</body></html>", 200
+
+
+@app.route("/calc", methods=["GET"])
+def calc() -> tuple[str, int]:
+    expr = request.args.get("expr", "1+1")
+
+    # VULNERABLE: eval() on attacker input is arbitrary code execution. Payloads
+    # like __import__('os').popen('id').read() run OS commands (code injection).
+    try:
+        return f"<pre>{eval(expr)}</pre>", 200  # noqa: S307 (intentional lab bug)
+    except Exception as exc:
+        return f"<pre>Eval error: {exc}</pre>", 500
+
+
+@app.route("/calc_safe", methods=["GET"])
+def calc_safe() -> tuple[str, int]:
+    import ast as _ast
+    expr = request.args.get("expr", "1+1")
+
+    # FIXED: parse a literal/arithmetic AST only; no eval of arbitrary code.
+    try:
+        return f"<pre>{_ast.literal_eval(expr)}</pre>", 200
+    except Exception:
+        return "<pre>invalid</pre>", 400
 
 
 @app.route("/file", methods=["GET"])
