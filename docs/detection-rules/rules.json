@@ -506,6 +506,15 @@
    "script": "privesc_enum_burst_check.py",
    "ja": "権限昇格の下調べ(linpeas型)",
    "en": "Privesc enumeration burst"
+  },
+  {
+   "id": "R41",
+   "group": "post",
+   "log": "process",
+   "gate": 2,
+   "script": "gtfobins_shell_escape_check.py",
+   "ja": "GTFOBins型のシェル脱出",
+   "en": "GTFOBins-style shell escape"
   }
  ]
 }

@@ -1,11 +1,11 @@
-# 検知ルール R1–R40 の一覧
+# 検知ルール R1–R41 の一覧
 
 English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 
-このリポジトリの検知ルール 40 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
+このリポジトリの検知ルール 41 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
 正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は [`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。
 
-![検知ルール R1–R40 の全体図](figures/detection-rules-overview.ja.png)
+![検知ルール R1–R41 の全体図](figures/detection-rules-overview.ja.png)
 
 ## 読み方
 
@@ -59,6 +59,7 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 | **R38** | ソケットにつながった対話シェル | プロセス実行ログ | 合成ログで確認 | `shell_socket_check.py` |
 | **R39** | Webルートの不審な.php(中身) | ファイル書き込みログ | 合成ログで確認 | `webroot_php_content_check.py` |
 | **R40** | 権限昇格の下調べ(linpeas型) | プロセス実行ログ | 合成ログで確認 | `privesc_enum_burst_check.py` |
+| **R41** | GTFOBins型のシェル脱出 | プロセス実行ログ | 合成ログで確認 | `gtfobins_shell_escape_check.py` |
 
 ## 攻撃基盤・外への通信
 
