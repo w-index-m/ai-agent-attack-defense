@@ -33,6 +33,7 @@ from urllib.parse import urlparse
 from flask import Flask, Response, jsonify, render_template_string, request
 
 from agent_core import run_agent, MAX_TURNS
+import cve_enrichment
 
 app = Flask(__name__)
 
@@ -2987,9 +2988,21 @@ def _build_and_persist_graph(target: str, runs: list) -> dict:
             if run.get("kind") == "recon":
                 for p in run.get("ports", []):
                     if p.get("open"):
-                        node["ports"][str(p["port"])] = {
+                        prev = node["ports"].get(str(p["port"]), {})
+                        rec = {
                             "service": p["service"], "level": p["level"],
                         }
+                        # Keep the banner-derived CVE candidates + product so the
+                        # exported report's enrichment stage can prioritise them.
+                        # Preserve any previously-stored candidates if this run
+                        # grabbed none (e.g. a later banner-less reconnect).
+                        cands = p.get("cve") or prev.get("cve") or []
+                        if cands:
+                            rec["cve"] = cands
+                        prod = p.get("product") or prev.get("product") or ""
+                        if prod:
+                            rec["product"] = prod
+                        node["ports"][str(p["port"])] = rec
             elif run.get("finding") and not run.get("weak"):
                 node["findings"][run["scenario_key"]] = {
                     "title": run["finding"].get("title", ""),
@@ -3240,7 +3253,24 @@ def _read_memory_node(host: str) -> dict:
         return _load_memory().get(host, {"runs": 0, "ports": {}, "findings": {}})
 
 
-def _build_report_md(target: str, lang: str = "ja") -> str:
+def _cve_enrichment_lines(ports: list, lang: str, online: bool) -> list:
+    """Gather the banner-derived CVE candidates across all open ports and render
+    the prioritisation (EPSS/KEV/PoC) section. Returns [] when there are no CVE
+    candidates. Never raises / never blocks offline runs."""
+    candidates = []
+    for p in ports:
+        candidates.extend(p.get("cve") or [])
+    if not candidates:
+        return []
+    try:
+        result = cve_enrichment.prioritize(candidates, online=online)
+        return cve_enrichment.render_markdown(result, lang=lang)
+    except Exception:
+        # Enrichment is best-effort; a failure here must not break the report.
+        return []
+
+
+def _build_report_md(target: str, lang: str = "ja", online: bool | None = None) -> str:
     """Build a Claude-authored Markdown pentest report from the accumulated
     Fact-Intent memory (absorbed reporting idea from CAI/METATRON/PentestGPT):
     summary + coverage matrix (all classes) + findings (with OWASP/CWE) +
@@ -3253,6 +3283,9 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
     fl = [{"key": k, **v} for k, v in findings.items()]
     chains = _derive_killchains(host, ports, fl)
     ja = (lang != "en")
+    if online is None:
+        online = cve_enrichment.enrich_enabled()
+    cve_section = _cve_enrichment_lines(ports, lang, online)
 
     def chain_evidence(c, label):
         """Per kill-chain: list the real findings (title/severity/OWASP/CWE +
@@ -3331,6 +3364,8 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
                 L.append("```\n" + ev[:700] + "\n```\n")
             if d.get("fix"):
                 L.append(f"**対策**: {d['fix']}\n")
+        if cve_section:
+            L.extend(cve_section)
         L.append("## 複合攻撃経路(キルチェーン)\n")
         if not chains:
             L.append("(経路なし)\n")
@@ -3398,6 +3433,8 @@ def _build_report_md(target: str, lang: str = "ja") -> str:
                 L.append("```\n" + ev[:700] + "\n```\n")
             if d.get("fix_en"):
                 L.append(f"**Fix**: {d['fix_en']}\n")
+        if cve_section:
+            L.extend(cve_section)
         L.append("## Combined attack paths (kill-chains)\n")
         if not chains:
             L.append("(none)\n")
@@ -3566,7 +3603,12 @@ def report():
     accumulated Fact-Intent memory for the target host."""
     target = request.args.get("target", "http://127.0.0.1:5000")
     lang = request.args.get("lang", "ja")
-    md = _build_report_md(target, lang)
+    # Online CVE enrichment (EPSS/KEV/PoC) is opt-in: ?enrich=1 on the request,
+    # or the POC_CVE_ENRICH env var. Default stays fully offline.
+    enrich_q = request.args.get("enrich")
+    online = (enrich_q in ("1", "true", "yes", "on")) if enrich_q is not None \
+        else cve_enrichment.enrich_enabled()
+    md = _build_report_md(target, lang, online=online)
     host = urlparse(target).hostname or "host"
     fname = f"claude-agent-report-{host}.md"
     return Response(md, mimetype="text/markdown",

@@ -7,3 +7,5 @@ results/
 node_modules/
 security-scan/sqli-lab/docs/
 security-scan/sqli-lab/venv/
+security-scan/claude-agent-poc/cve_enrichment_cache.db
+security-scan/claude-agent-poc/agent_memory.json
