@@ -488,6 +488,7 @@ I18N = {
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
         "thinking": "LLM応答生成中", "aborted": "中断", "noFinding": "検知なし",
         "rateLimited": "レート制限で待機中",
+        "lsLabel": "進行", "lsRunning": "実行中", "lsLanded": "成立", "lsNot": "未成立", "lsErr": "エラー", "lsPend": "待機",
         "progress": "進捗", "progRunning": "実行中", "progDone": "完了", "turnsUnit": "ターン",
         "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
         "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
@@ -549,6 +550,7 @@ I18N = {
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
         "thinking": "LLM thinking", "aborted": "aborted", "noFinding": "No finding",
         "rateLimited": "rate-limited, waiting",
+        "lsLabel": "Progress", "lsRunning": "running", "lsLanded": "landed", "lsNot": "not-landed", "lsErr": "error", "lsPend": "queued",
         "progress": "Progress", "progRunning": "running", "progDone": "done", "turnsUnit": "turns",
         "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
         "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
@@ -908,6 +910,8 @@ PAGE = """
   .carr { display: flex; align-items: center; color: var(--crit); padding: 0 0.4rem; font-size: 1rem; }
   #progress { margin: 0.5rem 0; }
   .progwrap { display: flex; align-items: center; gap: 0.6rem; }
+  #livestatus { font-size: 12.5px; color: var(--fg); margin: 0.2rem 0 0.1rem; }
+  #livestatus .lslabel { color: var(--cyan); font-weight: bold; }
   .progbar { flex: 1; height: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
   .progfill { height: 100%; background: var(--cyan); transition: width 0.3s; }
   .progtxt { font-size: 12px; color: var(--cyan); white-space: nowrap; }
@@ -1023,6 +1027,7 @@ PAGE = """
     <div id="rllmChk" class="rllmchk"></div>
   </details>
   <div id="progress"></div>
+  <div id="livestatus"></div>
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
 </div>
@@ -1683,6 +1688,27 @@ function stageShell(idx, key) {
 function setPipe(idx, cls, text, outcome) {
   LIVE.states[idx] = {cls, text, outcome: outcome || ''};
   renderPipeline(LIVE.keys, LIVE.states);
+  updateLiveStatus();
+}
+// Live overall progress summary across attack classes (updates in real time).
+function updateLiveStatus() {
+  if (!LIVE) return;
+  const el = document.getElementById('livestatus');
+  if (!el) return;
+  let running = 0, landed = 0, notLanded = 0, err = 0, pend = 0;
+  LIVE.keys.forEach((k, i) => {
+    if (k === RECON_KEY) return;
+    const run = LIVE.runs && LIVE.runs[i];
+    const st = LIVE.states[i] || {};
+    if (run) { (run.finding && !run.weak) ? landed++ : notLanded++; }
+    else if (st.cls === 'error') err++;
+    else if (st.cls === 'running') running++;
+    else pend++;
+  });
+  const parts = [`<b>${esc(T.lsRunning)}</b> ${running}`, `<b>${esc(T.lsLanded)}</b> ${landed}`,
+                 `<b>${esc(T.lsNot)}</b> ${notLanded}`, `<b>${esc(T.lsErr)}</b> ${err}`];
+  if (pend) parts.push(`<b>${esc(T.lsPend)}</b> ${pend}`);
+  el.innerHTML = `<span class="lslabel">${esc(T.lsLabel)}:</span> ` + parts.join('　/　');
 }
 function finalizeCard(idx, run) {
   // Honesty guard: if every real response was 404/error, the mock's "confirmed"
@@ -2137,6 +2163,7 @@ function _openStream(url) {
       if (LIVE.turnBased) setProgress(0, LIVE.maxTurns, false, T.turnsUnit);
       else setProgress(0, LIVE.total, false);
       renderPipeline(LIVE.keys, LIVE.states);
+      updateLiveStatus();
       document.getElementById('cards').innerHTML =
         LIVE.keys.map((k, i) => stageShell(i, k)).join('');
     } else if (m.type === 'stage_start') {
@@ -2183,6 +2210,7 @@ function _openStream(url) {
       stopThinking(m.index);
       LIVE.runs[m.index] = m.run;
       LIVE.done = (LIVE.done || 0) + 1;
+      updateLiveStatus();
       if (!LIVE.turnBased) setProgress(LIVE.done, LIVE.total, LIVE.done < LIVE.total);
       if (m.run.kind === 'recon') {
         setPipe(m.index, m.run.worst_level || 'info',
@@ -3652,6 +3680,8 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         if event_sink is not None:
             event_sink(rec)
 
+    code = None
+    result = None
     try:
         result = run_agent(
             target_base_url=target,
@@ -3664,12 +3694,43 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         )
     except requests.HTTPError as exc:
         code = exc.response.status_code if exc.response is not None else "?"
-        raise RuntimeError(
-            f"LLM endpoint returned HTTP {code} (check the model name and API key).")
     except requests.RequestException as exc:
+        # connection-level failure: no usable evidence -> let the caller fail over.
         raise RuntimeError(f"Could not reach the LLM endpoint {cfg['llm_base']}: {exc}")
 
     weak, weak_reason, weak_reason_en = _weak_from_events(target, events_out)
+    salvaged = False
+    if result is not None:
+        finding = result["finding"]
+        turns = result["turns"]
+    else:
+        # The LLM endpoint errored mid-run (e.g. gpt-oss HTTP 400, or the 429
+        # wait cap). If the REAL responses captured so far already show a landing
+        # (not weak), salvage it as a finding instead of failing -- the evidence
+        # is real even though report_finding was never reached. Otherwise raise,
+        # so the caller can fail over to another provider.
+        has_result = any(e.get("kind") == "tool_result" for e in events_out)
+        if not weak and has_result:
+            last = None
+            for e in events_out:
+                if e.get("kind") == "tool_result":
+                    last = e.get("detail", {})
+            ev_txt = ""
+            if last:
+                r = last.get("result", {})
+                ev_txt = f"status={r.get('status_code')} body={str(r.get('body_excerpt', ''))[:300]}"
+            finding = {
+                "title": f"{stage}: 実レスポンスで成立を確認(LLMが報告前にHTTP {code}で中断)",
+                "severity": "HIGH",
+                "evidence": (f"LLMエンドポイントが report_finding 前に HTTP {code} で中断したが、"
+                             f"取得済みの実レスポンスが成立を示している。{ev_txt}"),
+            }
+            turns = max((e.get("detail", {}).get("turn", 0) for e in events_out
+                         if isinstance(e.get("detail"), dict)), default=0)
+            salvaged = True
+        else:
+            raise RuntimeError(
+                f"LLM endpoint returned HTTP {code} (check the model name and API key).")
     return {
         "scenario_key": scenario_key,
         "scenario_label": stage, "scenario_label_en": stage,
@@ -3679,9 +3740,10 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         "mock_script": cfg.get("model") or "(real LLM)",
         "mock_port": "-",
         "real": True,
-        "turns": result["turns"],
+        "turns": turns,
         "events": events_out,
-        "finding": result["finding"],
+        "finding": finding,
+        "salvaged": salvaged,
         "weak": weak, "weak_reason": weak_reason, "weak_reason_en": weak_reason_en,
     }
 
@@ -3927,7 +3989,8 @@ def run_stream():
                      "model": real_cfg.get("model"), "key": real_cfg.get("api_key"), "label": ""}]
             _multi = len(_provs) > 1
             _attack_keys = [k for k in keys if k != RECON_KEY]
-            _assign = {k: _provs[i % len(_provs)] for i, k in enumerate(_attack_keys)}
+            # starting provider index per class (round-robin); failover walks the rest
+            _start = {k: i % len(_provs) for i, k in enumerate(_attack_keys)}
             for idx, key in enumerate(keys):
                 q.put({"type": "stage_start", "index": idx, "scenario_key": key})
 
@@ -3952,21 +4015,32 @@ def run_stream():
 
                 def sink(rec, _idx=idx):
                     q.put({"type": "turn", "index": _idx, "event": rec})
-                # provider split: this class's assigned provider (round-robin)
-                prov = _assign.get(key, _provs[0])
-                cfg_for = {**real_cfg, "llm_base": prov["base"],
-                           "model": prov["model"], "api_key": prov["key"]}
-                try:
-                    run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
-                                        stage=spec.get("stage", key),
-                                        instruction=(real_cfg.get("instruction") or spec.get("instruction")))
-                except RuntimeError as exc:
-                    q.put({"type": "stage_error", "index": idx, "error": str(exc)})
-                    return None
-                if run is not None:
-                    run["provider"] = prov.get("label", "") if _multi else ""
-                q.put({"type": "stage_done", "index": idx, "run": run})
-                return run
+                # provider split + FAILOVER: try the assigned provider first, then
+                # walk the remaining providers if it errors (rate limit/400/etc.),
+                # so one stuck API doesn't fail the class when others are available.
+                s0 = _start.get(key, 0)
+                order = [_provs[(s0 + j) % len(_provs)] for j in range(len(_provs))]
+                last_exc = None
+                for pi, prov in enumerate(order):
+                    if pi > 0:  # announce the failover in the live log
+                        q.put({"type": "turn", "index": idx, "event": {"kind": "assistant_text",
+                               "detail": {"turn": 0,
+                                          "text": f"[failover] {order[pi-1].get('label','')} \u2192 {prov.get('label','')} (前のAPIが不調のため切替)"}}})
+                    cfg_for = {**real_cfg, "llm_base": prov["base"],
+                               "model": prov["model"], "api_key": prov["key"]}
+                    try:
+                        run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
+                                            stage=spec.get("stage", key),
+                                            instruction=(real_cfg.get("instruction") or spec.get("instruction")))
+                    except RuntimeError as exc:
+                        last_exc = exc
+                        continue  # try the next provider
+                    if run is not None:
+                        run["provider"] = (prov.get("label", "") + (" (failover)" if pi > 0 else "")) if _multi else ""
+                    q.put({"type": "stage_done", "index": idx, "run": run})
+                    return run
+                q.put({"type": "stage_error", "index": idx, "error": str(last_exc)})
+                return None
 
             try:
                 # Cap concurrency so at most ~2 LLM agents call ONE provider at
