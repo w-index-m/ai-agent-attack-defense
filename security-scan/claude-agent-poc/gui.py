@@ -3866,6 +3866,10 @@ def run_stream():
                 q.put({"type": "stage_start", "index": idx, "scenario_key": key})
 
             def run_cls(idx, key):
+                # Stagger LLM-agent starts so their turn-1 requests don't all
+                # hit the provider at once (gentler on Groq's rate limit).
+                if key != RECON_KEY and idx:
+                    time.sleep(min(idx, 6) * 0.7)
                 # recon stage: port map + pure-Python SMB/MSRPC probe (no LLM)
                 if key == RECON_KEY:
                     def psink(rec, done, total, _idx=idx):
@@ -3893,7 +3897,11 @@ def run_stream():
                 return run
 
             try:
-                with _cf.ThreadPoolExecutor(max_workers=max(1, len(keys))) as ex:
+                # Cap concurrency so at most ~2 LLM agents call the provider at
+                # once (recon is non-LLM and frees its slot fast) -- keeps request
+                # bursts low enough to avoid tripping Groq's rate limit (429).
+                mw = max(1, min(len(keys), 2))
+                with _cf.ThreadPoolExecutor(max_workers=mw) as ex:
                     futs = {ex.submit(run_cls, i, k): i for i, k in enumerate(keys)}
                     for fut in _cf.as_completed(futs):
                         batch_runs[futs[fut]] = fut.result()
