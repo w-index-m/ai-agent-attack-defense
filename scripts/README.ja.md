@@ -28,6 +28,7 @@ English: [`README.md`](README.md)
 | | `memory_poisoning_check.py` | エージェントのメモリファイルの汚染と、別セッションでの外向き通信を結びつける | R32 | なし |
 | | `port_scan_burst_check.py` | 接続ログから、1つのIPが多数のポートへ接続するポートスキャンを探す | R35 | なし |
 | | `privesc_enum_burst_check.py` | プロセス実行ログから、1つのセッションが数分で何種類もの権限昇格の下調べをする動き(linpeas等)を探す | R40 | なし |
+| | `gtfobins_shell_escape_check.py` | プロセス実行ログから、find・vim・less・awk・gdb などの普通のツールが空のシェルを開く動き(GTFOBins型)を探す。sudo経由やSUID/capabilities付きなら確度を上げる | R41 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
 | B. 版・CVEの確認 | `bind_version_check.py` | BIND 9 の版が 2026-10-21 の4件のCVEの対象か | R22 | 自ホスト(`--query` 時のみ能動) |
 | | `f5_bigip_apm_check.py` | BIG-IP APM の CVE-2026-94127 の対象か・侵害の兆候があるか(実機の bash で実行) | R23 | 自ホスト |
@@ -150,6 +151,12 @@ F・G は個別に書きます。
 - **入力**: プロセス実行(execve)イベント(JSON Lines)。auditd や Sysmon for Linux などから。
 - **例**: `python3 scripts/privesc_enum_burst_check.py --log-path exec.jsonl --min-categories 4 --window-seconds 300 --allow-parent lynis`
 - **詳しい説明**: [privesc-enum-burst-check-notes.md](../security-scan/privesc-enum-burst-check-notes.md)
+
+### `gtfobins_shell_escape_check.py`
+- **何をするか**: GTFOBins で Shell/Reverse shell の機能があると載っている正規のバイナリ(find・vim・less・awk・gdb・nmap・tar 等)が、コマンドを渡されていない「空の対話シェル」(`/bin/sh`・`bash -p`・`sh -c /bin/sh`)を起動したものを報告します。そのままなら medium、sudo 経由・SUID/SGID・危険な capabilities 付き・実効UIDだけ0、のどれかなら high です(R41。R40 の列挙の次の「実際にシェルを取る」段階)。
+- **入力**: プロセス実行(execve)イベント(JSON Lines)。auditd や Sysmon for Linux などから。祖先は `ancestors`・`grandparent_image` から、無ければ同じログの `pid`・`parent_process_id` をたどって補います。
+- **例**: `python3 scripts/gtfobins_shell_escape_check.py --log-path exec.jsonl --min-level high --allow-user opsadmin`
+- **詳しい説明**: [gtfobins-shell-escape-check-notes.md](../security-scan/gtfobins-shell-escape-check-notes.md)
 
 ### `cloud_audit_check.py` (**下書き・未検証**)
 - **何をするか**: 新しいアクセスキー・キーペアの作成、全員公開(allUsers)、owner/editor の付与、AI 系 API の有効化、クオータの引き上げ、ワークフロー実行の削除、同じIDの短時間の大量操作やドライランの連発を探します。表示の ID は `CLOUD-AWS-1` などの独自のもので、R 番号はまだありません。

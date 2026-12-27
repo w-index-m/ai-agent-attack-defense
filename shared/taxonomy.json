@@ -157,6 +157,10 @@
     "R40": {
       "kind": "detection",
       "name": "1つのセッション/プロセスグループから、短時間に、異なる種類のローカル権限昇格向けの列挙(SUID/SGID探索・書き込み可能パス探索・sudo -l・getcap・/etc/shadow等の読み取り・cron/タイマー一覧・認証情報ファイル探し・環境変数の吸い出し・クラウドメタデータ・コンテナ脱出の下調べ)が多数そろう(linpeas.sh等の侵入後列挙スクリプトの形。R3のホスト版。R7(既知ツールの起動)・R10(プロキシ側のメタデータ資格情報)・R21(結果としてのroot遷移)を置き換えず補完する、特定キャンペーン非依存の汎用ヒューリスティック)"
+    },
+    "R41": {
+      "kind": "detection",
+      "name": "正規のUnixバイナリ(GTFOBinsでShell/Reverse shellの機能があるfind・vim・less・awk・gdb・nmap・tar等)が、引数なしの対話シェルを起動する(GTFOBins型のシェル脱出・権限昇格)。sudo経由、またはSUID/SGID・capabilities付きの親なら確度を上げる(T1548.003/T1548.001)。R40(昇格前の列挙)の次の「実際にシェルを取る実行」を見るもので、R7(攻撃ツールの起動)・R8(Webサーバのシェル起動)・R21(UID 0への遷移)を置き換えず補完する、特定キャンペーン非依存の汎用ヒューリスティック"
     }
   },
   "governance_events": {
@@ -429,6 +433,12 @@
       "R40": {
         "sigma": true,
         "datadog": true,
+        "elastic": false,
+        "falco": false
+      },
+      "R41": {
+        "sigma": true,
+        "datadog": false,
         "elastic": false,
         "falco": false
       }

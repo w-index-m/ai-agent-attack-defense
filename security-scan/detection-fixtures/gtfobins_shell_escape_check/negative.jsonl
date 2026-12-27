@@ -1,0 +1,14 @@
+{"ts": 1767100000, "pid": "101", "parent_process_id": "100", "image": "/bin/sh", "command_line": ["/bin/sh", "-c", "make -j4"], "parent_image": "/usr/bin/vim", "uid": 1001, "euid": 1001, "user": "dev"}
+{"ts": 1767100001, "pid": "102", "parent_process_id": "100", "image": "/bin/sh", "command_line": "/bin/sh ./rotate.sh /var/log/app", "parent_image": "/usr/bin/find", "uid": 1001, "euid": 1001, "user": "dev"}
+{"ts": 1767100002, "pid": "201", "parent_process_id": "200", "image": "/usr/bin/apt-get", "command_line": "apt-get update", "parent_image": "/usr/bin/sudo", "uid": 0, "euid": 0, "user": "ops"}
+{"ts": 1767100003, "pid": "202", "parent_process_id": "201", "image": "/bin/sh", "command_line": "sh -c 'if [ -x /usr/lib/cnf-update-db ]; then /usr/lib/cnf-update-db; fi'", "parent_image": "/usr/bin/apt-get", "uid": 0, "euid": 0, "user": "ops"}
+{"ts": 1767100004, "pid": "301", "parent_process_id": "300", "image": "/bin/bash", "command_line": "bash ./nightly-job.sh", "parent_image": "/usr/bin/timeout", "uid": 1001, "euid": 1001, "user": "batch"}
+{"ts": 1767100005, "pid": "302", "parent_process_id": "300", "image": "/bin/bash", "command_line": "bash", "parent_image": "/usr/bin/nohup", "uid": 1001, "euid": 1001, "user": "batch"}
+{"ts": 1767100006, "pid": "401", "parent_process_id": "400", "image": "/usr/bin/zsh", "command_line": "-zsh", "parent_image": "/usr/bin/tmux", "uid": 1001, "euid": 1001, "user": "dev"}
+{"ts": 1767100007, "pid": "402", "parent_process_id": "400", "image": "/bin/bash", "command_line": "/bin/bash", "parent_image": "/usr/bin/python3", "uid": 1001, "euid": 1001, "user": "dev"}
+{"ts": 1767100008, "pid": "501", "parent_process_id": "500", "image": "/bin/bash", "command_line": "-bash", "parent_image": "/usr/sbin/sshd", "uid": 1001, "euid": 1001, "user": "dev"}
+{"ts": 1767100009, "pid": "502", "parent_process_id": "500", "image": "/bin/bash", "command_line": "/bin/bash", "parent_image": "/usr/bin/sudo", "uid": 0, "euid": 0, "user": "ops"}
+{"ts": 1767100010, "pid": "503", "parent_process_id": "502", "image": "/bin/sh", "command_line": "/bin/sh", "parent_image": "/bin/bash", "uid": 0, "euid": 0, "user": "ops"}
+{"ts": 1767100011, "pid": "601", "parent_process_id": "600", "image": "/bin/sh", "command_line": ["/bin/sh", "-c", "exec ./a.out --test"], "parent_image": "/usr/bin/gdb", "uid": 1001, "euid": 1001, "user": "dev"}
+{"ts": 1767100012, "pid": "701", "parent_process_id": "700", "image": "/bin/sh", "command_line": ["/bin/sh", "-c", "/bin/sh"], "parent_image": "/usr/bin/vim", "uid": 1007, "euid": 1007, "user": "devuser"}
+{"ts": 1767100013, "pid": "801", "parent_process_id": "800", "image": "/bin/sh", "command_line": "sh -c 'git diff | less'", "parent_image": "/usr/bin/git", "uid": 1001, "euid": 1001, "user": "dev"}

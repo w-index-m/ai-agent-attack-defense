@@ -1,0 +1,9 @@
+{"ts": 1767000000, "pid": "1100", "parent_process_id": "1000", "image": "/usr/bin/sudo", "command_line": "sudo /usr/bin/find /var/log -name x", "parent_image": "/bin/bash", "uid": 1001, "euid": 0, "user": "labuser"}
+{"ts": 1767000001, "pid": "1101", "parent_process_id": "1100", "image": "/usr/bin/find", "command_line": "/usr/bin/find /var/log -name x", "parent_image": "/usr/bin/sudo", "uid": 0, "euid": 0, "user": "labuser"}
+{"ts": 1767000002, "pid": "1102", "parent_process_id": "1101", "image": "/bin/sh", "command_line": "/bin/sh", "parent_image": "/usr/bin/find", "uid": 0, "euid": 0, "user": "labuser"}
+{"ts": 1767000100, "pid": "2100", "parent_process_id": "2000", "image": "/usr/bin/env", "command_line": "/usr/bin/env", "parent_image": "/bin/bash", "uid": 1002, "euid": 0, "user": "labuser2"}
+{"ts": 1767000101, "pid": "2101", "parent_process_id": "2100", "image": "/bin/sh", "command_line": "/bin/sh -p", "parent_image": "/usr/bin/env", "uid": 1002, "euid": 0, "user": "labuser2"}
+{"ts": 1767000200, "pid": "3101", "parent_process_id": "3100", "image": "/bin/bash", "command_line": "/bin/bash", "parent_image": "/usr/bin/python3.11", "parent_caps": "cap_setuid+ep", "uid": 1003, "euid": 1003, "user": "labuser3"}
+{"ts": 1767000300, "pid": "4101", "parent_process_id": "4100", "image": "/bin/sh", "command_line": ["/bin/sh", "-c", "/bin/sh"], "parent_image": "/usr/bin/less", "ancestors": ["/bin/rbash"], "uid": 1004, "euid": 1004, "user": "kioskuser"}
+{"ts": 1767000400, "pid": "5101", "parent_process_id": "5100", "image": "/usr/bin/dash", "command_line": "sh -c 'exec /bin/sh -i 0<&2 1>&2'", "parent_image": "/usr/bin/awk", "uid": 1005, "euid": 1005, "user": "labuser5"}
+{"ts": 1767000500, "pid": "6101", "parent_process_id": "6100", "image": "/bin/bash", "command_line": "bash -i", "parent_image": "/usr/bin/vim.basic", "grandparent_image": "/usr/bin/sudo", "uid": 0, "euid": 0, "user": "labuser6"}
