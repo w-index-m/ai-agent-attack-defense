@@ -1,6 +1,6 @@
 # ai-agent-attack-defense(日本語)
 
-**自律型AIエージェント攻撃を“検知する”ためのオープンな防御パック**です。露出確認・トリアージと、**48本の検知ルール(R1–R48)** を、**MITRE ATT&CK / ATLAS** と **OWASP Top 10 for LLM** に対応づけ、*予防 → 検知 → 応答 → 復旧* で整理しています。検知・防御の設計に限定。
+**自律型AIエージェント攻撃を“検知する”ためのオープンな防御パック**です。露出確認・トリアージと、**50本の検知ルール(R1–R50)** を、**MITRE ATT&CK / ATLAS** と **OWASP Top 10 for LLM** に対応づけ、*予防 → 検知 → 応答 → 復旧* で整理しています。検知・防御の設計に限定。
 **自分が所有している、または許可を得た対象にのみ使用してください。**
 
 English: [README.md](README.md)
@@ -8,7 +8,7 @@ English: [README.md](README.md)
 ## このリポジトリは何か
 
 - 出発点は、オンライン小売を狙った AI エージェント攻撃(Strix / Cairn / Hermes)についての Gambit Security レポート(2026-09-22)。そこから周辺の攻撃にも広げてきました。
-- 中身は3つ: その攻撃と周辺の攻撃を捉える**検知ルール**(R1–R48。Sigma / Falco / Datadog / Elastic)、自分のログや版数を読むだけの**小さな確認スクリプト**、本物の AI 攻撃エージェントをサンドボックスで動かして**何が痕跡に残るかを見た記録**。
+- 中身は3つ: その攻撃と周辺の攻撃を捉える**検知ルール**(R1–R50。Sigma / Falco / Datadog / Elastic)、自分のログや版数を読むだけの**小さな確認スクリプト**、本物の AI 攻撃エージェントをサンドボックスで動かして**何が痕跡に残るかを見た記録**。
 - 攻撃の手順や、安全機構を回避する方法は含みません。
 
 ## AI攻撃エージェントの「2つの型」
@@ -23,9 +23,9 @@ English: [README.md](README.md)
 
 どちらも、LLM は「次に何を試すか」を決めるだけで、実際の処理は普通のプログラムが行います。だから検知ルールは「AI かどうか」ではなく、ログに出る挙動を見ています。上の対応は設計上の見込みで、実際に検知させた結果ではありません。
 
-## 検知ルール R1–R48 の全体像
+## 検知ルール R1–R50 の全体像
 
-![検知ルール R1–R48: 攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6 がそれらを束ねる様子](docs/figures/detection-rules-overview.ja.png)
+![検知ルール R1–R50: 攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6 がそれらを束ねる様子](docs/figures/detection-rules-overview.ja.png)
 
 - 全ルールの「見るログ・確かさ・調べるスクリプト」の一覧: [`docs/detection-rules-overview.ja.md`](docs/detection-rules-overview.ja.md)
 - 同じ内容のスライド: [`docs/slides/detection-rules-overview.pptx`](docs/slides/detection-rules-overview.pptx)
@@ -73,7 +73,7 @@ AI エージェント攻撃ツール(Strix / Cairn / Hermes、および周辺の
 
 - **統合ダッシュボード** `security-scan/dashboard.html` … 攻撃エージェントの俯瞰・検知カバレッジ・予防策を1枚に(オフライン完結)。
 - **防御・検知ノート** `security-scan/defense-detection-notes.md` … 偵察/侵入/統括の各段の観測点と、検知ルール・MITRE ATT&CK 対応・トリアージ。
-- **検知ルール** `security-scan/detections/` … R1–R48 の実装(Sigma / Falco / Datadog / Elastic。形式ごとの対応は同フォルダの README の表)。
+- **検知ルール** `security-scan/detections/` … R1–R50 の実装(Sigma / Falco / Datadog / Elastic。形式ごとの対応は同フォルダの README の表)。
 - **系統図** `security-scan/lineage.md` … 起点 URL →ツール要素→検知→防御のたどり(GitHub 上で図が描画されます)。
 - **Cairn 認可ラボ** `security-scan/cairn-lab/` … 自分の隔離ラボで動かすためのランブックと設定(攻撃なし mock 検証つき)。
 - **Strix ローカル実行 PoC** `security-scan/strix-local-poc/`。

@@ -578,6 +578,24 @@
    "script": "cms_attack_check.py",
    "ja": "Magento CosmicSting",
    "en": "Magento CosmicSting"
+  },
+  {
+   "id": "R49",
+   "group": "exploit",
+   "log": "web",
+   "gate": 3,
+   "script": "cms_attack_check.py",
+   "ja": "Movable Type XML-RPC",
+   "en": "Movable Type XML-RPC"
+  },
+  {
+   "id": "R50",
+   "group": "exploit",
+   "log": "web",
+   "gate": 3,
+   "script": "cms_attack_check.py",
+   "ja": "Movable Type ウィザード",
+   "en": "Movable Type wizard"
   }
  ]
 }

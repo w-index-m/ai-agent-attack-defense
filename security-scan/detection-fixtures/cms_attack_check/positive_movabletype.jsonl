@@ -1,0 +1,10 @@
+{"ts": 1798369200, "src_ip": "192.0.2.66", "method": "POST", "path": "/cgi-bin/mt/mt-xmlrpc.cgi", "status": 200, "user_agent": "python-requests/2.31", "request_body": "<?xml version=\"1.0\"?><methodCall><methodName>mt.handler_to_coderef</methodName><params><param><value><base64>REDACTED</base64></value></param></params></methodCall>"}
+{"ts": 1798369205, "src_ip": "198.51.100.77", "method": "POST", "path": "/mt/mt-xmlrpc.cgi", "status": 200, "user_agent": "curl/8.5.0"}
+{"ts": 1798369220, "src_ip": "203.0.113.88", "method": "GET", "path": "/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369223, "src_ip": "203.0.113.88", "method": "GET", "path": "/cgi_bin/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369226, "src_ip": "203.0.113.88", "method": "GET", "path": "/cgi/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369229, "src_ip": "203.0.113.88", "method": "GET", "path": "/jp/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369232, "src_ip": "203.0.113.88", "method": "GET", "path": "/blog/mt/mt-xmlrpc.cgi", "status": 200, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369260, "src_ip": "198.51.100.90", "method": "GET", "path": "/mt/mt-wizard.cgi", "status": 200, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369262, "src_ip": "198.51.100.90", "method": "POST", "path": "/mt/mt-wizard.cgi", "status": 200, "user_agent": "Mozilla/5.0", "request_body": "__mode=REDACTED"}
+{"ts": 1798369270, "src_ip": "198.51.100.91", "method": "GET", "path": "/cms/mt-wizard.cgi", "status": 404, "user_agent": "Mozilla/5.0"}

@@ -1,0 +1,83 @@
+title: Movable Type install wizard POST (CVE-2026-125615, CISA KEV 2026-12-23)
+id: 36f42d58-8d83-48d1-a57d-230f3ee6bbb1
+status: stable
+description: >
+  CVE-2026-125615 (CISA KEV 2026-12-23, CWE-78): an unauthenticated OS
+  command injection in mt-wizard.cgi, the Movable Type install wizard. Six
+  Apart reported attacks already seen when it shipped the fix on
+  2026-12-01. Affected: 9.3.1 / 9.0.11 / 8.8.7 and earlier, Premium
+  9.3.1 / 9.0.11 / 2.19 and earlier, and every EOL version from 3.3.
+  Fixed: 9.3.2 / 9.0.12 / 8.8.8, Premium 9.3.2 / 9.0.12 / 2.20.
+
+  The wizard is used once, at first install (upgrades go through
+  mt-upgrade.cgi). A running site has almost no reason to receive any
+  request for it, and the vendor's workaround is to delete the file (not
+  just remove the execute bit, since some servers run it anyway). The
+  vendor tells administrators to look for suspicious requests to
+  mt-wizard.cgi in the access log but publishes no request marker, so this
+  rule looks at the request to the file itself. A POST is high; any other
+  request is medium (the next document). A 2xx answer means the file is
+  still there.
+
+  The list is kept in security-scan/cms-known-exploit-endpoints.json
+  (entries with rule R50); tools/check_consistency.py checks this file
+  against it.
+references:
+  - https://www.sixapart.jp/movabletype/news/2026/12/01-1100.html
+  - https://github.com/cisagov/kev-data
+  - ../../movabletype-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_wizard_post:
+    cs-method: POST
+    cs-uri-stem|endswith: '/mt-wizard.cgi'
+  condition: selection_wizard_post
+fields:
+  - src_ip
+  - cs-uri-stem
+  - sc-status
+  - cs-user-agent
+falsepositives:
+  - A fresh install in progress, by the person installing it. Allowlist that source for the install window only.
+level: high
+tags:
+  - attack.initial_access
+  - attack.t1190
+  - attack.execution
+  - attack.t1059
+---
+title: Movable Type install wizard requested on a running site (CVE-2026-125615 probe or leftover file)
+id: 9af35cca-10da-4fb0-8b51-755139fa9d04
+status: experimental
+description: >
+  Any request for mt-wizard.cgi that is not a POST. Scanners look for the
+  file before they attack it. A 404 means it is gone (the vendor's
+  workaround); a 200 means it is still there and should be deleted or
+  the site updated to a fixed version.
+references:
+  - https://www.sixapart.jp/movabletype/news/2026/12/01-1100.html
+  - ../../movabletype-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_wizard:
+    cs-uri-stem|endswith: '/mt-wizard.cgi'
+  filter_post:
+    cs-method: POST
+  condition: selection_wizard and not filter_post
+fields:
+  - src_ip
+  - cs-method
+  - cs-uri-stem
+  - sc-status
+falsepositives:
+  - A fresh install in progress, by the person installing it.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595.002

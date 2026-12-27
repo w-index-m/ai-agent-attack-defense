@@ -1,0 +1,149 @@
+title: Movable Type XML-RPC API remote command execution request (CVE-2021-20837, needs request body)
+id: 77be5599-aa1e-4806-9050-8743532c2a2d
+status: stable
+description: >
+  CVE-2021-20837 (JVN#41119755, CVSS 9.8, not in CISA KEV): an
+  unauthenticated OS command injection in the Movable Type XML-RPC API,
+  reached by a POST to mt-xmlrpc.cgi. Movable Type 7 r.5004, 6.8.4,
+  Premium 1.48 and earlier, including EOL versions from 4.0 (fixed in
+  7 r.5005 / 6.8.5 / Premium 1.49). JVN and Japan's National Police
+  Agency reported attacks from November 2021 that placed suspicious files
+  in the public directory; SANS ISC saw scans that asked for
+  mt-xmlrpc.cgi under several directories with the XML-RPC methodName
+  mt.handler_to_coderef and a base64 value that wrote a PHP backdoor.
+
+  mt.handler_to_coderef is an internal Movable Type function name, not one
+  of the published XML-RPC methods that blog editors send (metaWeblog.*,
+  blogger.*, mt.getCategoryList and the like). Seeing it in the body is
+  the high-confidence shape. This needs a WAF or reverse proxy that records
+  the request body (field request_body below); plain access logs cannot
+  see it. The next document is the weaker form for access logs.
+
+  The list is kept in security-scan/cms-known-exploit-endpoints.json
+  (entries with rule R49); tools/check_consistency.py checks this file
+  against it. No payload is reproduced here.
+references:
+  - https://jvn.jp/en/jp/JVN41119755/
+  - https://nvd.nist.gov/vuln/detail/CVE-2021-20837
+  - https://www.npa.go.jp/bureau/cyber/koho/detect/20211217.html
+  - https://isc.sans.edu/diary/Scans+for+Movable+Type+Vulnerability+%28CVE-2021-20837%29/28454
+  - ../../movabletype-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_xmlrpc:
+    cs-uri-stem|endswith: '/mt-xmlrpc.cgi'
+  selection_internal_method:
+    request_body|contains: 'mt.handler_to_coderef'
+  condition: selection_xmlrpc and selection_internal_method
+fields:
+  - src_ip
+  - cs-method
+  - cs-uri-stem
+  - sc-status
+  - request_body
+falsepositives:
+  - None expected. Real XML-RPC clients do not call this internal function.
+level: high
+tags:
+  - attack.initial_access
+  - attack.t1190
+  - attack.execution
+  - attack.t1059
+---
+title: Movable Type XML-RPC API POST (CVE-2021-20837 / CVE-2022-38078 entry point, access logs)
+id: a4663c1c-8845-476e-9d09-a9fa497c8db0
+status: experimental
+description: >
+  The weaker form of the rule above, for access logs without the body: any
+  POST to mt-xmlrpc.cgi. Both CVE-2021-20837 (exploited) and
+  CVE-2022-38078 (JVN#57728859, arbitrary Perl execution, up to
+  7 r.5202 / 6.8.6 / Premium 1.52, no exploitation reported) come in this
+  way. Blog editors and integrations that publish over XML-RPC also POST
+  here, so this is medium; if nothing on the site uses XML-RPC, JVN's
+  workaround is to delete mt-xmlrpc.cgi or remove its execute permission.
+  Under PSGI the script may be renamed with XMLRPCScript, and then this
+  name does not appear.
+references:
+  - https://jvn.jp/en/jp/JVN41119755/
+  - https://jvn.jp/en/jp/JVN57728859/
+  - ../../movabletype-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_xmlrpc_post:
+    cs-method: POST
+    cs-uri-stem|endswith: '/mt-xmlrpc.cgi'
+  condition: selection_xmlrpc_post
+fields:
+  - src_ip
+  - cs-uri-stem
+  - sc-status
+  - cs-user-agent
+falsepositives:
+  - Blog editing software or services that post over XML-RPC. Allowlist their source addresses (cms_attack_check.py --allow-src).
+level: medium
+tags:
+  - attack.initial_access
+  - attack.t1190
+---
+title: Movable Type mt-xmlrpc.cgi request (event rule for the R49 directory-guessing correlation below)
+id: 40d51546-bde8-4706-838d-771ee26c818f
+name: r49_movabletype_xmlrpc_request
+status: experimental
+description: >
+  Any request for mt-xmlrpc.cgi. On its own it says nothing; the
+  correlation below looks for one source trying it under several
+  directories.
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_xmlrpc_any:
+    cs-uri-stem|endswith: '/mt-xmlrpc.cgi'
+  condition: selection_xmlrpc_any
+fields:
+  - src_ip
+  - cs-uri-stem
+  - sc-status
+falsepositives:
+  - Normal XML-RPC use always asks for one path; see the correlation.
+level: informational
+tags:
+  - attack.reconnaissance
+  - attack.t1595.003
+---
+title: Movable Type mt-xmlrpc.cgi looked for under 3 or more directories by one source within 10 minutes
+id: c039edbc-4663-4c12-9a57-a649cf5bb6cb
+status: experimental
+description: >
+  Movable Type is installed in a different directory on each site, so
+  scanners ask for the same CGI under many guesses (SANS ISC saw /mt/,
+  /cgi_bin/mt/, /cgi/mt/, /jp/mt/ and /blog/mt/). Sigma correlation
+  (value_count of the path per source) over the event rule above.
+  Defaults match scripts/cms_attack_check.py (--mt-scan-prefixes 3,
+  --mt-scan-window 600). Mostly 404s; a 200 among them is where Movable
+  Type really is.
+author: ai-agent-attack-defense
+date: 2026-12-27
+correlation:
+  type: value_count
+  rules:
+    - r49_movabletype_xmlrpc_request
+  group-by:
+    - src_ip
+  timespan: 10m
+  condition:
+    gte: 3
+    field: cs-uri-stem
+falsepositives:
+  - Your own vulnerability scanner. Allowlist it.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595.003

@@ -5,7 +5,7 @@
 対象は2種類、security-scan/detection-fixtures/<スクリプト名>/配下の合成ログ(positive.*/
 negative.*)に対して実行する:
 
-  1. R1-R48系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
+  1. R1-R50系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
      スクリプト17本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
   2. CVEバージョン照合系の「--log-path/--outでSARIFを書き出す」スクリプト8本: これらは
      設計上、終了コードが常に0(確認専用で、何を見つけてもCIを止めない)なので、代わりに
@@ -51,7 +51,7 @@ def run(args: list[str]) -> tuple[int, str]:
 
 
 # --------------------------------------------------------------------------
-# 1. 終了コード(0/1)で判定するスクリプト(R1-R48系)
+# 1. 終了コード(0/1)で判定するスクリプト(R1-R50系)
 # --------------------------------------------------------------------------
 
 # (スクリプト名, positive/negativeに追加で渡すCLI引数)
@@ -79,7 +79,7 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     # R41。negative.jsonl には、開発者が自分の vim から :sh で空のシェルを開いた正規の操作
     # (user=devuser)が入っており、--allow-user で除外できることも合わせて確かめる
     ("gtfobins_shell_escape_check", ["--allow-user", "devuser"]),
-    # R42-R48(WordPress・Drupal・Joomla・Magento)。negative.jsonl には、正規の pingback 検証2件(参考表示=low のみ)・
+    # R42-R50(WordPress・Drupal・Joomla・Magento・Movable Type)。negative.jsonl には、正規の pingback 検証2件(参考表示=low のみ)・
     # ブロックエディタの /wp/v2/users(_locale=user)・Drupal の正規のAJAX・トラバーサルの無い
     # Duplicator のダウンロード等が入っており、既定の --min-level medium で該当なしになることを確かめる
     ("cms_attack_check", []),
@@ -140,6 +140,13 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
      ["[R42] medium", "[R44-author] medium", "[R46] high", "[R45] high", "応答 404=下見か防御済み"]),
     # R46: WAF が本文を記録している時、Drupalgeddon2 の本文側の印(# で始まる Form API のキー)を拾えるか
     ("cms_attack_check", [], "positive_body.jsonl", ["[R46] high", "CVE-2018-7600"]),
+    # R49/R50(Movable Type): 本文の内部関数名(high)・本文の無い POST(medium)・複数ディレクトリの探り(R49-scan)・
+    # インストールウィザードへの POST(high)と GET(medium)。negative.jsonl には管理画面・検索・コメント・Data API・
+    # mt-upgrade.cgi・ファイル名を含む記事の URL・2ディレクトリだけの探り・窓(10分)の外に散った探りが入っている
+    ("cms_attack_check", [], "positive_movabletype.jsonl",
+     ["[R49] high", "[R49] medium", "[R49-scan] medium", "[R50] high", "[R50] medium",
+      "CVE-2021-20837", "CVE-2022-38078", "CVE-2026-125615", "KEV 2026-12-23"]),
+    ("cms_attack_check", [], "positive_movabletype_combined.log", ["[R49] medium", "[R49-scan] medium", "[R50] high"]),
 ]
 
 

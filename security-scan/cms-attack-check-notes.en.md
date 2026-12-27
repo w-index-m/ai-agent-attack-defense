@@ -2,6 +2,8 @@
 
 日本語: [`cms-attack-check-notes.md`](cms-attack-check-notes.md)
 
+Movable Type (R49, R50) is checked by the same script; its notes are in [`movabletype-attack-check-notes.en.md`](movabletype-attack-check-notes.en.md).
+
 ## Why
 
 Until now the WordPress coverage in this repository was R13 (the wp2shell chain on core's REST batch API) and R3 (many 401/403/404 on `/wp-login.php` and `/wp-admin/`). Several everyday attacks showed up in neither:

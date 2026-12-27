@@ -2,6 +2,8 @@
 
 English: [`cms-attack-check-notes.en.md`](cms-attack-check-notes.en.md)
 
+Movable Type(R49・R50)は同じスクリプトで見るが、説明は [`movabletype-attack-check-notes.md`](movabletype-attack-check-notes.md) に分けた。
+
 ## 経緯
 
 このリポジトリの WordPress 向けの検知は、R13(コアの REST バッチ API を突く wp2shell)と、
