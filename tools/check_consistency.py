@@ -14,6 +14,7 @@
   5. R1–R8 が detections/README.md と defense-detection-notes.md に記載されているか
   6. ガバナンス G1–G6 の説明が、defense-detection-notes.md §7.3 の表と一致するか
   7. R41 の Sigma の親バイナリ一覧が security-scan/gtfobins-shell-binaries.json と一致するか
+  8. R45–R48 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて対応する Sigma にあるか
 
 標準ライブラリだけで動く（Python 3.8+）。外部ネットワークもサブプロセスも使わない。
     python3 -I tools/check_consistency.py
@@ -180,6 +181,30 @@ def main():
                 errors.append("r41_gtfobins_shell_escape.yml(%d番目の文書): 子シェル(Image)の一覧が child_shells と一致しません。" % (i + 1))
         if len(docs) >= 2 and yaml_lists(docs[1], "GrandparentImage|endswith") != [want_elev]:
             errors.append("r41_gtfobins_shell_escape.yml(sudo の文書): GrandparentImage の一覧が elevators と一致しません。")
+
+    # 8. R45–R48 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて Sigma にあるか ---
+    #    (一覧を唯一の定義とし、cms_attack_check.py もこれを読む。各項目の rule(R45〜R48)に対応する
+    #     r{番号}_*.yml と比べる。Sigma の contains は大文字小文字を区別しないので、小文字にそろえる)
+    cms_json = rp("security-scan", "cms-known-exploit-endpoints.json")
+    if os.path.exists(cms_json):
+        for entry in json.loads(read(cms_json))["entries"]:
+            rule = entry.get("rule", "")
+            files = glob.glob(rp("security-scan", "detections", "sigma", "%s_*.yml" % rule.lower()))
+            if rule not in catalog or len(files) != 1:
+                errors.append("cms-known-exploit-endpoints.json: %s の rule %r に対応する Sigma(r番号_*.yml)が1つに決まりません。" % (entry["id"], rule))
+                continue
+            text = read(files[0])
+            # 値として書いた文字列だけを拾う(`key: '...'` と `- '...'`。説明文の ' は拾わない)
+            sigma_strings = {v.lower() for v in re.findall(r"(?:^\s*-\s*|:\s+)'([^']*)'\s*$", text, re.M)}
+            name = os.path.basename(files[0])
+            for alt in entry["match"]:
+                for key in ("target_any", "target_all", "body_any", "body_all", "ua_any"):
+                    for needle in alt.get(key, []):
+                        if needle.lower() not in sigma_strings:
+                            errors.append("%s: 一覧の %s(%s)の %r がありません。" % (name, entry["id"], key, needle))
+            for cve in entry["cve"]:
+                if cve.lower() not in text.lower():
+                    errors.append("%s: 一覧の %s がルールの説明にありません。" % (name, cve))
 
     # 結果 --------------------------------------------------------------------
     if errors:

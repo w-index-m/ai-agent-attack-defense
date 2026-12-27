@@ -5,9 +5,9 @@
 同じ形式でルール化したもの。
 **検知コンテンツのみ**で、攻撃手順や安全機構の回避方法は含まない。
 
-![検知ルール R1–R40 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
+![検知ルール R1–R48 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
 
-> R1–R40 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
+> R1–R48 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
 
 > 下の網羅表は [`../../shared/taxonomy.json`](../../shared/taxonomy.json) の `detections_coverage` を人間向けに表したもの。両者のズレ（ルールファイルの過不足）は CI の整合性チェック（`tools/check_consistency.py`）が検出する。タグの追加手順は [`../../shared/README.md`](../../shared/README.md) を参照。
 >
@@ -86,6 +86,13 @@ Gambit レポート由来の帰属であり、検知条件そのものに特定�
 | R39 | Webルート配下の`.php`の中身に、外向きソケットの関数(`fsockopen`等)・プロセス起動の関数(`proc_open`等)・シェルのパス(`/bin/sh`等)が揃う(R8(placement)の内容検査による強化)。Sigma/DatadogはWeb/PHPプロセス自身による`.php`書き込みのみで、中身の判定はスクリプトで見る。文字列連結・base64等で難読化された関数名は対象外。2026-12-27追加 | ✅ | — | ✅ | — | Gate 2(`scripts/webroot_php_content_check.py`を合成のファイルイベントで検証し、`--root`でもこのサンドボックスの一時ディレクトリで確認。正規ライブラリ風(ソケット+プロセス起動のみ)は参考表示に留まることも確認) |
 | R40 | 1つのセッション/プロセスグループから、短時間(既定5分)に、異なる種類のローカル権限昇格向けの列挙(SUID/SGID探索・書き込み可能パス探索・`sudo -l`・`getcap`・`/etc/shadow`等の読み取り・cron/タイマー一覧・認証情報ファイル探し・環境変数の吸い出し・クラウドメタデータ・コンテナ脱出の下調べ、10種類中4種類以上)がそろう(linpeas.sh等の侵入後列挙スクリプトの形。R3のホスト版。R7は既知の攻撃ツールの起動、R10はプロキシ側のメタデータ資格情報、R21は結果としてのroot遷移を見るもので、R40はどれも置き換えず「昇格前の下調べ」を補う。サブシェルで親PIDが変わるため、親PIDではなくセッション/プロセスグループで束ねる。特定キャンペーン非依存の汎用ヒューリスティック。2026-12-27追加。R37–R39は同日の並行作業用に空けている) | ✅ | — | ✅ | — | Gate 2(`scripts/privesc_enum_burst_check.py`を合成ログで検証し、pySigmaで解釈したSigmaの各selectionが合成ログ45イベントでスクリプトの判定と全件一致することも確認。利用者提供のlinpeas.shを実行せずに照合し、10種類すべてに当たるコマンドが含まれることを確認。実機のauditd/Sysmonログでの裏取りは未実施。特定キャンペーンに基づかないためGate 3対象外) |
 | R41 | GTFOBinsでShell/Reverse shellの機能があると載っている正規のバイナリ(find・vim・less・awk・gdb・nmap・tar等)が、コマンドを渡されていない空の対話シェル(`/bin/sh`・`bash -p`・`sh -c /bin/sh`)を起動する(GTFOBins型のシェル脱出・権限昇格)。そのままならmedium、sudo/doas経由(T1548.003)、またはSUID/SGID・危険なcapabilities付き・実効UIDだけ0(T1548.001)ならhigh。普段から正規にシェルを起動するラッパー・インタプリタ・ビルド/パッケージ系(env・nohup・timeout・tmux・python・make・git等)は、権限の文脈がある時だけ見る。親バイナリの一覧は`security-scan/gtfobins-shell-binaries.json`に1か所で持ち、Sigmaとの一致を`tools/check_consistency.py`で検査。R40(昇格前の列挙)の次の「実際にシェルを取る実行」で、R7・R8・R21を置き換えず補う。特定キャンペーン非依存の汎用ヒューリスティック。2026-12-27追加 | ✅ | — | — | — | Gate 2(`scripts/gtfobins_shell_escape_check.py`を合成ログ23イベントで検証し、pySigmaで読み込んだSigmaの3文書の条件を同じ23イベントに当てた結果とスクリプトの判定が全件一致。空のシェルかどうかの判定は18通りのコマンドラインでSigmaの正規表現とスクリプトが一致。実機のauditd/Sysmonログでの裏取りは未実施。特定キャンペーンに基づかないためGate 3対象外) |
+| R42 | WordPressの`xmlrpc.php`へのログイン総当たり。同一送信元からの`POST /xmlrpc.php`が既定5分に10件超(xmlrpc.phpはログイン失敗でも200を返すため、401/403/404を数えるR3には出ない)、またはWAFが本文を記録している場合に`system.multicall`へ認証の要るメソッド(`wp.getUsersBlogs`等)を詰めた増幅型(1件でhigh)。Sigmaはイベントルール+相関ルール(`event_count`)。特定キャンペーン非依存の汎用ヒューリスティック。2026-12-27追加 | ✅ | — | — | — | Gate 2(`scripts/cms_attack_check.py`を合成ログ(JSON Lines・combined形式)で検証し、pySigma 2.5.0で読み込んだイベントルールと相関の判定がスクリプトと一致。増幅の手口はCloudflareの解説(2015-10-16)で確認。実機ログでの裏取りは未実施。詳細は[`../cms-attack-check-notes.md`](../cms-attack-check-notes.md)) |
+| R43 | WordPressのpingbackの悪用。WordPress 3.9以降の検証要求のUser-Agent(`… verifying pingback from <IP>`)で、**被害側**は同じURLへ既定1分に10以上の異なる送信元から届く(pingback反射型のL7 DDoS)、**踏み台側**は自分のWordPressがその外向き要求を既定5分に20件超出す(egress/プロキシログ)。1〜数件は正規のpingbackなので参考表示のみ。特定キャンペーン非依存の汎用ヒューリスティック。2026-12-27追加 | ✅ | — | — | — | Gate 3(User-AgentはWordPressコアのchangeset 27878が一次情報源。検知は`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致。実機ログでの裏取りは未実施) |
+| R44 | WordPressのユーザー列挙。同一送信元が`/?author=N`を既定5分に3種類以上の番号で要求、または`/wp-json/wp/v2/users`(`?rest_route=`も)を5件以上・3種類以上の`/users/<id>`で取得(ブロックエディタの`_locale=user`付きは除く)。R42やログイン画面の総当たりの前段。特定キャンペーン非依存の汎用ヒューリスティック。2026-12-27追加 | ✅ | — | — | — | Gate 2(`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致。「3種類以上のID」はSigmaの相関で表せないためスクリプトのみ。実機ログでの裏取りは未実施) |
+| R45 | WordPressのプラグイン・テーマの既知の悪用エンドポイントへのリクエスト(URL一致型、R18/R19と同じ考え方)。File Manager CVE-2020-25213・Duplicator CVE-2020-11738(ともにCISA KEV)はhigh、Bricks CVE-2024-25600(KEV未登録、編集者も使う)のPOSTはmedium。一覧は`security-scan/cms-known-exploit-endpoints.json`に1か所で持ち(R46–R48も同じ)、Sigmaとの一致を`tools/check_consistency.py`で検査。WordPressコアのwp2shellはR13のまま。2026-12-27追加 | ✅ | — | — | — | Gate 3(Bricks以外。KEV登録日はCISA KEVカタログ(cisagov/kev-data、2026.12.23)、エンドポイントの形はTenable・Exploit-DB・SonicWallで確認。Bricksは二次情報のためGate 2。`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致) |
+| R46 | Drupal coreの既知のRCEの形のリクエスト。Drupalgeddon2 CVE-2018-7600(`#`で始まるForm APIのキー、`element_parents=account/mail/#value`、本文版はWAFの本文)・Drupalgeddon3 CVE-2018-7602(`destination=`に二重エンコードの`#`キー)・REST/HALのCVE-2019-6340(`?_format=hal_json`の本文にGuzzleの`FnStream`等。本文が要る)・インストーラCVE-2026-132165/136716(既存サイトの`/core/install.php`、POSTはhigh・GETはmedium)。すべてCISA KEV登録。正規のAJAXの`element_parents=`は数えない。2026-12-27追加 | ✅ | — | — | — | Gate 3(Drupalgeddon2・CVE-2019-6340。KEVとUnit 42・Exploit-DB 46459で確認)/Gate 2(Drupalgeddon3は二重エンコードの形をPoC本文で確かめられず、インストーラはKEVの説明文のみ)。`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致 |
+| R47 | Joomla coreの既知の悪用の形のリクエスト。CVE-2023-23752(Web サービス API に`public=true`、設定=DBの資格情報・ユーザーの読み出し、CISA KEV)と、CVE-2015-8562(User-Agent/X-Forwarded-Forに入れたPHPオブジェクトがセッション経由で復元されるRCE、印は`JDatabaseDriverMysqli`・`}__test`。KEV未登録だが公開前から悪用)。拡張機能(SP Page Builder・JCE等)は根拠が薄いため対象外。2026-12-27追加 | ✅ | — | — | — | Gate 3(KEV、SANS ISCの観測、発見者Sucuri自身の記事とCloudflareの解説で確認。`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致) |
+| R48 | Magento / Adobe CommerceのCosmicSting(CVE-2024-34102、CISA KEVのXXE)。送料見積もり(`/guest-carts/…/estimate-shipping-methods`)の本文に`totalsReader`・`collectorList`・`sourceData`(正規の本文は住所だけ。本文を記録するWAFが前提)でhigh、その後の`/V1/cmsBlock`へのPUT/POST(盗んだ暗号鍵による管理トークンでのスキマー設置。管理者・連携ツールも使う)でmedium。SessionReaper CVE-2025-54236等はリクエストの形を一次情報で確かめられず見送り。2026-12-27追加 | ✅ | — | — | — | Gate 3(CosmicSting本体。KEV、Splunkの解説・Sansecの調査で確認)/Gate 2(CMSブロックの書き換え)。`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致 |
 
 > R9–R11 は、本連鎖（Strix/Cairn/Hermes 型の攻撃エージェント）ではなく、**LLM システム自体が標的になる側**
 > （`../llm-target-attacks.ja.md`）の検知。R9/R10 は標準的なプロキシ/ネットワークログで検知できるが、
@@ -104,6 +111,12 @@ Gambit レポート由来の帰属であり、検知条件そのものに特定�
 > User-Agent(`wp2shell`/`rezwp2shell`)を手がかりにしており、どちらも単体では悪用の確証にはならない
 > (正規のバッチAPI利用でも207は返り得る)。インストール済みのWordPressバージョンと、
 > `wp-content/cache/`配下の不審なPHPファイルの有無で裏取りすること。
+>
+> R42–R48(2026-12-27追加)は、R13 では見ていなかった WordPress の定番の攻撃(`xmlrpc.php` の総当たり・pingback の
+> 悪用・ユーザー列挙、R42–R44)と、CMS ごとの既知の悪用(R45 WordPress のプラグイン、R46 Drupal、R47 Joomla、R48 Magento)の検知。R3 が数える 401/403/404 に
+> 出ない(xmlrpc.php は失敗でも 200、author 列挙は 301)ものを補う。何を入れて何を見送ったか(WordPress コアの
+> CVE-2026-87902・CVE-2026-119977、Magento の SessionReaper 等は、ログで見分ける形が一次情報から取れず見送り)は
+> [`../cms-attack-check-notes.md`](../cms-attack-check-notes.md) にまとめた。
 >
 > R14 は実在するCA(認証局)インシデント(eMudhraの中間CA 8件の秘密鍵が、鍵生成スクリプトの不具合により
 > 誰でも導出可能な状態で発行されていたことが2026年10月17日に実証付きで報告され、Mozilla Bugzilla

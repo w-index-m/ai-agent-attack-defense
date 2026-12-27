@@ -1,4 +1,4 @@
-// 検知ルール R1–R41 の全体像スライド(日本語・英語)を作る。
+// 検知ルール R1–R48 の全体像スライド(日本語・英語)を作る。
 //   npm i pptxgenjs
 //   node docs/slides/build_detection_rules_overview_deck.js ja docs/slides/detection-rules-overview.pptx
 //   node docs/slides/build_detection_rules_overview_deck.js en docs/slides/detection-rules-overview_EN.pptx
@@ -231,7 +231,7 @@ function conf(r) {
     1.1, 6.6, 11.7, 0.4, { fontSize: 12.5, bold: true, color: C.paper, valign: "middle" });
 }
 
-// 5〜10. グループごとの表
+// 5〜. グループごとの表
 const groupSlides = [
   ["recon", J ? "偵察:攻撃の前の下調べを見る" : "Recon: watching the look-around before the attack"],
   ["exploit", J ? "既知の脆弱性の悪用:公開済み CVE を突く入口" : "Exploiting known flaws: ways in through published CVEs"],
@@ -254,11 +254,16 @@ const LEADS = {
   infra: J ? "AI 特有ではないが、侵入の土台になる名前解決と証明書の信頼。ブラウザ以外の TLS クライアントは更新が遅れやすい。"
     : "Not AI-specific, but DNS and certificate trust underpin every break-in. TLS clients other than browsers tend to update late.",
 };
+// 1枚に収まる行数を超えるグループ(既知の脆弱性の悪用は R45–R48 の追加で 16 行)は、複数枚に分ける。
+const MAX_ROWS = 11;
 groupSlides.forEach(([gid, title]) => {
   const g = GROUPS[gid];
-  const s = base(title, { lead: LEADS[gid] });
-  const rs = byGroup(gid);
-  if (gid === "recon") rs.push(RULES.find((r) => r.id === "R6"));
+  const all = byGroup(gid);
+  if (gid === "recon") all.push(RULES.find((r) => r.id === "R6"));
+  const pages = [];
+  for (let i = 0; i < all.length; i += MAX_ROWS) pages.push(all.slice(i, i + MAX_ROWS));
+  pages.forEach((rs, pi) => {
+  const s = base(pages.length > 1 ? `${title} (${pi + 1}/${pages.length})` : title, { lead: LEADS[gid] });
   const head = (J ? ["ルール", "何を見るか", "見るログ", "確かさ", "調べるスクリプト"] : ["Rule", "What it watches", "Log", "Confidence", "Script"])
     .map((t) => ({ text: t, options: { bold: true, color: C.paper, fill: { color: g.color } } }));
   const rowH = rs.length > 8 ? 0.38 : 0.5;
@@ -280,10 +285,12 @@ groupSlides.forEach(([gid, title]) => {
     border: { type: "solid", pt: 0.75, color: C.line }, margin: 0.05,
   });
   if (gid === "recon") {
+    // 注記は表の下に置く(行が増えても重ならないよう、表の高さから位置を決める)
     txt(s, J ? "R6(相関)は単独のルールではなく、ほかのルールの重なりを見る。ここでは見やすさのため偵察の表に並べた。"
       : "R6 (correlation) is not a standalone rule; it looks at how the others overlap. Listed here only for convenience.",
-      0.6, 3.95, 12.1, 0.5, { fontSize: 12, color: C.gray });
+      0.6, 1.75 + rowH * (rs.length + 1) + 0.2, 12.1, 0.5, { fontSize: 12, color: C.gray });
   }
+  });
 });
 
 // 11. 確かさの見方

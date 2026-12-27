@@ -1,7 +1,7 @@
 <!--
 Suggested GitHub "About" (set in the repo page → About ⚙️):
   Defensive detection pack for autonomous AI-agent attacks — exposure checks,
-  triage, and detection rules (R1–R41) mapped to MITRE ATT&CK. Authorized use only.
+  triage, and detection rules (R1–R48) mapped to MITRE ATT&CK. Authorized use only.
 Suggested Topics:
   defensive-security detection-engineering ai-security blue-team threat-detection
   sigma falco siem llm-security security-tools
@@ -9,7 +9,7 @@ Suggested Topics:
 
 # ai-agent-attack-defense
 
-**An open, defensive detection pack for autonomous AI-agent attacks**: exposure checks, triage, and **41 detection rules (R1–R41)** mapped to **MITRE ATT&CK / ATLAS** and **OWASP Top 10 for LLM**, organized as *prevent → detect → respond → recover*. Detection and defense design only.
+**An open, defensive detection pack for autonomous AI-agent attacks**: exposure checks, triage, and **48 detection rules (R1–R48)** mapped to **MITRE ATT&CK / ATLAS** and **OWASP Top 10 for LLM**, organized as *prevent → detect → respond → recover*. Detection and defense design only.
 Use it **only on systems you own or are authorized to test**.
 
 日本語: [README.ja.md](README.ja.md)
@@ -17,7 +17,7 @@ Use it **only on systems you own or are authorized to test**.
 ## What this repository is
 
 - It started from the Gambit Security report (2026-09-22) on AI agents (Strix / Cairn / Hermes) breaking into online retailers, and grew from there.
-- It holds three things: **detection rules** for those attacks and related ones (R1–R41, as Sigma / Falco / Datadog / Elastic), **small check-only scripts** that read your own logs and versions, and **records of running real AI attack agents** in a sandbox to see what they leave behind.
+- It holds three things: **detection rules** for those attacks and related ones (R1–R48, as Sigma / Falco / Datadog / Elastic), **small check-only scripts** that read your own logs and versions, and **records of running real AI attack agents** in a sandbox to see what they leave behind.
 - It contains no attack procedures and no ways around safety controls.
 
 ## Two kinds of AI attack agent
@@ -32,9 +32,9 @@ Use it **only on systems you own or are authorized to test**.
 
 In both, the LLM only decides what to try next; ordinary programs do the work. That is why the rules watch behaviour in logs rather than "AI" itself. The rule mapping above is a design expectation, not a measured detection.
 
-## Detection rules R1–R41 at a glance
+## Detection rules R1–R48 at a glance
 
-![Detection rules R1–R41: which attack stage each rule watches, plus attacks on AI agents and core services, with R6 correlating them](docs/figures/detection-rules-overview.en.png)
+![Detection rules R1–R48: which attack stage each rule watches, plus attacks on AI agents and core services, with R6 correlating them](docs/figures/detection-rules-overview.en.png)
 
 - Every rule with the log it reads, how far it is verified, and the script that checks it: [`docs/detection-rules-overview.en.md`](docs/detection-rules-overview.en.md)
 - The same as slides: [`docs/slides/detection-rules-overview_EN.pptx`](docs/slides/detection-rules-overview_EN.pptx)

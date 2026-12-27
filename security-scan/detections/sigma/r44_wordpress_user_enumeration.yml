@@ -1,0 +1,136 @@
+title: WordPress author-ID request /?author=N (event rule for the R44 correlation below)
+id: 0225b645-b09b-4d0c-93f5-8730d9c866f8
+name: r44_wordpress_author_id_request
+status: experimental
+description: >
+  Before guessing passwords (R42, or the login form in R3), scanners such
+  as WPScan and AI pentest agents collect valid login names. The classic
+  way is to request /?author=1, /?author=2, ... : WordPress redirects each
+  to /author/<user_nicename>/, which reveals the account's slug (often the
+  login name). One request is ordinary (an old link); several different
+  IDs from one source within minutes is enumeration.
+
+  The selection uses a regular expression on the query string, so it
+  only matches a whole parameter named author with a numeric value.
+  Grouping is by source, counting DISTINCT query strings (one per ID).
+references:
+  - https://developer.wordpress.org/rest-api/reference/users/
+  - ../../cms-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_author_id:
+    cs-uri-query|re: '(^|&)author=\d+(&|$)'
+  condition: selection_author_id
+fields:
+  - src_ip
+  - cs-uri-stem
+  - cs-uri-query
+  - sc-status
+  - cs-user-agent
+falsepositives:
+  - One request is ordinary (an old link); the alert is the correlation below.
+level: informational
+tags:
+  - attack.reconnaissance
+  - attack.t1589.001
+---
+title: WordPress user enumeration - 3 or more different /?author=N from one source within 5 minutes
+id: 5e8a3f17-b2c4-4d69-9f1e-7a0c6d2b8e54
+status: experimental
+description: >
+  Sigma correlation (value_count of the query string per source) over the
+  event rule above. Defaults match scripts/cms_attack_check.py
+  (--author-distinct 3, --enum-window 300).
+author: ai-agent-attack-defense
+date: 2026-12-27
+correlation:
+  type: value_count
+  rules:
+    - r44_wordpress_author_id_request
+  group-by:
+    - src_ip
+  timespan: 5m
+  condition:
+    gte: 3
+    field: cs-uri-query
+falsepositives:
+  - A crawler following old ?author= links. Crawlers identify themselves and rarely walk consecutive IDs; allowlist known crawlers by address.
+  - Mitigation, not just detection - many security plugins answer ?author=N with 403 instead of the redirect. A 403 here means the probe was blocked.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1589.001
+  - attack.discovery
+  - attack.t1087
+---
+title: WordPress REST users route request outside the block editor (event rule for the R44 correlation below)
+id: bc79797e-13ba-44a1-b8e5-f9bf17bb63d2
+name: r44_wordpress_rest_users_request
+status: experimental
+description: >
+  The REST API lists users who have published posts, without
+  authentication, at /wp-json/wp/v2/users (or ?rest_route=/wp/v2/users
+  when pretty permalinks are off), and /wp/v2/users/<id> returns one user.
+  Repeated requests, or walking several IDs, from one source are
+  enumeration. The block editor (logged in) also queries this route,
+  always with _locale=user in the query, so those requests are excluded.
+references:
+  - https://developer.wordpress.org/rest-api/reference/users/
+  - ../../cms-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_users_route_pretty:
+    cs-uri-stem|contains: '/wp-json/wp/v2/users'
+  selection_users_route_plain:
+    cs-uri-query|contains: 'rest_route=/wp/v2/users'
+  filter_block_editor:
+    cs-uri-query|contains: '_locale=user'
+  condition: (selection_users_route_pretty or selection_users_route_plain) and not filter_block_editor
+fields:
+  - src_ip
+  - cs-uri-stem
+  - cs-uri-query
+  - sc-status
+  - cs-user-agent
+falsepositives:
+  - Headless front ends or integrations that read author profiles. Allowlist their addresses. Three or more different /users/<id> from one source within the window are also reported by cms_attack_check.py even below this count.
+  - Plugins that restrict /wp/v2/users to logged-in users turn these into 401s, which still shows the probe.
+level: low
+tags:
+  - attack.reconnaissance
+  - attack.t1589.001
+---
+title: WordPress user enumeration - 5 or more REST /wp/v2/users requests from one source within 5 minutes
+id: 2b6f0e93-4c1d-4a7e-8f25-c9d3a1e7b046
+status: experimental
+description: >
+  Sigma correlation (event_count per source) over the event rule above.
+  Defaults match scripts/cms_attack_check.py (--users-api-threshold 5,
+  --enum-window 300). The script also reports 3 or more different
+  /users/<id> below this count; express that in your SIEM as a
+  value_count on the user ID if your pipeline extracts it.
+author: ai-agent-attack-defense
+date: 2026-12-27
+correlation:
+  type: event_count
+  rules:
+    - r44_wordpress_rest_users_request
+  group-by:
+    - src_ip
+  timespan: 5m
+  condition:
+    gte: 5
+falsepositives:
+  - Headless front ends or integrations that read author profiles. Allowlist their addresses.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1589.001
+  - attack.discovery
+  - attack.t1087

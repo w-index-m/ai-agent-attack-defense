@@ -1,0 +1,1 @@
+{"ts": 1798365600, "src_ip": "198.51.100.50", "method": "POST", "path": "/user/register", "query": "element_parents=timezone/timezone/%23value&ajax_form=1&_wrapper_format=drupal_ajax", "status": 500, "user_agent": "python-requests/2.31", "request_body": "form_id=user_register_form&timezone[a][#lazy_builder][]=REDACTED"}
