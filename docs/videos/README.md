@@ -7,8 +7,8 @@ Explainer video for "Generative AI can run real security tests inside its own sa
 
 - 作り方 / build: `python3 docs/videos/build_ai_sandbox_live_fire_video.py`
   (Python 3 + Pillow, ffmpeg, Noto Sans CJK JP。Ubuntu なら `apt install fonts-noto-cjk`)
-- スライドの間 / pauses between slides: `--gap`(フェード前、既定 0.6 秒)、`--fade`(0.5 秒)、`--lead`(フェード後、0.3 秒)。
-  既定では、ナレーションとナレーションの間が約1.5秒あく。/ With the defaults, about 1.5 s of silence separates each slide's narration.
+- スライドの間 / pauses between slides: `--gap`(フェード前、既定 0.6 秒)、`--fade`(0.5 秒)、`--lead`(フェード後、0.9 秒)。
+  既定では、ナレーションとナレーションの間が約2秒あく。/ With the defaults, about 2 s of silence separates each slide's narration.
 - 見た目 / look: `r1-r7-explainer-narrated.mp4` と同じ濃紺のカード型。スライドはスクリプトの中の文章から描く。
 - ナレーション / narration: `src/ai-sandbox-live-fire-testing/{ja,en}/narration-NN.m4a`(1枚に1本)。
   3枚目(サンドボックスの説明)以外は、前の版の動画から切り出した音声をそのまま使っている。3枚目の読み上げ文は `narration-03.txt`。

@@ -535,7 +535,7 @@ def main():
     ap.add_argument("--lang", choices=["ja", "en", "both"], default="both")
     ap.add_argument("--gap", type=float, default=0.6, help="ナレーション後、フェード前の間(秒)/ pause before the fade")
     ap.add_argument("--fade", type=float, default=0.5, help="切り替えのフェード(秒)/ fade length")
-    ap.add_argument("--lead", type=float, default=0.3, help="フェード後、次のナレーションまでの間(秒)/ pause after the fade")
+    ap.add_argument("--lead", type=float, default=0.9, help="フェード後、次のナレーションまでの間(秒)/ pause after the fade")
     ap.add_argument("--intro", type=float, default=0.6, help="最初のナレーションまでの間(秒)")
     ap.add_argument("--outro", type=float, default=2.0, help="最後のナレーション後に映像を残す秒数")
     ap.add_argument("--png-only", metavar="DIR", help="スライド画像だけ DIR に書き出す / only write slide PNGs")
