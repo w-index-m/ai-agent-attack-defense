@@ -136,6 +136,18 @@ TXT = {
             ("enum4linux / smb-protocols", "SMB列挙 → 🔒ピュアPython SMB探査(EternalBlue指標)"),
             ("nmap --script vuln", "版数→既知CVE → バナー→CVE候補突合"),
         ],
+        "soss_h": "OSSペンテストツールのカバレッジ",
+        "soss_note": "Web診断＋AIエージェント型は網羅。非Web領域(パケット/AD/無線/パスワード)は対象外。",
+        "soss_std_h": "定番OSS",
+        "soss_std": ("✅ Nmap(recon/CVE) / OWASP ZAP / sqlmap\n"
+                     "◑ Gobuster(パス) / Wapiti / Metasploit(成立証明まで)\n"
+                     "✗ Amass(サブドメイン) / Wireshark(パケット)\n"
+                     "✗ Rubeus(AD) / John(パスワード) / Aircrack(無線)"),
+        "soss_ai_h": "AIペンテストOSS(実機検証済み)",
+        "soss_ai": ("✅ Strix / Shannon / PentAGI / PentestGPT / HexStrike AI\n"
+                    "✅ Cairn / CAI / hackingBuddyGPT / Decepticon / METATRON\n"
+                    "型: 既存ツールを束ねオーケストレート(例: HexStrike=MCP+150+ツール)\n"
+                    "対照: 本PoCは依存なしの2ツール自作エージェントで自前実装"),
         "s8_h": "線引き（倫理境界）と実行方法",
         "s8": [
             "攻撃は成立の証明まで(whoami/id を1回)。権限昇格・シェル常駐・バックドアはしない。",
@@ -213,6 +225,18 @@ TXT = {
             ("enum4linux / smb-protocols", "SMB enumeration -> pure-Python SMB probe (EternalBlue indicator)"),
             ("nmap --script vuln", "version -> known CVE -> banner->CVE matching"),
         ],
+        "soss_h": "OSS pentest tool coverage",
+        "soss_note": "Web + AI-agent pentest covered. Non-web (packet/AD/wireless/password) is out of scope.",
+        "soss_std_h": "Classic OSS",
+        "soss_std": ("✅ Nmap(recon/CVE) / OWASP ZAP / sqlmap\n"
+                     "◑ Gobuster(paths) / Wapiti / Metasploit(proof only)\n"
+                     "✗ Amass(subdomains) / Wireshark(packets)\n"
+                     "✗ Rubeus(AD) / John(passwords) / Aircrack(wireless)"),
+        "soss_ai_h": "AI pentest OSS (hands-on verified)",
+        "soss_ai": ("✅ Strix / Shannon / PentAGI / PentestGPT / HexStrike AI\n"
+                    "✅ Cairn / CAI / hackingBuddyGPT / Decepticon / METATRON\n"
+                    "Type: orchestrate existing tools (e.g. HexStrike = MCP + 150+ tools)\n"
+                    "Contrast: this PoC is a dependency-free 2-tool self-built agent"),
         "s8_h": "Boundaries (ethics) & how to run",
         "s8": [
             "Attacks stop at proof (one whoami/id). No privesc, shell persistence or backdoors.",
@@ -250,6 +274,13 @@ def build(lang):
     s = content(prs, T["s7_h"], foot, p, face); p += 1
     ds.txt(s, T["s7_note"], 0.6, 1.2, ds.W_IN - 1.2, 0.5, size=13, color="sub", face=face)
     table2(s, T["s7_rows"], 0.7, 2.0, ds.W_IN - 1.4, face)
+
+    # OSS coverage (classic + AI pentest OSS), two cards
+    s = content(prs, T["soss_h"], foot, p, face); p += 1
+    ds.txt(s, T["soss_note"], 0.6, 1.2, ds.W_IN - 1.2, 0.5, size=13, color="sub", face=face)
+    cw = (ds.W_IN - 1.2 - 0.3) / 2
+    ds.card(s, 0.6, 1.9, cw, 3.9, T["soss_std_h"], T["soss_std"], color="blue", hs=15, bs=12, face=face)
+    ds.card(s, 0.6 + cw + 0.3, 1.9, cw, 3.9, T["soss_ai_h"], T["soss_ai"], color="teal", hs=15, bs=12, face=face)
 
     s = content(prs, T["s8_h"], foot, p, face); p += 1
     bullets(s, T["s8"], 0.7, 1.45, ds.W_IN - 1.4, face)
