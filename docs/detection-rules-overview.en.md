@@ -1,11 +1,11 @@
-# Detection rules R1–R40
+# Detection rules R1–R41
 
 日本語: [`detection-rules-overview.ja.md`](detection-rules-overview.ja.md)
 
-All 40 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
+All 41 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
 Formal definitions (full names, sources) are in [`shared/taxonomy.json`](../shared/taxonomy.json); the rule files (Sigma / Falco / Datadog / Elastic) and their verification details are in [`security-scan/detections/README.md`](../security-scan/detections/README.md).
 
-![Detection rules R1–R40 at a glance](figures/detection-rules-overview.en.png)
+![Detection rules R1–R41 at a glance](figures/detection-rules-overview.en.png)
 
 ## How to read it
 
@@ -59,6 +59,7 @@ Staying in and spreading after entry.
 | **R38** | Shell on a socket | Process events | Synthetic logs | `shell_socket_check.py` |
 | **R39** | Suspicious .php content | File-write events | Synthetic logs | `webroot_php_content_check.py` |
 | **R40** | Privesc enumeration burst | Process events | Synthetic logs | `privesc_enum_burst_check.py` |
+| **R41** | GTFOBins-style shell escape | Process events | Synthetic logs | `gtfobins_shell_escape_check.py` |
 
 ## Infrastructure & outbound
 

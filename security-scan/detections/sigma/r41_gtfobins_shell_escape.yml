@@ -1,0 +1,570 @@
+title: Living-off-the-land binary spawns a bare interactive shell (GTFOBins-style shell escape)
+id: bed698cb-cc73-4012-80d6-ec873fa6e954
+status: experimental
+description: >
+  R41 (base). A legitimate Unix binary that GTFOBins lists with a "Shell"
+  or "Reverse shell" function (find, vim, less, awk, gdb, nmap, tar, ...)
+  starts a bare interactive shell. That is the "escape to a shell" step of
+  a restricted-shell breakout or of a privilege escalation through an
+  allowed binary. In normal use these tools hand the shell a command; they
+  rarely start an empty one. This variant has no privilege context and is
+  medium; the two variants below (sudo, SUID/capabilities) are high.
+
+  Scope: this rule sees the EXECUTION (a shell was actually obtained). R40
+  sees the RECONNAISSANCE before it (sudo -l, SUID search, getcap). R7 sees
+  launches of offensive tools, R8 a web server spawning a shell, R21 an
+  unexplained transition to UID 0. R41 complements them and replaces none.
+  Binaries that start shells all the time (env, nohup, timeout, tmux,
+  python, make, git, ...) are left out of this base variant and are only
+  used by the privileged variants.
+
+  Shared definitions: the parent-binary lists below are generated from
+  security-scan/gtfobins-shell-binaries.json (GTFOBins entries with the
+  Shell or Reverse shell function, checked 2026-12-27), and
+  tools/check_consistency.py fails CI if they drift apart.
+  The CommandLine regex keeps only BARE interactive shells: "/bin/sh",
+  "bash -p", "sh -i", or "sh -c <a shell>" with redirections only. A shell
+  that is handed a command or a script ("sh -c make", "bash ./job.sh",
+  gdb's "sh -c exec ./prog") is ordinary tool behaviour and is not matched.
+
+references:
+  - https://gtfobins.org/
+  - ../../gtfobins-shell-escape-check-notes.md
+  - ../../../scripts/gtfobins_shell_escape_check.py
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection_parent_core:
+    ParentImage|endswith:
+      - '/awk'
+      - '/busctl'
+      - '/crash'
+      - '/csvtool'
+      - '/dc'
+      - '/debugfs'
+      - '/dmesg'
+      - '/dmsetup'
+      - '/ed'
+      - '/enscript'
+      - '/ex'
+      - '/find'
+      - '/ftp'
+      - '/gawk'
+      - '/gdb'
+      - '/gnuplot'
+      - '/hping3'
+      - '/iftop'
+      - '/ispell'
+      - '/joe'
+      - '/journalctl'
+      - '/less'
+      - '/lftp'
+      - '/ltrace'
+      - '/m4'
+      - '/mail'
+      - '/man'
+      - '/mawk'
+      - '/minicom'
+      - '/more'
+      - '/msgfilter'
+      - '/mysql'
+      - '/nano'
+      - '/nawk'
+      - '/ncdu'
+      - '/ncftp'
+      - '/nmap'
+      - '/nroff'
+      - '/nvim'
+      - '/pg'
+      - '/pico'
+      - '/psql'
+      - '/ranger'
+      - '/red'
+      - '/rtorrent'
+      - '/run-mailcap'
+      - '/rvim'
+      - '/scanmem'
+      - '/scp'
+      - '/sed'
+      - '/sftp'
+      - '/socat'
+      - '/sqlite3'
+      - '/ssh'
+      - '/strace'
+      - '/tar'
+      - '/vi'
+      - '/vim'
+      - '/zip'
+      - '/vim.*'
+      - '/nvim.*'
+  selection_child_shell:
+    Image|endswith:
+      - '/sh'
+      - '/bash'
+      - '/dash'
+      - '/zsh'
+      - '/ksh'
+      - '/mksh'
+      - '/ash'
+      - '/csh'
+      - '/tcsh'
+      - '/fish'
+  selection_bare_shell:
+    CommandLine|re: '^(\S*/)?-?(ba|da|z|k|mk|tc|c|a|fi)?sh( +(-[ilps]+|--(login|interactive|norc|noprofile|posix)|-))*( +-[ilps]*c[ilps]* +[''\x22]?( *(exec|;) +)*(\S*/)?-?(ba|da|z|k|mk|tc|c|a|fi)?sh( +-[ilps]+| +\d*(>>|<<|<>|[<>])&?\d*-?)*[''\x22]?)?$'
+  condition: selection_parent_core and selection_child_shell and selection_bare_shell
+fields:
+  - Image
+  - CommandLine
+  - ParentImage
+  - ParentCommandLine
+  - User
+falsepositives:
+  - A person deliberately opening a shell from an editor or pager (":sh" in vim, "!" in less) on their own account. Allowlist by user, or raise the bar with the privileged variants only (the checker's --min-level high).
+  - Debugging a shell with gdb ("gdb bash").
+level: medium
+tags:
+  - attack.execution
+  - attack.t1059.004
+---
+title: Living-off-the-land binary run through sudo spawns a bare interactive shell
+id: 122cacea-da63-4eaf-883e-217057b3bd2e
+status: experimental
+description: >
+  R41 (sudo). Same as R41 (base), but the binary itself was started by sudo
+  (or doas / pkexec / run0), so the shell it opens runs with the sudoers
+  target's rights. This is the classic GTFOBins "Sudo" abuse of an entry in
+  sudoers that allows one specific tool (sudo vim, sudo find, sudo env, ...).
+  The parent list here also includes the wrapper/interpreter binaries that
+  the base variant skips, because under sudo they are an equally direct path.
+
+  Field note: GrandparentImage is not in every process_creation schema.
+  Fill it from your telemetry (auditd: join on ppid; Elastic:
+  process.parent.parent; Falco: proc.aname[2]). The checker script walks
+  the whole ancestor chain from pid/ppid, so it also catches sudo further up.
+
+  Shared definitions: the parent-binary lists below are generated from
+  security-scan/gtfobins-shell-binaries.json (GTFOBins entries with the
+  Shell or Reverse shell function, checked 2026-12-27), and
+  tools/check_consistency.py fails CI if they drift apart.
+  The CommandLine regex keeps only BARE interactive shells: "/bin/sh",
+  "bash -p", "sh -i", or "sh -c <a shell>" with redirections only. A shell
+  that is handed a command or a script ("sh -c make", "bash ./job.sh",
+  gdb's "sh -c exec ./prog") is ordinary tool behaviour and is not matched.
+
+references:
+  - https://gtfobins.org/
+  - ../../gtfobins-shell-escape-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection_parent:
+    ParentImage|endswith:
+      - '/aa-exec'
+      - '/ansible-playbook'
+      - '/apt'
+      - '/apt-get'
+      - '/aptitude'
+      - '/at'
+      - '/awk'
+      - '/bundle'
+      - '/busctl'
+      - '/capsh'
+      - '/cargo'
+      - '/cc'
+      - '/choom'
+      - '/chroot'
+      - '/chrt'
+      - '/clisp'
+      - '/cmake'
+      - '/code'
+      - '/composer'
+      - '/cpulimit'
+      - '/crash'
+      - '/crontab'
+      - '/csvtool'
+      - '/ctr'
+      - '/dc'
+      - '/debugfs'
+      - '/dmesg'
+      - '/dmsetup'
+      - '/docker'
+      - '/dpkg'
+      - '/ed'
+      - '/emacs'
+      - '/enscript'
+      - '/env'
+      - '/ex'
+      - '/expect'
+      - '/find'
+      - '/firejail'
+      - '/flock'
+      - '/ftp'
+      - '/g++'
+      - '/gawk'
+      - '/gcc'
+      - '/gdb'
+      - '/gem'
+      - '/ghci'
+      - '/git'
+      - '/gnuplot'
+      - '/go'
+      - '/guile'
+      - '/hping3'
+      - '/iftop'
+      - '/ionice'
+      - '/irb'
+      - '/ispell'
+      - '/java'
+      - '/joe'
+      - '/journalctl'
+      - '/jrunscript'
+      - '/jshell'
+      - '/julia'
+      - '/knife'
+      - '/kubectl'
+      - '/less'
+      - '/lftp'
+      - '/logsave'
+      - '/ltrace'
+      - '/lua'
+      - '/lxd'
+      - '/m4'
+      - '/mail'
+      - '/make'
+      - '/man'
+      - '/mawk'
+      - '/minicom'
+      - '/more'
+      - '/msgfilter'
+      - '/multitime'
+      - '/mysql'
+      - '/nano'
+      - '/nawk'
+      - '/ncdu'
+      - '/ncftp'
+      - '/nice'
+      - '/nmap'
+      - '/node'
+      - '/nohup'
+      - '/npm'
+      - '/nroff'
+      - '/nsenter'
+      - '/nvim'
+      - '/octave'
+      - '/perl'
+      - '/pg'
+      - '/php'
+      - '/pico'
+      - '/pip'
+      - '/podman'
+      - '/psql'
+      - '/puppet'
+      - '/python'
+      - '/python3'
+      - '/ranger'
+      - '/red'
+      - '/rlwrap'
+      - '/rpm'
+      - '/rtorrent'
+      - '/ruby'
+      - '/run-mailcap'
+      - '/run-parts'
+      - '/rvim'
+      - '/scanmem'
+      - '/scp'
+      - '/screen'
+      - '/script'
+      - '/sed'
+      - '/sftp'
+      - '/socat'
+      - '/sqlite3'
+      - '/ssh'
+      - '/stdbuf'
+      - '/strace'
+      - '/tar'
+      - '/taskset'
+      - '/time'
+      - '/timeout'
+      - '/tmux'
+      - '/unshare'
+      - '/vi'
+      - '/vim'
+      - '/watch'
+      - '/xargs'
+      - '/zip'
+      - '/vim.*'
+      - '/nvim.*'
+      - '/python3.*'
+      - '/perl5.*'
+      - '/php7.*'
+      - '/php8.*'
+      - '/ruby3.*'
+  selection_child_shell:
+    Image|endswith:
+      - '/sh'
+      - '/bash'
+      - '/dash'
+      - '/zsh'
+      - '/ksh'
+      - '/mksh'
+      - '/ash'
+      - '/csh'
+      - '/tcsh'
+      - '/fish'
+  selection_bare_shell:
+    CommandLine|re: '^(\S*/)?-?(ba|da|z|k|mk|tc|c|a|fi)?sh( +(-[ilps]+|--(login|interactive|norc|noprofile|posix)|-))*( +-[ilps]*c[ilps]* +[''\x22]?( *(exec|;) +)*(\S*/)?-?(ba|da|z|k|mk|tc|c|a|fi)?sh( +-[ilps]+| +\d*(>>|<<|<>|[<>])&?\d*-?)*[''\x22]?)?$'
+  selection_elevator:
+    GrandparentImage|endswith:
+      - '/sudo'
+      - '/doas'
+      - '/pkexec'
+      - '/run0'
+  condition: selection_parent and selection_child_shell and selection_bare_shell and selection_elevator
+fields:
+  - Image
+  - CommandLine
+  - ParentImage
+  - GrandparentImage
+  - User
+falsepositives:
+  - Administrators who are already allowed a full root shell and use "sudo vim" then ":sh" out of habit. The shell is real either way; allowlist those admin accounts by user, or tighten sudoers so that a single allowed tool cannot open a shell (NOEXEC, sudoedit instead of sudo vim).
+level: high
+tags:
+  - attack.privilege_escalation
+  - attack.execution
+  - attack.t1548.003
+  - attack.t1059.004
+---
+title: SUID/SGID or capability-bearing binary spawns a bare interactive shell
+id: 1a6a983d-3732-4a3a-9264-28408ac70e72
+status: experimental
+description: >
+  R41 (SUID/capabilities). Same as R41 (base), but the parent binary runs
+  with more rights than the user who started it: the binary file has the
+  SUID/SGID bit or a dangerous file capability (cap_setuid and similar), or
+  the new shell has effective UID 0 while its real UID is not 0 ("sh -p"
+  keeping the SUID rights). This is the GTFOBins "SUID" and "Capabilities"
+  abuse, and also the sign of a misconfigured SUID bit left on a tool such
+  as find, env or python.
+
+  Field note: ParentFileSetuid / ParentFileSetgid / ParentFileCapabilities
+  are enrichment fields (stat and getcap of the parent executable at
+  collection time, or a lookup table built from "find -perm -4000" and
+  "getcap -r" on your own hosts). EffectiveUserId / RealUserId map to
+  auditd euid / uid. Map them to your schema before use.
+
+  Shared definitions: the parent-binary lists below are generated from
+  security-scan/gtfobins-shell-binaries.json (GTFOBins entries with the
+  Shell or Reverse shell function, checked 2026-12-27), and
+  tools/check_consistency.py fails CI if they drift apart.
+  The CommandLine regex keeps only BARE interactive shells: "/bin/sh",
+  "bash -p", "sh -i", or "sh -c <a shell>" with redirections only. A shell
+  that is handed a command or a script ("sh -c make", "bash ./job.sh",
+  gdb's "sh -c exec ./prog") is ordinary tool behaviour and is not matched.
+
+references:
+  - https://gtfobins.org/
+  - ../../gtfobins-shell-escape-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection_parent:
+    ParentImage|endswith:
+      - '/aa-exec'
+      - '/ansible-playbook'
+      - '/apt'
+      - '/apt-get'
+      - '/aptitude'
+      - '/at'
+      - '/awk'
+      - '/bundle'
+      - '/busctl'
+      - '/capsh'
+      - '/cargo'
+      - '/cc'
+      - '/choom'
+      - '/chroot'
+      - '/chrt'
+      - '/clisp'
+      - '/cmake'
+      - '/code'
+      - '/composer'
+      - '/cpulimit'
+      - '/crash'
+      - '/crontab'
+      - '/csvtool'
+      - '/ctr'
+      - '/dc'
+      - '/debugfs'
+      - '/dmesg'
+      - '/dmsetup'
+      - '/docker'
+      - '/dpkg'
+      - '/ed'
+      - '/emacs'
+      - '/enscript'
+      - '/env'
+      - '/ex'
+      - '/expect'
+      - '/find'
+      - '/firejail'
+      - '/flock'
+      - '/ftp'
+      - '/g++'
+      - '/gawk'
+      - '/gcc'
+      - '/gdb'
+      - '/gem'
+      - '/ghci'
+      - '/git'
+      - '/gnuplot'
+      - '/go'
+      - '/guile'
+      - '/hping3'
+      - '/iftop'
+      - '/ionice'
+      - '/irb'
+      - '/ispell'
+      - '/java'
+      - '/joe'
+      - '/journalctl'
+      - '/jrunscript'
+      - '/jshell'
+      - '/julia'
+      - '/knife'
+      - '/kubectl'
+      - '/less'
+      - '/lftp'
+      - '/logsave'
+      - '/ltrace'
+      - '/lua'
+      - '/lxd'
+      - '/m4'
+      - '/mail'
+      - '/make'
+      - '/man'
+      - '/mawk'
+      - '/minicom'
+      - '/more'
+      - '/msgfilter'
+      - '/multitime'
+      - '/mysql'
+      - '/nano'
+      - '/nawk'
+      - '/ncdu'
+      - '/ncftp'
+      - '/nice'
+      - '/nmap'
+      - '/node'
+      - '/nohup'
+      - '/npm'
+      - '/nroff'
+      - '/nsenter'
+      - '/nvim'
+      - '/octave'
+      - '/perl'
+      - '/pg'
+      - '/php'
+      - '/pico'
+      - '/pip'
+      - '/podman'
+      - '/psql'
+      - '/puppet'
+      - '/python'
+      - '/python3'
+      - '/ranger'
+      - '/red'
+      - '/rlwrap'
+      - '/rpm'
+      - '/rtorrent'
+      - '/ruby'
+      - '/run-mailcap'
+      - '/run-parts'
+      - '/rvim'
+      - '/scanmem'
+      - '/scp'
+      - '/screen'
+      - '/script'
+      - '/sed'
+      - '/sftp'
+      - '/socat'
+      - '/sqlite3'
+      - '/ssh'
+      - '/stdbuf'
+      - '/strace'
+      - '/tar'
+      - '/taskset'
+      - '/time'
+      - '/timeout'
+      - '/tmux'
+      - '/unshare'
+      - '/vi'
+      - '/vim'
+      - '/watch'
+      - '/xargs'
+      - '/zip'
+      - '/vim.*'
+      - '/nvim.*'
+      - '/python3.*'
+      - '/perl5.*'
+      - '/php7.*'
+      - '/php8.*'
+      - '/ruby3.*'
+  selection_child_shell:
+    Image|endswith:
+      - '/sh'
+      - '/bash'
+      - '/dash'
+      - '/zsh'
+      - '/ksh'
+      - '/mksh'
+      - '/ash'
+      - '/csh'
+      - '/tcsh'
+      - '/fish'
+  selection_bare_shell:
+    CommandLine|re: '^(\S*/)?-?(ba|da|z|k|mk|tc|c|a|fi)?sh( +(-[ilps]+|--(login|interactive|norc|noprofile|posix)|-))*( +-[ilps]*c[ilps]* +[''\x22]?( *(exec|;) +)*(\S*/)?-?(ba|da|z|k|mk|tc|c|a|fi)?sh( +-[ilps]+| +\d*(>>|<<|<>|[<>])&?\d*-?)*[''\x22]?)?$'
+  selection_parent_setuid:
+    ParentFileSetuid: 'true'
+  selection_parent_setgid:
+    ParentFileSetgid: 'true'
+  selection_parent_caps:
+    ParentFileCapabilities|contains:
+      - 'cap_setuid'
+      - 'cap_setgid'
+      - 'cap_dac_override'
+      - 'cap_dac_read_search'
+      - 'cap_sys_admin'
+      - 'cap_sys_ptrace'
+      - 'cap_fowner'
+      - 'cap_chown'
+  selection_euid_root:
+    EffectiveUserId: '0'
+  filter_real_root:
+    RealUserId: '0'
+  condition: selection_parent and selection_child_shell and selection_bare_shell and (selection_parent_setuid or selection_parent_setgid or selection_parent_caps or (selection_euid_root and not filter_real_root))
+fields:
+  - Image
+  - CommandLine
+  - ParentImage
+  - EffectiveUserId
+  - RealUserId
+  - ParentFileCapabilities
+  - User
+falsepositives:
+  - Very rare. A SUID helper that legitimately runs an empty shell for its user (for example a vendor-supplied wrapper) -- check why the bit is set at all, then allowlist the exact binary.
+level: high
+tags:
+  - attack.privilege_escalation
+  - attack.execution
+  - attack.t1548.001
+  - attack.t1059.004

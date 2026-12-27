@@ -13,6 +13,7 @@
   4. detections/ の各バックエンドのルール有無が taxonomy の網羅表と一致するか
   5. R1–R8 が detections/README.md と defense-detection-notes.md に記載されているか
   6. ガバナンス G1–G6 の説明が、defense-detection-notes.md §7.3 の表と一致するか
+  7. R41 の Sigma の親バイナリ一覧が security-scan/gtfobins-shell-binaries.json と一致するか
 
 標準ライブラリだけで動く（Python 3.8+）。外部ネットワークもサブプロセスも使わない。
     python3 -I tools/check_consistency.py
@@ -148,6 +149,37 @@ def main():
     for gid in rows:
         if gid not in tax.get("governance_events", {}):
             errors.append("defense-detection-notes.md の %s が shared/taxonomy.json の governance_events にありません。" % gid)
+
+    # 7. R41 の Sigma の親バイナリ一覧が、共有の一覧 JSON と一致するか -----------
+    #    (security-scan/gtfobins-shell-binaries.json を唯一の定義とし、スクリプトもこれを読む)
+    gtfo_json = rp("security-scan", "gtfobins-shell-binaries.json")
+    gtfo_sigma = rp("security-scan", "detections", "sigma", "r41_gtfobins_shell_escape.yml")
+    if os.path.exists(gtfo_json) and os.path.exists(gtfo_sigma):
+        g = json.loads(read(gtfo_json))
+        extra = g.get("sigma_extra_parent_suffixes", {})
+        want_core = sorted(["/" + n for n in g["core"]] + extra.get("core", []))
+        want_all = sorted(["/" + n for n in g["core"] + g["context_only"]] + extra.get("core", []) + extra.get("context_only", []))
+        want_shells = sorted("/" + n for n in g["child_shells"])
+        want_elev = sorted("/" + n for n in g["elevators"])
+
+        def yaml_lists(text, key):
+            out = []
+            for m in re.finditer(r"^\s*%s:\n((?:\s+- '[^']*'\n)+)" % re.escape(key), text, re.M):
+                out.append(sorted(re.findall(r"- '([^']*)'", m.group(1))))
+            return out
+
+        docs = read(gtfo_sigma).split("\n---\n")
+        expect = [want_core, want_all, want_all]
+        if len(docs) != 3:
+            errors.append("r41_gtfobins_shell_escape.yml: 3つの文書(base/sudo/SUID)を想定していますが %d 個です。" % len(docs))
+        for i, (doc, want) in enumerate(zip(docs, expect)):
+            parents = yaml_lists(doc, "ParentImage|endswith")
+            if parents != [want]:
+                errors.append("r41_gtfobins_shell_escape.yml(%d番目の文書): ParentImage の一覧が gtfobins-shell-binaries.json と一致しません。" % (i + 1))
+            if yaml_lists(doc, "Image|endswith") != [want_shells]:
+                errors.append("r41_gtfobins_shell_escape.yml(%d番目の文書): 子シェル(Image)の一覧が child_shells と一致しません。" % (i + 1))
+        if len(docs) >= 2 and yaml_lists(docs[1], "GrandparentImage|endswith") != [want_elev]:
+            errors.append("r41_gtfobins_shell_escape.yml(sudo の文書): GrandparentImage の一覧が elevators と一致しません。")
 
     # 結果 --------------------------------------------------------------------
     if errors:

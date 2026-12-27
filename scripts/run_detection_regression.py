@@ -76,6 +76,9 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     # R40。negative.jsonl には正規の監査ツール(lynis)の同種の列挙が入っており、
     # --allow-parent で除外できることも合わせて確かめる
     ("privesc_enum_burst_check", ["--allow-parent", "lynis"]),
+    # R41。negative.jsonl には、開発者が自分の vim から :sh で空のシェルを開いた正規の操作
+    # (user=devuser)が入っており、--allow-user で除外できることも合わせて確かめる
+    ("gtfobins_shell_escape_check", ["--allow-user", "devuser"]),
 ]
 
 
@@ -119,6 +122,9 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
     ("shell_socket_check", [], "positive_direct.jsonl", ["[R38-direct]"]),
     # R40: セッションIDが無く、サブシェルで親PIDが毎回変わるログでも、プロセスグループで束ねて拾えるか
     ("privesc_enum_burst_check", [], "positive_pgid.jsonl", ["[R40]", "group=pgid:"]),
+    # R41: 4つの文脈(sudo経由・SUID/SGID経由・capabilities経由・制限シェルからの脱出)が、それぞれ表示されるか
+    ("gtfobins_shell_escape_check", [], "positive.jsonl",
+     ["[R41] high find", "sudo経由", "SUID/SGID経由", "capabilities経由", "制限シェルからの脱出", "[R41] medium awk"]),
 ]
 
 
