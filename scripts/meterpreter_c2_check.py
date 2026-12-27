@@ -11,15 +11,24 @@
       既定300秒以内に、受信が大きい通信(既定 200KB 以上、かつ受信が送信の3倍以上)が続く。
     - stage_inline: 1本の接続で大きく受信し(同上)、そのまま既定300秒以上つながり続ける
       (reverse_tcp 型で、本体を受け取った接続がそのままセッションになる形)。
+    - stage_inline_small: stage_inline と同じ形で、受信が小さめ(既定 24KiB 以上)。PHP・Python 版の
+      Meterpreter はステージがスクリプトで小さい(Python は圧縮して約30KB)ため、200KB の基準に届かない。
     - beacon: 同じ相手への小さな通信が、ほぼ一定の間隔(既定: 8回以上・10分以上・
       間隔のばらつき(変動係数)0.25以下)で繰り返される(HTTP 系の問い合わせや再接続の形)。
+    - beacon_backoff: 同じ相手への小さな通信の間隔が、ほぼ一定の幅ずつ伸びていく(既定: 15回以上
+      続けて、伸びる幅 0.02〜1秒)。Meterpreter の HTTP(S) 版は、待つものが無いと問い合わせの間隔を
+      0.1秒ずつ伸ばし、10秒で止める(公開ソースで確認)。間隔は合計1秒以上伸びること。秒未満の時刻が
+      記録されたログ(Zeek・ミリ秒つきのプロキシログ)が必要。最初の数分や操作中(コマンドのたびに最初に戻る)は
+      間隔が一定にならないので、beacon ではなくこちらで拾う。指数的な再試行(1,2,4,8秒…)は幅が一定でないので数えない。
+    - stage_small: 同じ相手に beacon か beacon_backoff があるときだけ、受信 24KiB 以上(受信が送信の3倍以上)
+      の通信をステージングとして数える(HTTP 版のステージ取得は1回の応答なので、単独では普通の取得と区別できない)。
   stage_* は既定で、よく使うポート(80/443 など、一覧は JSON)では単独では出さない
   (OS の更新・パッケージ取得が「小さな取得→大きな取得」の形になるため)。ただし同じ相手に
   beacon もあれば、ポートによらず合わせて high にする。
 
   判定の強さ:
     - サブシグネチャ1つ = medium
-    - stage_* と beacon が同じ送信元→宛先でそろう = high
+    - stage_* と beacon(または beacon_backoff)が同じ送信元→宛先でそろう = high
     - medium に確度ブースターが重なる = high。ブースターは
         * 宛先ポートが Metasploit のよく知られた既定値(4444)
         * 同じ宛先(IP かホスト名)を含む、ステージャ取得に典型的なコマンド(certutil -urlcache・
@@ -291,9 +300,48 @@ def _dest_key(fl: Flow) -> str:
     return fl.dst_ip or fl.dst_host
 
 
-def _is_large(fl: Flow, th: dict) -> bool:
-    return (fl.bytes_in >= th["stage_min_bytes_in"]
+def _is_large(fl: Flow, th: dict, key: str = "stage_min_bytes_in") -> bool:
+    return (fl.bytes_in >= th[key]
             and fl.bytes_in >= th["stage_min_in_out_ratio"] * max(fl.bytes_out, 1))
+
+
+def _backoff(series: list[Flow], th: dict):
+    """小さな通信の間隔が、ほぼ一定の幅ずつ伸びていく並びがあれば説明の文字列、なければ None。
+
+    Meterpreter の HTTP(S) 版は、問い合わせて何も無いと、次の問い合わせまでの待ちを
+    100ミリ秒 × 空振りの回数 だけ伸ばす(上限10秒)。だから隣り合う間隔の差(伸びる幅)がほぼ
+    一定の区間が続く。幅の許容は max(幅 × backoff_step_tolerance, backoff_min_abs_tolerance_seconds)。
+    """
+    small = [f for f in series if f.bytes_in <= th["small_flow_max_bytes_in"]]
+    ts = sorted(f.ts for f in small)
+    gaps = [b - a for a, b in zip(ts, ts[1:])]
+    diffs = [b - a for a, b in zip(gaps, gaps[1:])]
+    lo, hi = th["backoff_min_step_seconds"], th["backoff_max_step_seconds"]
+    best = None
+    i = 0
+    while i < len(diffs):
+        if not (lo <= diffs[i] <= hi):
+            i += 1
+            continue
+        run = [diffs[i]]
+        j = i + 1
+        while j < len(diffs):
+            step = statistics.median(run)
+            tol = max(step * th["backoff_step_tolerance"], th["backoff_min_abs_tolerance_seconds"])
+            if abs(diffs[j] - step) <= tol:
+                run.append(diffs[j])
+                j += 1
+            else:
+                break
+        if best is None or len(run) > best[0]:
+            best = (len(run), statistics.median(run), gaps[i], gaps[j])
+        i = j if j > i + 1 else i + 1
+    if best is None or best[0] < th["backoff_min_steps"]:
+        return None
+    n, step, g0, g1 = best
+    if g1 - g0 < th["backoff_min_total_growth_seconds"]:
+        return None  # ほぼ一定の間隔のゆらぎ(伸びる幅が小さい)は数えない
+    return ("%d gaps growing ~%dms each (%.2fs -> %.2fs)" % (n + 1, round(step * 1000), g0, g1))
 
 
 def _beacon(series: list[Flow], th: dict):
@@ -354,6 +402,11 @@ def find(flows, procs, ind: dict, args):
         stage = {}
         for i, f in enumerate(series):
             if not _is_large(f, th):
+                if (_is_large(f, th, "stage_small_min_bytes_in")
+                        and f.duration >= th["inline_min_duration_seconds"]):
+                    stage.setdefault("stage_inline_small", (
+                        f, "1 flow in=%dB out=%dB stayed open %ds (script-sized stage)"
+                        % (f.bytes_in, f.bytes_out, f.duration)))
                 continue
             if f.duration >= th["inline_min_duration_seconds"]:
                 stage.setdefault("stage_inline", (
@@ -366,12 +419,21 @@ def find(flows, procs, ind: dict, args):
                     f, "small first contact (in=%dB) then in=%dB %ds later"
                     % (prev[-1].bytes_in, f.bytes_in, f.ts - prev[-1].ts)))
         beacon = _beacon(series, th)
+        backoff = _backoff(series, th)
+        polling = bool(beacon or backoff)
+        if polling and not stage:
+            sm = [f for f in series if _is_large(f, th, "stage_small_min_bytes_in")]
+            if sm:
+                stage["stage_small"] = (sm[0], "in=%dB out=%dB from the address that is also polled"
+                                        % (sm[0].bytes_in, sm[0].bytes_out))
         port = series[-1].dst_port
         subs = {}
         if beacon:
             subs["beacon"] = beacon
+        if backoff:
+            subs["beacon_backoff"] = backoff
         for name, (f, desc) in stage.items():
-            if f.dst_port in common and not beacon and not args.include_common_ports:
+            if f.dst_port in common and not polling and not args.include_common_ports:
                 continue  # よく使うポートでは、ステージだけでは出さない(更新・パッケージ取得の形)
             subs[name] = desc
             port = f.dst_port
@@ -396,7 +458,7 @@ def find(flows, procs, ind: dict, args):
                     fd.boosters.append("stager fetch (%s, line %d)" % (cid, pe.line_no))
                     break
         has_stage = any(k.startswith("stage_") for k in subs)
-        if (has_stage and "beacon" in subs) or fd.boosters:
+        if (has_stage and polling) or fd.boosters:
             fd.level = "high"
         findings.append(fd)
         used_pairs.add((src, dest))

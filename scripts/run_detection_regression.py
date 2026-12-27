@@ -90,7 +90,8 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     # R52(Meterpreter 型の C2・ステージング)。negative.jsonl には、443 の OS 更新(小さな取得→大きな取得)・
     # 監視エージェントの心拍(--allow-dest-host monitoring.example で除外)・不規則な API 呼び出し・利用者ゾーン・
     # 回数の少ない通信・4444 への接続だけ/ステージャ型のコマンドだけ(参考表示のみ)・短時間の大きな取得・社内宛て・
-    # 許可した宛先(--allow-dest 192.0.2.0/24)・受信と送信が同じくらいの長い接続・2時間ごとのジョブが入っている
+    # 許可した宛先(--allow-dest 192.0.2.0/24)・受信と送信が同じくらいの長い接続・2時間ごとのジョブ・指数的な再試行・
+    # 約50KBの短い取得・外部の SSH 先への長い接続が入っている
     ("meterpreter_c2_check", ["--allow-dest-host", "monitoring.example", "--allow-dest", "192.0.2.0/24"]),
 ]
 
@@ -170,7 +171,11 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
       "[R52] high 10.10.1.21 -> 198.51.100.44:4444 (stage_inline; default port 4444)",
       "[R52] medium 10.10.1.22 -> 203.0.113.91:443 (beacon)",
       "[R52] high 10.10.1.23 -> 198.51.100.60:443 (beacon; stage_two_step)",
-      "stager fetch (fetch_to_tmp", "stager fetch (certutil_urlcache"]),
+      "stager fetch (fetch_to_tmp", "stager fetch (certutil_urlcache",
+      # PHP・Python 版のスクリプトのステージ(小さめ)と、間隔が 0.1 秒ずつ伸びる HTTP(S) 版の問い合わせ
+      "[R52] medium 10.10.1.25 -> 203.0.113.130:9443 (stage_inline_small)",
+      "[R52] high 10.10.1.26 -> 198.51.100.90:443 (beacon_backoff; stage_small)",
+      "[R52] medium 10.10.1.27 -> 203.0.113.95:8080 (beacon_backoff)", "growing ~100ms each"]),
     # R52: Zeek conn.log(タブ区切り)を読み、resp_bytes を受信量として2段のステージング+ビーコン+既定ポートを拾えるか
     ("meterpreter_c2_check", [], "positive_zeek_conn.log",
      ["(zeek,", "[R52] high 10.10.3.7 -> 203.0.113.44:4444 (beacon; stage_two_step; default port 4444)"]),

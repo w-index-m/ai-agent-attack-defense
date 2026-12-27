@@ -298,6 +298,76 @@ tags:
   - attack.t1571
   - attack.t1095
 ---
+title: Script-sized stage received on one connection that then stays open (PHP / Python Meterpreter, R52, medium)
+id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d014
+name: r52_inline_small_stage_session
+status: experimental
+description: >
+  Same shape as r52_inline_stage_session, with a smaller stage: 24 KiB or
+  more received on one connection to an uncommon port that stays open for
+  300 seconds or more. PHP and Python Meterpreter stages are scripts, not
+  DLLs: in the public Metasploit source the Python stage is zlib-compressed
+  and base64-encoded (about 30 KB for meterpreter.py as of 2026-12-28) and
+  the PHP stage file is about 87 KB, so they never reach the 200 KiB of the
+  binary stages. Same meaning as sub-signature stage_inline_small in
+  scripts/meterpreter_c2_check.py (which also requires received >= 3 x
+  sent). A short download of this size ends quickly; the duration
+  condition is what keeps this rare.
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: firewall
+detection:
+  selection_scope:
+    src_network_zone:
+      - 'server'
+      - 'production'
+      - 'dmz'
+      - 'backend'
+  selection_stage:
+    bytes_in|gte: 24576
+    duration|gte: 300
+  filter_private:
+    dst_ip|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  filter_common_ports:
+    dst_port:
+      - 25
+      - 53
+      - 80
+      - 123
+      - 443
+      - 465
+      - 587
+  filter_allowlisted_dest:
+    - dst_ip|cidr:
+        - '192.0.2.0/24'
+    - dst_host|endswith:
+        - '.monitoring.example'
+  condition: selection_scope and selection_stage and not filter_private and not filter_common_ports and not filter_allowlisted_dest
+fields:
+  - src_ip
+  - dst_ip
+  - dst_port
+  - bytes_in
+  - bytes_out
+  - duration
+falsepositives:
+  - Long-lived connections to an external service on a custom port that mostly receive (message brokers, streaming APIs, remote desktop or SSH sessions to an outside host). Allowlist the destination.
+level: medium
+tags:
+  - attack.command_and_control
+  - attack.t1105
+  - attack.t1571
+  - attack.t1095
+---
 title: Many small flows to the same external address within an hour (R52 beacon candidate, low)
 id: 6f3c1d52-8a41-4b7e-9e2a-52a1c0f2d006
 name: r52_beacon_candidate
@@ -317,6 +387,15 @@ description: >
 
   Long gaps (one call a day) are out of scope on purpose (max interval
   1 h); so are destinations in filter_allowlisted_dest of the event rule.
+
+  Meterpreter's HTTP(S) transports do not poll at a fixed interval at
+  first: per the public source (python/meterpreter/meterpreter.py and
+  c/meterpreter/source/metsrv/server_transport_winhttp.c, checked
+  2026-12-28) the wait after each empty poll grows by about 100 ms up to
+  10 s, and resets after every command. A fast ramp gives many flows in a
+  short time, so this count still sees it; the script recognises the
+  ramp itself as sub-signature beacon_backoff (needs sub-second
+  timestamps). Sigma cannot express a growing interval.
 author: ai-agent-attack-defense
 date: 2026-12-28
 correlation:

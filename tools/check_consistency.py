@@ -255,6 +255,7 @@ def main():
             th = ind["thresholds"]
             for key, pat in (("small_flow_max_bytes_in", r"bytes_in\|lte:\s*%d\b"),
                              ("stage_min_bytes_in", r"bytes_in\|gte:\s*%d\b"),
+                             ("stage_small_min_bytes_in", r"bytes_in\|gte:\s*%d\b"),
                              ("inline_min_duration_seconds", r"duration\|gte:\s*%d\b")):
                 if not re.search(pat % th[key], text):
                     errors.append("r52_meterpreter_c2_staging.yml: 閾値 %s=%s が Sigma にありません。" % (key, th[key]))
