@@ -5,8 +5,8 @@
 対象は2種類、security-scan/detection-fixtures/<スクリプト名>/配下の合成ログ(positive.*/
 negative.*)に対して実行する:
 
-  1. R1-R50系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
-     スクリプト17本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
+  1. R1-R51系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
+     スクリプト18本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
   2. CVEバージョン照合系の「--log-path/--outでSARIFを書き出す」スクリプト8本: これらは
      設計上、終了コードが常に0(確認専用で、何を見つけてもCIを止めない)なので、代わりに
      --outで書き出したSARIFの中身(指定したruleIdの有無、またはseverityLabel)を見る。
@@ -51,7 +51,7 @@ def run(args: list[str]) -> tuple[int, str]:
 
 
 # --------------------------------------------------------------------------
-# 1. 終了コード(0/1)で判定するスクリプト(R1-R50系)
+# 1. 終了コード(0/1)で判定するスクリプト(R1-R51系)
 # --------------------------------------------------------------------------
 
 # (スクリプト名, positive/negativeに追加で渡すCLI引数)
@@ -83,6 +83,10 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     # ブロックエディタの /wp/v2/users(_locale=user)・Drupal の正規のAJAX・トラバーサルの無い
     # Duplicator のダウンロード等が入っており、既定の --min-level medium で該当なしになることを確かめる
     ("cms_attack_check", []),
+    # R51(Web脆弱性スキャナのファジング・バースト)。negative.jsonl には、認可した自社スキャナ(192.0.2.10、
+    # --allow-src で除外)・印に似た普通の検索・UA だけのスキャナ(参考表示のみ)・1分窓に入らないゆっくりの
+    # スキャン・1つの欄に同じ種類の印を繰り返すだけ(広がりも型の多さも無い)が入っている
+    ("web_fuzz_burst_check", ["--allow-src", "192.0.2.10"]),
 ]
 
 
@@ -147,6 +151,13 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
      ["[R49] high", "[R49] medium", "[R49-scan] medium", "[R50] high", "[R50] medium",
       "CVE-2021-20837", "CVE-2022-38078", "CVE-2026-125615", "KEV 2026-12-23"]),
     ("cms_attack_check", [], "positive_movabletype_combined.log", ["[R49] medium", "[R49-scan] medium", "[R50] high"]),
+    # R51: 広く散らばる形(medium、UA はブラウザ風)・1つのパラメータを深く試す sqlmap 型(SQLi の3つの型、
+    # 既定 UA で high)・WAF が記録した POST 本文の的、と各サブシグネチャが表示されるか
+    ("web_fuzz_burst_check", [], "positive.jsonl",
+     ["[R51] medium 203.0.113.50", "[R51] high 198.51.100.77", "[R51] high 203.0.113.61", "(body)",
+      "sqli_union", "sqli_boolean", "sqli_time", "xss", "traversal", "cmdi", "scanner UA: sqlmap/"]),
+    # R51: combined 形式で、パーセントエンコード・二重エンコード・+ の空白をデコードして拾えるか
+    ("web_fuzz_burst_check", [], "positive_combined.log", ["[R51] high 203.0.113.77", "scanner UA: nikto", "traversal=8"]),
 ]
 
 

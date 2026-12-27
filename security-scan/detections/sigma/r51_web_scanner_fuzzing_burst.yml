@@ -1,0 +1,252 @@
+title: Web request carrying a vulnerability-scanner fuzzing payload marker (event rule for the R51 burst correlation below)
+id: d016a179-def6-4c4c-a16f-4e43bf99822b
+name: r51_web_fuzz_payload_request
+status: experimental
+description: >
+  R51 looks for the "fuzzing burst" that generic web vulnerability
+  scanners (Wapiti, sqlmap, Nikto, Nuclei, w3af, Arachni, commix and the
+  like, and AI pentest agents that drive them) leave in the target's
+  access or WAF log: one source sending injection test values to many
+  parameters and endpoints within a minute. This first document only
+  LABELS a single request that carries one of the payload markers; on its
+  own it says nothing (a user can type a quote or "../" into a search
+  box). The correlation documents below make the alert.
+
+  Markers are split into sub-signatures so the alert can say what was
+  tried: SQLi UNION-based, SQLi boolean-based (OR 1=1 and the like), SQLi
+  time-based (SLEEP / BENCHMARK / pg_sleep / WAITFOR DELAY), XSS, path
+  traversal and OS command injection. They are the shapes scanners try,
+  not working payloads, and they are generic: R51 is not tied to any CVE
+  (R13, R19, R29, R45-R50 cover specific known exploits one request at a
+  time; R3 covers 401/403/404 bursts on admin paths, whatever the value).
+
+  The regular expressions expect URL-DECODED values (decode once, ideally
+  twice, in the pipeline: Logstash urldecode, Splunk urldecode(), an
+  ingest processor). Matched against raw percent-encoded values, encoded
+  forms such as %3Cscript are missed. request_body needs a WAF or reverse
+  proxy that records POST bodies; without it, only the query is seen.
+
+  The list is kept in security-scan/web-fuzz-payload-markers.json (one
+  place, read by scripts/web_fuzz_burst_check.py);
+  tools/check_consistency.py checks that every pattern there is in this
+  file. Replace the placeholder in filter_authorized_scanner with the
+  source addresses of your own authorized scanners and monitoring.
+references:
+  - https://owasp.org/www-community/attacks/
+  - https://github.com/SigmaHQ/sigma-specification
+  - ../../web-fuzz-burst-check-notes.md
+  - ../../../scripts/web_fuzz_burst_check.py
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_sqli_union:
+    # SQLi (UNION-based)
+    - cs-uri-query|re|i:
+        - '\bunion(?:\s|/\*.*?\*/)+(?:(?:all|distinct)(?:\s|/\*.*?\*/)+)?select\b'
+    - request_body|re|i:
+        - '\bunion(?:\s|/\*.*?\*/)+(?:(?:all|distinct)(?:\s|/\*.*?\*/)+)?select\b'
+  selection_sqli_boolean:
+    # SQLi (boolean-based: OR 1=1 and the like)
+    - cs-uri-query|re|i:
+        - '[''\")]\s*(?:or|and|\|\||&&)\s+[''\"(]?\d+[''\")]?\s*(?:=|<|>|like)\s*[''\"(]?\d+'
+        - '[''\"]\s*(?:or|and)\s+[''\"][^''\"]{0,16}[''\"]\s*=\s*[''\"]'
+        - '\b\d+\s+(?:or|and)\s+\d+\s*=\s*\d+'
+    - request_body|re|i:
+        - '[''\")]\s*(?:or|and|\|\||&&)\s+[''\"(]?\d+[''\")]?\s*(?:=|<|>|like)\s*[''\"(]?\d+'
+        - '[''\"]\s*(?:or|and)\s+[''\"][^''\"]{0,16}[''\"]\s*=\s*[''\"]'
+        - '\b\d+\s+(?:or|and)\s+\d+\s*=\s*\d+'
+  selection_sqli_time:
+    # SQLi (time-based: SLEEP, BENCHMARK, pg_sleep, WAITFOR DELAY)
+    - cs-uri-query|re|i:
+        - '\b(?:sleep|pg_sleep)\s*\(\s*\d'
+        - '\bbenchmark\s*\(\s*\d'
+        - '\bwaitfor\s+delay\s+[''\"]\d'
+        - '\bdbms_(?:pipe\.receive_message|lock\.sleep)\s*\('
+    - request_body|re|i:
+        - '\b(?:sleep|pg_sleep)\s*\(\s*\d'
+        - '\bbenchmark\s*\(\s*\d'
+        - '\bwaitfor\s+delay\s+[''\"]\d'
+        - '\bdbms_(?:pipe\.receive_message|lock\.sleep)\s*\('
+  selection_xss:
+    # XSS (<script>, onerror= and the like)
+    - cs-uri-query|re|i:
+        - '<\s*script\b'
+        - '\bon(?:error|load|mouseover|focus|toggle|animationstart)\s*='
+        - '\b(?:alert|prompt|confirm)\s*\('
+        - 'javascript\s*:\s*(?:alert|prompt|confirm|eval)\b'
+    - request_body|re|i:
+        - '<\s*script\b'
+        - '\bon(?:error|load|mouseover|focus|toggle|animationstart)\s*='
+        - '\b(?:alert|prompt|confirm)\s*\('
+        - 'javascript\s*:\s*(?:alert|prompt|confirm|eval)\b'
+  selection_traversal:
+    # Path traversal (repeated ../, /etc/passwd and the like)
+    - cs-uri-query|re|i:
+        - '(?:\.\.[/\\]){2,}'
+        - '/etc/(?:passwd|shadow|hosts)\b'
+        - '\b(?:win|boot|system)\.ini\b'
+        - '\bwindows[/\\]system32\b'
+    - request_body|re|i:
+        - '(?:\.\.[/\\]){2,}'
+        - '/etc/(?:passwd|shadow|hosts)\b'
+        - '\b(?:win|boot|system)\.ini\b'
+        - '\bwindows[/\\]system32\b'
+    - cs-uri-stem|re|i:
+        - '(?:\.\.[/\\]){2,}'
+        - '/etc/(?:passwd|shadow|hosts)\b'
+        - '\b(?:win|boot|system)\.ini\b'
+        - '\bwindows[/\\]system32\b'
+  selection_cmdi:
+    # OS command injection (;whoami, `id`, $(id) and the like)
+    - cs-uri-query|re|i:
+        - '[;|&\n]\s*(?:whoami|uname\s+-[a-z]+|cat\s+/etc/passwd|ifconfig|ipconfig|nslookup\s+\S+|ping\s+-[cn]\s*\d+|sleep\s+\d+)\b'
+        - '`\s*(?:id|whoami|uname|sleep|ping|cat)\b[^`]*`'
+        - '\$\(\s*(?:id|whoami|uname|sleep|ping|cat)\b[^)]*\)'
+    - request_body|re|i:
+        - '[;|&\n]\s*(?:whoami|uname\s+-[a-z]+|cat\s+/etc/passwd|ifconfig|ipconfig|nslookup\s+\S+|ping\s+-[cn]\s*\d+|sleep\s+\d+)\b'
+        - '`\s*(?:id|whoami|uname|sleep|ping|cat)\b[^`]*`'
+        - '\$\(\s*(?:id|whoami|uname|sleep|ping|cat)\b[^)]*\)'
+  filter_authorized_scanner:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # authorized vulnerability scanners, uptime/synthetic monitoring and
+    # pentest boxes. Same idea as R3. Do NOT allowlist by User-Agent: it is
+    # trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: 1 of selection_* and not filter_authorized_scanner
+fields:
+  - src_ip
+  - cs-method
+  - cs-uri-stem
+  - cs-uri-query
+  - sc-status
+  - cs-user-agent
+falsepositives:
+  - Single requests are expected now and then (a search for a SQL keyword, a pasted code snippet). That is why this document is informational and only feeds the correlations below.
+  - Security training or documentation sites whose search box regularly receives payload strings.
+level: informational
+tags:
+  - attack.reconnaissance
+  - attack.t1595.002
+---
+title: Burst of fuzzing payload markers from one source (web vulnerability scanner, R51)
+id: a8732d8c-b5fe-4e42-86c3-7e18d67087cd
+name: r51_web_fuzz_burst
+status: experimental
+description: >
+  The R51 alert: 20 or more requests carrying payload markers from one
+  source within 1 minute. scripts/web_fuzz_burst_check.py additionally
+  requires the burst to SPREAD -- 5 or more distinct (path, parameter
+  name) targets, or 3 or more sub-signatures (the shape of one parameter
+  being tested deeply, as sqlmap does with boolean, time-based and UNION
+  tests in a row). Add that in the SIEM when you can: tag each event with
+  its selection name and an extracted parameter name (Splunk rex, Elastic
+  ingest pipeline), then require value_count(path+parameter) >= 5 or
+  value_count(selection) >= 3 in the same window. Without it, this
+  correlation alone is a little noisier but still rare for real users.
+
+  Defaults (tune to your baseline): window 1m, 20 requests, 5 targets, 3
+  sub-signatures. Lower the count on low-traffic sites; widen the window
+  (5m) to catch scanners slowed down with a delay option, at the cost of
+  more noise. The script takes the same values (--window-seconds,
+  --min-requests, --min-targets, --min-subsignatures, --allow-src).
+
+  Relation to other rules: complements R3 (admin-path 401/403/404 burst)
+  and R7 (scanner process launched on the attacker host); Nikto-style
+  scanners can fire R3 and R51 together, which R6 ties into one incident.
+  Response codes are not used: a 200 does not mean the test succeeded,
+  and many 5xx mean the application is throwing errors at the payloads.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: event_count
+  rules:
+    - r51_web_fuzz_payload_request
+  group-by:
+    - src_ip
+  timespan: 1m
+  condition:
+    gte: 20
+falsepositives:
+  - Your own authorized vulnerability scanner or a pentest you commissioned (allowlist its source in the event rule above).
+  - A WAF or proxy that replays blocked requests from one internal address (alert on the original client address instead).
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595.002
+  - attack.initial_access
+  - attack.t1190
+---
+title: Default User-Agent of a web vulnerability scanner (R51 confidence booster, never alerts alone)
+id: 21baa49b-f86d-45b4-928d-eb0fec86f1a3
+name: r51_scanner_default_user_agent
+status: experimental
+description: >
+  Default or self-identifying User-Agent strings of common web scanners.
+  This is only a confidence booster for R51: the header is trivial to
+  change, and some scanners send a browser-like value by default, so it
+  is informational and must not alert on its own. When the same source
+  also fires the burst above, the temporal correlation below raises the
+  result to high. scripts/web_fuzz_burst_check.py shows a UA-only source
+  as [R51-ua-only] info and does not count it as a hit.
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_scanner_ua:
+    cs-user-agent|contains:
+      - 'sqlmap/'
+      - 'wapiti'
+      - 'nikto'
+      - 'nuclei'
+      - 'feroxbuster'
+      - 'fuzz faster u fool'
+      - 'wfuzz'
+      - 'gobuster'
+      - 'dirbuster'
+      - 'arachni'
+      - 'w3af'
+      - 'commix'
+      - 'acunetix'
+      - 'netsparker'
+      - 'openvas'
+  condition: selection_scanner_ua
+fields:
+  - src_ip
+  - cs-user-agent
+falsepositives:
+  - Your own authorized scanners (they usually keep the default User-Agent).
+  - Anyone can send these strings; treat it as a hint, not as proof of a scan.
+level: informational
+tags:
+  - attack.reconnaissance
+  - attack.t1595.002
+---
+title: Fuzzing burst from a source that also uses a scanner default User-Agent (R51, high)
+id: cdfe561d-ecd0-4719-9b72-7168b7430562
+status: experimental
+description: >
+  The burst above plus a scanner default User-Agent from the same source
+  within 2 minutes. Same meaning as level high in
+  scripts/web_fuzz_burst_check.py.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: temporal
+  rules:
+    - r51_web_fuzz_burst
+    - r51_scanner_default_user_agent
+  group-by:
+    - src_ip
+  timespan: 2m
+falsepositives:
+  - Your own authorized scanner if it was not allowlisted in the event rule.
+level: high
+tags:
+  - attack.reconnaissance
+  - attack.t1595.002
+  - attack.initial_access
+  - attack.t1190

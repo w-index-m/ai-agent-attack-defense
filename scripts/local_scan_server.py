@@ -485,6 +485,7 @@ LOG_CHECK_SCRIPTS = {
     "privesc_enum_burst_check": [],  # R40
     "gtfobins_shell_escape_check": [],  # R41
     "cms_attack_check": [],  # R42-R50
+    "web_fuzz_burst_check": [],  # R51
 }
 
 # /scan/log_checkの結果一覧で、一覧の太字見出し(properties.title)に使う短い表示名。
@@ -504,6 +505,7 @@ LOG_CHECK_LABELS = {
     "privesc_enum_burst_check": "R40(プロセス実行ログ: 権限昇格の列挙バースト)",
     "gtfobins_shell_escape_check": "R41(プロセス実行ログ: GTFOBins型のシェル脱出・権限昇格)",
     "cms_attack_check": "R42–R50(Webアクセスログ: WordPress・Drupal・Joomla・Magento・Movable TypeのCMS攻撃と既知の悪用)",
+    "web_fuzz_burst_check": "R51(Webアクセスログ: Web脆弱性スキャナのファジング・バースト)",
 }
 
 

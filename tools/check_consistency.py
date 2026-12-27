@@ -15,6 +15,7 @@
   6. ガバナンス G1–G6 の説明が、defense-detection-notes.md §7.3 の表と一致するか
   7. R41 の Sigma の親バイナリ一覧が security-scan/gtfobins-shell-binaries.json と一致するか
   8. R45–R50 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて対応する Sigma にあるか
+  9. R51 の印の一覧(security-scan/web-fuzz-payload-markers.json)の正規表現と User-Agent が、すべて Sigma にあるか
 
 標準ライブラリだけで動く（Python 3.8+）。外部ネットワークもサブプロセスも使わない。
     python3 -I tools/check_consistency.py
@@ -205,6 +206,28 @@ def main():
             for cve in entry["cve"]:
                 if cve.lower() not in text.lower():
                     errors.append("%s: 一覧の %s がルールの説明にありません。" % (name, cve))
+
+    # 9. R51 の印の一覧(security-scan/web-fuzz-payload-markers.json)が、すべて Sigma にあるか ---
+    #    (一覧を唯一の定義とし、web_fuzz_burst_check.py もこれを読む。Sigma 側は YAML の単一引用符の
+    #     値('' が ' を表す)として書くので、それを戻して比べる。正規表現は大文字小文字もそのまま比べる)
+    fuzz_json = rp("security-scan", "web-fuzz-payload-markers.json")
+    fuzz_yml = rp("security-scan", "detections", "sigma", "r51_web_scanner_fuzzing_burst.yml")
+    if os.path.exists(fuzz_json):
+        if not os.path.exists(fuzz_yml):
+            errors.append("web-fuzz-payload-markers.json に対応する r51_web_scanner_fuzzing_burst.yml がありません。")
+        else:
+            text = read(fuzz_yml)
+            values = {v.replace("''", "'") for v in re.findall(r"^\s*-\s*'((?:[^']|'')*)'\s*$", text, re.M)}
+            markers = json.loads(read(fuzz_json))
+            for sub in markers["subsignatures"]:
+                if "selection_%s:" % sub["id"] not in text:
+                    errors.append("r51_web_scanner_fuzzing_burst.yml: selection_%s がありません。" % sub["id"])
+                for pat in sub["patterns"]:
+                    if pat not in values:
+                        errors.append("r51_web_scanner_fuzzing_burst.yml: 一覧の %s の正規表現 %r がありません。" % (sub["id"], pat))
+            for ua in markers["scanner_user_agents"]:
+                if ua not in values:
+                    errors.append("r51_web_scanner_fuzzing_burst.yml: 一覧の User-Agent %r がありません。" % ua)
 
     # 結果 --------------------------------------------------------------------
     if errors:

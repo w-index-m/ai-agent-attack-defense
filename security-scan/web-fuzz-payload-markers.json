@@ -1,0 +1,100 @@
+{
+ "_comment": [
+  "R51(Web 脆弱性スキャナのファジング・バースト)のペイロードの印と、スキャナ既定の User-Agent の一覧。唯一の定義。",
+  "scripts/web_fuzz_burst_check.py がこれを読み、tools/check_consistency.py が security-scan/detections/sigma/r51_web_scanner_fuzzing_burst.yml と一致するか確かめる。",
+  "patterns は URL デコード済みの値に、大文字小文字を区別せずに当てる正規表現(Sigma の |re|i)。攻撃に使える文字列ではなく、スキャナが試す形の「印」だけ。",
+  "scanner_user_agents は確度を上げるだけ(小文字の部分一致)。UA は簡単に変えられるので、これだけでは発火させない。"
+ ],
+ "subsignatures": [
+  {
+   "id": "sqli_union",
+   "family": "sqli",
+   "ja": "SQLi(UNION 型)",
+   "en": "SQLi (UNION-based)",
+   "patterns": [
+    "\\bunion(?:\\s|/\\*.*?\\*/)+(?:(?:all|distinct)(?:\\s|/\\*.*?\\*/)+)?select\\b"
+   ]
+  },
+  {
+   "id": "sqli_boolean",
+   "family": "sqli",
+   "ja": "SQLi(真偽値型: OR 1=1 など)",
+   "en": "SQLi (boolean-based: OR 1=1 and the like)",
+   "patterns": [
+    "['\\\")]\\s*(?:or|and|\\|\\||&&)\\s+['\\\"(]?\\d+['\\\")]?\\s*(?:=|<|>|like)\\s*['\\\"(]?\\d+",
+    "['\\\"]\\s*(?:or|and)\\s+['\\\"][^'\\\"]{0,16}['\\\"]\\s*=\\s*['\\\"]",
+    "\\b\\d+\\s+(?:or|and)\\s+\\d+\\s*=\\s*\\d+"
+   ]
+  },
+  {
+   "id": "sqli_time",
+   "family": "sqli",
+   "ja": "SQLi(時間差型: SLEEP・BENCHMARK・pg_sleep・WAITFOR DELAY)",
+   "en": "SQLi (time-based: SLEEP, BENCHMARK, pg_sleep, WAITFOR DELAY)",
+   "patterns": [
+    "\\b(?:sleep|pg_sleep)\\s*\\(\\s*\\d",
+    "\\bbenchmark\\s*\\(\\s*\\d",
+    "\\bwaitfor\\s+delay\\s+['\\\"]\\d",
+    "\\bdbms_(?:pipe\\.receive_message|lock\\.sleep)\\s*\\("
+   ]
+  },
+  {
+   "id": "xss",
+   "family": "xss",
+   "ja": "XSS(<script>・onerror= など)",
+   "en": "XSS (<script>, onerror= and the like)",
+   "patterns": [
+    "<\\s*script\\b",
+    "\\bon(?:error|load|mouseover|focus|toggle|animationstart)\\s*=",
+    "\\b(?:alert|prompt|confirm)\\s*\\(",
+    "javascript\\s*:\\s*(?:alert|prompt|confirm|eval)\\b"
+   ]
+  },
+  {
+   "id": "traversal",
+   "family": "traversal",
+   "ja": "パストラバーサル(../ の連続・/etc/passwd など)",
+   "en": "Path traversal (repeated ../, /etc/passwd and the like)",
+   "patterns": [
+    "(?:\\.\\.[/\\\\]){2,}",
+    "/etc/(?:passwd|shadow|hosts)\\b",
+    "\\b(?:win|boot|system)\\.ini\\b",
+    "\\bwindows[/\\\\]system32\\b"
+   ]
+  },
+  {
+   "id": "cmdi",
+   "family": "cmdi",
+   "ja": "OS コマンド・インジェクション(;whoami・`id`・$(id) など)",
+   "en": "OS command injection (;whoami, `id`, $(id) and the like)",
+   "patterns": [
+    "[;|&\\n]\\s*(?:whoami|uname\\s+-[a-z]+|cat\\s+/etc/passwd|ifconfig|ipconfig|nslookup\\s+\\S+|ping\\s+-[cn]\\s*\\d+|sleep\\s+\\d+)\\b",
+    "`\\s*(?:id|whoami|uname|sleep|ping|cat)\\b[^`]*`",
+    "\\$\\(\\s*(?:id|whoami|uname|sleep|ping|cat)\\b[^)]*\\)"
+   ]
+  }
+ ],
+ "scanner_user_agents": [
+  "sqlmap/",
+  "wapiti",
+  "nikto",
+  "nuclei",
+  "feroxbuster",
+  "fuzz faster u fool",
+  "wfuzz",
+  "gobuster",
+  "dirbuster",
+  "arachni",
+  "w3af",
+  "commix",
+  "acunetix",
+  "netsparker",
+  "openvas"
+ ],
+ "defaults": {
+  "window_seconds": 60,
+  "min_requests": 20,
+  "min_targets": 5,
+  "min_subsignatures": 3
+ }
+}

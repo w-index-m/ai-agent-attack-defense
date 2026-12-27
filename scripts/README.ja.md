@@ -33,6 +33,7 @@ English: [`README.md`](README.md)
 | | `privesc_enum_burst_check.py` | プロセス実行ログから、1つのセッションが数分で何種類もの権限昇格の下調べをする動き(linpeas等)を探す | R40 | なし |
 | | `gtfobins_shell_escape_check.py` | プロセス実行ログから、find・vim・less・awk・gdb などの普通のツールが空のシェルを開く動き(GTFOBins型)を探す。sudo経由やSUID/capabilities付きなら確度を上げる | R41 | なし |
 | | `cms_attack_check.py` | Webアクセスログ(WAF/プロキシも)から、WordPress の xmlrpc.php の総当たり・pingback の悪用・ユーザー列挙と、WordPress のプラグイン・Drupal・Joomla・Magento・Movable Type の既知の悪用の形のリクエストを探す | R42–R50 | なし |
+| | `web_fuzz_burst_check.py` | Webアクセスログ(WAFも)から、1つの送信元が1分ほどの間に、たくさんのパラメータへインジェクションを試す値(SQLi・XSS・パストラバーサル・コマンド)を撒く形(Web 脆弱性スキャナのファジング)を探す | R51 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
 | B. 版・CVEの確認 | `bind_version_check.py` | BIND 9 の版が 2026-10-21 の4件のCVEの対象か | R22 | 自ホスト(`--query` 時のみ能動) |
 | | `f5_bigip_apm_check.py` | BIG-IP APM の CVE-2026-94127 の対象か・侵害の兆候があるか(実機の bash で実行) | R23 | 自ホスト |
@@ -184,6 +185,12 @@ F・G は個別に書きます。
 - **入力**: Apache/Nginx の combined ログ(User-Agent・クエリ込み)、または JSON Lines(`src_ip`・`method`・`path`・`query`・`status`・`user_agent`・`ts`、任意で `request_body`・`x_forwarded_for`・`direction: outbound`・`dest_host`)。
 - **例**: `python3 scripts/cms_attack_check.py --log-path access.log --allow-src 192.0.2.10 --min-level medium`
 - **詳しい説明**: [cms-attack-check-notes.md](../security-scan/cms-attack-check-notes.md)、Movable Type(R49・R50)は [movabletype-attack-check-notes.md](../security-scan/movabletype-attack-check-notes.md)
+
+### `web_fuzz_burst_check.py`
+- **何をするか**: 1つの送信元が、既定60秒の間に、パラメータの値にペイロードの印があるリクエストを20件以上送り、それが異なるパス+パラメータ5か所以上に散らばるか、印の種類が3種類以上そろう形を報告します(R51)。印は SQLi の UNION 型・真偽値型・時間差型(それぞれ別に数える)、XSS、パストラバーサル、OS コマンド・インジェクションで、一覧は `security-scan/web-fuzz-payload-markers.json`。値はパラメータごとに最大2回 URL デコードしてから見ます。スキャナ既定の User-Agent(sqlmap/・Nikto など)は判定を high に上げるだけで、それだけなら `[R51-ua-only] info` の参考表示にして数えません。自社のスキャナは `--allow-src` で除外します。
+- **入力**: Apache/Nginx の combined ログ、または JSON Lines(`src_ip`・`method`・`path`・`query`・`status`・`user_agent`・`ts`、WAF が POST の本文を記録していれば `request_body`)。
+- **例**: `python3 scripts/web_fuzz_burst_check.py --log-path access.log --allow-src 192.0.2.10`
+- **詳しい説明**: [web-fuzz-burst-check-notes.md](../security-scan/web-fuzz-burst-check-notes.md)
 
 ### `cloud_audit_check.py` (**下書き・未検証**)
 - **何をするか**: 新しいアクセスキー・キーペアの作成、全員公開(allUsers)、owner/editor の付与、AI 系 API の有効化、クオータの引き上げ、ワークフロー実行の削除、同じIDの短時間の大量操作やドライランの連発を探します。表示の ID は `CLOUD-AWS-1` などの独自のもので、R 番号はまだありません。

@@ -5,9 +5,9 @@
 同じ形式でルール化したもの。
 **検知コンテンツのみ**で、攻撃手順や安全機構の回避方法は含まない。
 
-![検知ルール R1–R50 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
+![検知ルール R1–R51 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
 
-> R1–R50 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
+> R1–R51 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
 
 > 下の網羅表は [`../../shared/taxonomy.json`](../../shared/taxonomy.json) の `detections_coverage` を人間向けに表したもの。両者のズレ（ルールファイルの過不足）は CI の整合性チェック（`tools/check_consistency.py`）が検出する。タグの追加手順は [`../../shared/README.md`](../../shared/README.md) を参照。
 >
@@ -95,6 +95,7 @@ Gambit レポート由来の帰属であり、検知条件そのものに特定�
 | R48 | Magento / Adobe CommerceのCosmicSting(CVE-2024-34102、CISA KEVのXXE)。送料見積もり(`/guest-carts/…/estimate-shipping-methods`)の本文に`totalsReader`・`collectorList`・`sourceData`(正規の本文は住所だけ。本文を記録するWAFが前提)でhigh、その後の`/V1/cmsBlock`へのPUT/POST(盗んだ暗号鍵による管理トークンでのスキマー設置。管理者・連携ツールも使う)でmedium。SessionReaper CVE-2025-54236等はリクエストの形を一次情報で確かめられず見送り。2026-12-27追加 | ✅ | — | — | — | Gate 3(CosmicSting本体。KEV、Splunkの解説・Sansecの調査で確認)/Gate 2(CMSブロックの書き換え)。`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致 |
 | R49 | Movable TypeのXML-RPC API(`mt-xmlrpc.cgi`)を狙う未認証のコマンド実行CVE-2021-20837(JVN#41119755、CVSS 9.8、2021-11から悪用観測、CISA KEV未登録)。WAFが本文を記録していれば、本文の内部関数名`mt.handler_to_coderef`(正規のXML-RPCクライアントは送らない)でhigh。アクセスログだけなら`mt-xmlrpc.cgi`へのPOST(CVE-2022-38078も同じ入口。ブログ編集ソフトも使う)でmedium、同じ送信元が`mt-xmlrpc.cgi`を既定10分に3種類以上のディレクトリで探す形(R49-scan、Sigmaは相関`value_count`)でmedium。2026-12-27追加 | ✅ | — | — | — | Gate 3(本文の形。JVN・警察庁の注意喚起・SANS ISCの観測で確認)/Gate 2(本文の無いPOSTと複数ディレクトリの探り)。`scripts/cms_attack_check.py`を合成ログ(JSON Lines・combined形式)で検証し、pySigma 2.5.0で読み込んだ判定と相関がスクリプトと一致。実機のMovable Typeでの再現はしていない。詳細は[`../movabletype-attack-check-notes.md`](../movabletype-attack-check-notes.md) |
 | R50 | Movable Typeのインストールウィザード`mt-wizard.cgi`への要求。CVE-2026-125615(未認証のOSコマンド・インジェクション、CISA KEV 2026-12-23登録、開発元が攻撃を観測)。稼働中のサイトでは使わないファイル(開発元の回避策はファイルの削除)のため、POSTでhigh、それ以外の要求でmedium(応答200=ファイルが残っている)。開発元はリクエストの判定基準を出していないので、ファイルへの要求そのものを見る。2026-12-27追加 | ✅ | — | — | — | Gate 3(開発元のお知らせ(2026-12-01)とCISA KEVカタログ(cisagov/kev-data、2026.12.23)で確認)。`scripts/cms_attack_check.py`を合成ログで検証し、pySigmaの判定と一致 |
+| R51 | Web脆弱性スキャナ(Wapiti・sqlmap・Nikto・Nuclei等)のファジング・バースト。1つの送信元から既定1分に、パラメータの値にインジェクションを試す印(SQLiのUNION型・真偽値型・時間差型をサブシグネチャとして別に数える、XSS、パストラバーサル、OSコマンド・インジェクション。一覧は`../web-fuzz-payload-markers.json`)のある要求が20件以上、かつ異なるパス+パラメータ5か所以上(または印の種類3種類以上=sqlmap型の1パラメータの深い試行)。スキャナ既定のUser-Agentは確度ブースター(highに上げるだけ、単独では発火させない)。認可したスキャナは送信元IP/CIDRの許可リストで除外。R3(管理パスの401/403/404)・特定の既知の悪用(R13/R19/R29/R45–R50等)・R7(スキャナの起動)とは見るものが別の、特定キャンペーン・CVE非依存の汎用ヒューリスティック。2026-12-28追加 | ✅ | — | — | — | Gate 2(`scripts/web_fuzz_burst_check.py`を合成ログ(JSON Lines・combined形式、URLエンコード・二重エンコードを含む)で検証し、pySigma 2.5.0で読み込んだ各selectionの判定が合成ログ381件でスクリプトと全件一致。Sigmaの相関は件数のみで、広がりの条件はSIEM側で足す。実際のスキャナのログでの裏取りは未実施。特定キャンペーンに基づかないためGate 3対象外。詳細は[`../web-fuzz-burst-check-notes.md`](../web-fuzz-burst-check-notes.md)) |
 
 > R9–R11 は、本連鎖（Strix/Cairn/Hermes 型の攻撃エージェント）ではなく、**LLM システム自体が標的になる側**
 > （`../llm-target-attacks.ja.md`）の検知。R9/R10 は標準的なプロキシ/ネットワークログで検知できるが、
@@ -124,6 +125,11 @@ Gambit レポート由来の帰属であり、検知条件そのものに特定�
 > (`mt-xmlrpc.cgi`、CVE-2021-20837 が中心)、R50 はインストールウィザード(`mt-wizard.cgi`、2026-12-23 に CISA KEV に
 > 載った CVE-2026-125615)。Data API の CVE-2026-144980・CVE-2026-139968 は、悪用が観測されているがログで見分ける
 > 形が一次情報に無く見送り。詳細は [`../movabletype-attack-check-notes.md`](../movabletype-attack-check-notes.md)。
+>
+> R51(2026-12-28追加)は、特定の CVE によらない「Web 脆弱性スキャナのファジング」を、狙われる側の Web/WAF ログで見る。
+> R3 は応答コード(管理パスへの 401/403/404)、R45–R50 などは特定の既知の悪用の1件を見るのに対し、R51 は値の中身の印が
+> 1分の間にたくさんの的へ散らばる形を見る(1件では発火しない)。UA は確度ブースターのみ。詳細は
+> [`../web-fuzz-burst-check-notes.md`](../web-fuzz-burst-check-notes.md)。
 >
 > R14 は実在するCA(認証局)インシデント(eMudhraの中間CA 8件の秘密鍵が、鍵生成スクリプトの不具合により
 > 誰でも導出可能な状態で発行されていたことが2026年10月17日に実証付きで報告され、Mozilla Bugzilla

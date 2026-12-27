@@ -1,11 +1,11 @@
-# 検知ルール R1–R50 の一覧
+# 検知ルール R1–R51 の一覧
 
 English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 
-このリポジトリの検知ルール 50 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
+このリポジトリの検知ルール 51 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
 正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は [`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。
 
-![検知ルール R1–R50 の全体図](figures/detection-rules-overview.ja.png)
+![検知ルール R1–R51 の全体図](figures/detection-rules-overview.ja.png)
 
 ## 読み方
 
@@ -25,6 +25,7 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 | **R3** | 管理画面の総当たり(列挙) | Webアクセスログ | 一次情報で裏取り | `web_recon_burst_check.py` |
 | **R35** | ポートスキャン | ファイアウォールのログ | 合成ログで確認 | `port_scan_burst_check.py` |
 | **R44** | WordPressのユーザー列挙 | Webアクセスログ | 合成ログで確認 | `cms_attack_check.py` |
+| **R51** | Webスキャナのファジング | Webアクセスログ | 合成ログで確認 | `web_fuzz_burst_check.py` |
 
 ## 既知の脆弱性の悪用
 

@@ -33,6 +33,7 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `privesc_enum_burst_check.py` | Finds one session running many kinds of privilege-escalation checks in a few minutes (linpeas-style) | R40 | none |
 | | `gtfobins_shell_escape_check.py` | Finds a normal tool (find, vim, less, awk, gdb, ...) opening an empty shell, and rates it higher when it ran through sudo or with SUID/capabilities (GTFOBins-style) | R41 | none |
 | | `cms_attack_check.py` | Finds WordPress xmlrpc.php brute force, pingback abuse and user enumeration, plus requests shaped like known exploits of WordPress plugins, Drupal, Joomla, Magento and Movable Type, in web access logs (also WAF/proxy logs) | R42–R50 | none |
+| | `web_fuzz_burst_check.py` | Finds one source spraying injection test values (SQLi, XSS, path traversal, command injection) across many parameters within a minute, the way web vulnerability scanners do | R51 | none |
 | | `cloud_audit_check.py` | Looks for takeover and log-wiping signs in cloud/GitHub audit logs (**draft, unverified**) | — (own IDs) | none |
 | B. Version / CVE checks | `bind_version_check.py` | Is BIND 9 in range of the four CVEs fixed on 2026-10-21? | R22 | local host (active only with `--query`) |
 | | `f5_bigip_apm_check.py` | Is BIG-IP APM affected by CVE-2026-94127, and are there signs of compromise? (runs in the device's bash) | R23 | local host |
@@ -184,6 +185,12 @@ All of these read **JSON Lines** (one event per line) as the base format and acc
 - **Input**: Apache/Nginx combined logs (with User-Agent and query string), or JSON Lines (`src_ip`, `method`, `path`, `query`, `status`, `user_agent`, `ts`; optionally `request_body`, `x_forwarded_for`, `direction: outbound`, `dest_host`).
 - **Example**: `python3 scripts/cms_attack_check.py --log-path access.log --allow-src 192.0.2.10 --min-level medium`
 - **More detail**: [cms-attack-check-notes.en.md](../security-scan/cms-attack-check-notes.en.md); Movable Type (R49, R50): [movabletype-attack-check-notes.en.md](../security-scan/movabletype-attack-check-notes.en.md)
+
+### `web_fuzz_burst_check.py`
+- **What it does**: Flags a source that, within 60 seconds (default), sends 20 or more requests whose parameter values carry payload markers, spread over 5 or more distinct path+parameter targets, or covering 3 or more marker types (R51). Markers are SQLi UNION-based, boolean-based and time-based (counted separately), XSS, path traversal and OS command injection, kept in `security-scan/web-fuzz-payload-markers.json`. Values are URL-decoded (up to twice) per parameter first. A scanner's default User-Agent (sqlmap/, Nikto, ...) only raises the result to high; on its own it is shown as `[R51-ua-only] info` and is not a hit. Allowlist your own scanners with `--allow-src`.
+- **Input**: Apache/Nginx combined logs, or JSON Lines (`src_ip`, `method`, `path`, `query`, `status`, `user_agent`, `ts`, and `request_body` if your WAF records POST bodies).
+- **Example**: `python3 scripts/web_fuzz_burst_check.py --log-path access.log --allow-src 192.0.2.10`
+- **More detail**: [web-fuzz-burst-check-notes.en.md](../security-scan/web-fuzz-burst-check-notes.en.md)
 
 ### `cloud_audit_check.py` (**draft, unverified**)
 - **What it does**: Looks for new access keys or key pairs, resources made public (allUsers), owner/editor grants, AI APIs being enabled, quota increase requests, deleted workflow runs, and bursts of actions or repeated dry-runs from one identity. Results use the script's own IDs such as `CLOUD-AWS-1`; there are no R numbers yet.
