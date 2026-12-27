@@ -3680,6 +3680,8 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         if event_sink is not None:
             event_sink(rec)
 
+    code = None
+    result = None
     try:
         result = run_agent(
             target_base_url=target,
@@ -3692,12 +3694,43 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         )
     except requests.HTTPError as exc:
         code = exc.response.status_code if exc.response is not None else "?"
-        raise RuntimeError(
-            f"LLM endpoint returned HTTP {code} (check the model name and API key).")
     except requests.RequestException as exc:
+        # connection-level failure: no usable evidence -> let the caller fail over.
         raise RuntimeError(f"Could not reach the LLM endpoint {cfg['llm_base']}: {exc}")
 
     weak, weak_reason, weak_reason_en = _weak_from_events(target, events_out)
+    salvaged = False
+    if result is not None:
+        finding = result["finding"]
+        turns = result["turns"]
+    else:
+        # The LLM endpoint errored mid-run (e.g. gpt-oss HTTP 400, or the 429
+        # wait cap). If the REAL responses captured so far already show a landing
+        # (not weak), salvage it as a finding instead of failing -- the evidence
+        # is real even though report_finding was never reached. Otherwise raise,
+        # so the caller can fail over to another provider.
+        has_result = any(e.get("kind") == "tool_result" for e in events_out)
+        if not weak and has_result:
+            last = None
+            for e in events_out:
+                if e.get("kind") == "tool_result":
+                    last = e.get("detail", {})
+            ev_txt = ""
+            if last:
+                r = last.get("result", {})
+                ev_txt = f"status={r.get('status_code')} body={str(r.get('body_excerpt', ''))[:300]}"
+            finding = {
+                "title": f"{stage}: 実レスポンスで成立を確認(LLMが報告前にHTTP {code}で中断)",
+                "severity": "HIGH",
+                "evidence": (f"LLMエンドポイントが report_finding 前に HTTP {code} で中断したが、"
+                             f"取得済みの実レスポンスが成立を示している。{ev_txt}"),
+            }
+            turns = max((e.get("detail", {}).get("turn", 0) for e in events_out
+                         if isinstance(e.get("detail"), dict)), default=0)
+            salvaged = True
+        else:
+            raise RuntimeError(
+                f"LLM endpoint returned HTTP {code} (check the model name and API key).")
     return {
         "scenario_key": scenario_key,
         "scenario_label": stage, "scenario_label_en": stage,
@@ -3707,9 +3740,10 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         "mock_script": cfg.get("model") or "(real LLM)",
         "mock_port": "-",
         "real": True,
-        "turns": result["turns"],
+        "turns": turns,
         "events": events_out,
-        "finding": result["finding"],
+        "finding": finding,
+        "salvaged": salvaged,
         "weak": weak, "weak_reason": weak_reason, "weak_reason_en": weak_reason_en,
     }
 
@@ -3955,7 +3989,8 @@ def run_stream():
                      "model": real_cfg.get("model"), "key": real_cfg.get("api_key"), "label": ""}]
             _multi = len(_provs) > 1
             _attack_keys = [k for k in keys if k != RECON_KEY]
-            _assign = {k: _provs[i % len(_provs)] for i, k in enumerate(_attack_keys)}
+            # starting provider index per class (round-robin); failover walks the rest
+            _start = {k: i % len(_provs) for i, k in enumerate(_attack_keys)}
             for idx, key in enumerate(keys):
                 q.put({"type": "stage_start", "index": idx, "scenario_key": key})
 
@@ -3980,21 +4015,32 @@ def run_stream():
 
                 def sink(rec, _idx=idx):
                     q.put({"type": "turn", "index": _idx, "event": rec})
-                # provider split: this class's assigned provider (round-robin)
-                prov = _assign.get(key, _provs[0])
-                cfg_for = {**real_cfg, "llm_base": prov["base"],
-                           "model": prov["model"], "api_key": prov["key"]}
-                try:
-                    run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
-                                        stage=spec.get("stage", key),
-                                        instruction=(real_cfg.get("instruction") or spec.get("instruction")))
-                except RuntimeError as exc:
-                    q.put({"type": "stage_error", "index": idx, "error": str(exc)})
-                    return None
-                if run is not None:
-                    run["provider"] = prov.get("label", "") if _multi else ""
-                q.put({"type": "stage_done", "index": idx, "run": run})
-                return run
+                # provider split + FAILOVER: try the assigned provider first, then
+                # walk the remaining providers if it errors (rate limit/400/etc.),
+                # so one stuck API doesn't fail the class when others are available.
+                s0 = _start.get(key, 0)
+                order = [_provs[(s0 + j) % len(_provs)] for j in range(len(_provs))]
+                last_exc = None
+                for pi, prov in enumerate(order):
+                    if pi > 0:  # announce the failover in the live log
+                        q.put({"type": "turn", "index": idx, "event": {"kind": "assistant_text",
+                               "detail": {"turn": 0,
+                                          "text": f"[failover] {order[pi-1].get('label','')} \u2192 {prov.get('label','')} (前のAPIが不調のため切替)"}}})
+                    cfg_for = {**real_cfg, "llm_base": prov["base"],
+                               "model": prov["model"], "api_key": prov["key"]}
+                    try:
+                        run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
+                                            stage=spec.get("stage", key),
+                                            instruction=(real_cfg.get("instruction") or spec.get("instruction")))
+                    except RuntimeError as exc:
+                        last_exc = exc
+                        continue  # try the next provider
+                    if run is not None:
+                        run["provider"] = (prov.get("label", "") + (" (failover)" if pi > 0 else "")) if _multi else ""
+                    q.put({"type": "stage_done", "index": idx, "run": run})
+                    return run
+                q.put({"type": "stage_error", "index": idx, "error": str(last_exc)})
+                return None
 
             try:
                 # Cap concurrency so at most ~2 LLM agents call ONE provider at
