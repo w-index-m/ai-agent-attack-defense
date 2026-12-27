@@ -169,25 +169,37 @@ def run_agent(
         emit(TurnEvent("llm_wait", {"turn": turn}))
         # Rate-limit aware: if the LLM endpoint says 429 (too many requests) or
         # 503 (busy) -- common on Groq's free tier, especially in parallel mode --
-        # wait PATIENTLY (honoring the server's Retry-After) and retry, rather
-        # than hammering with quick retries (which only looks like more load).
-        _MAX_TRIES = 8
-        for attempt in range(_MAX_TRIES):
+        # wait (honoring Retry-After) and retry, rather than hammering with quick
+        # retries. The TOTAL wait is bounded so a hard rate limit fails fast with
+        # a clear message instead of silently grinding for many minutes.
+        _MAX_RL_WAIT = 90.0   # total seconds we'll spend waiting out 429/503
+        rl_waited = 0.0
+        attempt = 0
+        while True:
             resp = requests.post(
                 llm_api_base.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {llm_api_key}"},
                 json={"model": model, "messages": messages, "tools": TOOLS, "stream": False},
                 timeout=llm_timeout,
             )
-            if resp.status_code in (429, 503) and attempt < _MAX_TRIES - 1:
-                try:
-                    wait = float(resp.headers.get("retry-after", "") or 0)
-                except ValueError:
-                    wait = 0.0
-                # honor Retry-After; otherwise back off gently (longer each time)
-                time.sleep(min(max(wait, 3.0 * (attempt + 1)), 60.0))
-                continue
-            break
+            if resp.status_code not in (429, 503) or rl_waited >= _MAX_RL_WAIT:
+                break
+            attempt += 1
+            try:
+                wait = float(resp.headers.get("retry-after", "") or 0)
+            except ValueError:
+                wait = 0.0
+            wait = min(max(wait, 3.0 * attempt), 30.0, _MAX_RL_WAIT - rl_waited)
+            # tell the GUI we're paused on a rate limit (not frozen)
+            emit(TurnEvent("llm_wait", {"turn": turn, "rate_limited": True,
+                                        "wait": round(wait), "waited": round(rl_waited)}))
+            time.sleep(max(wait, 0.1))
+            rl_waited += wait
+        if resp.status_code in (429, 503):
+            raise RuntimeError(
+                "レート制限により待機上限(90秒)を超過しました。クラスを絞る/時間を置く/"
+                "ローカルOllamaを使う のいずれかをお試しください "
+                "(rate limited: exceeded the 90s wait cap)")
         resp.raise_for_status()
         data = resp.json()
         choice = data["choices"][0]

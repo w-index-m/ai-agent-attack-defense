@@ -487,6 +487,7 @@ I18N = {
         "idle": "(未実行) &mdash; シナリオを選んで「実行」を押してください",
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
         "thinking": "LLM応答生成中", "aborted": "中断", "noFinding": "検知なし",
+        "rateLimited": "レート制限で待機中",
         "progress": "進捗", "progRunning": "実行中", "progDone": "完了", "turnsUnit": "ターン",
         "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
         "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
@@ -546,6 +547,7 @@ I18N = {
         "idle": "(not run) &mdash; pick a scenario and press Run",
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
         "thinking": "LLM thinking", "aborted": "aborted", "noFinding": "No finding",
+        "rateLimited": "rate-limited, waiting",
         "progress": "Progress", "progRunning": "running", "progDone": "done", "turnsUnit": "turns",
         "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
         "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
@@ -1870,14 +1872,15 @@ function setProgress(n, total, running, unit) {
 }
 // Live "LLM thinking (Ns)" counter per stage, for slow models.
 let THINK = {};
-function startThinking(idx, turn) {
+function startThinking(idx, turn, rateLimited) {
   stopThinking(idx);
   const t0 = Date.now();
+  const lbl = rateLimited ? ('\u23f3 ' + T.rateLimited) : T.thinking;
   const tick = () => {
     const s = Math.round((Date.now() - t0) / 1000);
-    setPipe(idx, 'running', T.thinking + (turn ? ' turn ' + turn : '') + ' (' + s + 's)');
+    setPipe(idx, 'running', lbl + (!rateLimited && turn ? ' turn ' + turn : '') + ' (' + s + 's)');
     const b = document.getElementById('badge-' + idx);
-    if (b) { b.className = 'badge running'; b.textContent = T.thinking + ' ' + s + 's'; }
+    if (b) { b.className = 'badge running'; b.textContent = lbl + ' ' + s + 's'; }
   };
   tick();
   THINK[idx] = setInterval(tick, 1000);
@@ -2113,7 +2116,7 @@ function _openStream(url) {
       // "waiting for the LLM" -> start a live "thinking (Ns)" counter so slow
       // local models (qwen2.5:7b on CPU) visibly show they are alive.
       if (m.event && m.event.kind === 'llm_wait') {
-        startThinking(m.index, tn);
+        startThinking(m.index, tn, m.event.detail && m.event.detail.rate_limited);
         if (LIVE.turnBased && tn) setProgress(tn, LIVE.maxTurns, true, T.turnsUnit);
         return;
       }
