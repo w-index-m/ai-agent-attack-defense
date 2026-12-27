@@ -1,0 +1,475 @@
+{
+ "_comment": "R1–R36 のトップ図・一覧(md/pptx)用の要約データ。正式な定義は shared/taxonomy.json の detection_tags。ここは図と一覧のための短い名前と分類だけを持つ。build_rules_overview.py が taxonomy.json と過不足なく一致するか検査する。",
+ "groups": [
+  {
+   "id": "recon",
+   "color": "2F6690",
+   "bg": "DBE8F3",
+   "ja": "偵察",
+   "en": "Recon",
+   "ja_desc": "攻撃の前の下調べ",
+   "en_desc": "Looking around before the attack"
+  },
+  {
+   "id": "exploit",
+   "color": "C8433F",
+   "bg": "F6DEDD",
+   "ja": "既知の脆弱性の悪用",
+   "en": "Exploiting known flaws",
+   "ja_desc": "公開済みCVEを突く入口",
+   "en_desc": "Ways in through published CVEs"
+  },
+  {
+   "id": "post",
+   "color": "8A5A12",
+   "bg": "FCEBD2",
+   "ja": "侵入後の足場・権限",
+   "en": "Foothold & privilege",
+   "ja_desc": "入ったあとに居座る・広げる",
+   "en_desc": "Staying in and spreading after entry"
+  },
+  {
+   "id": "out",
+   "color": "1F8A7E",
+   "bg": "D9F0EC",
+   "ja": "攻撃基盤・外への通信",
+   "en": "Infrastructure & outbound",
+   "ja_desc": "AIへの問い合わせ・指令・持ち出し",
+   "en_desc": "Calls to AI, commands, data going out"
+  },
+  {
+   "id": "ai",
+   "color": "7A2E8A",
+   "bg": "EFE3F3",
+   "ja": "AIエージェント自体が狙われる",
+   "en": "Attacks on AI agents",
+   "ja_desc": "AIの指示・記憶・設定を乗っ取る",
+   "en_desc": "Hijacking an agent's instructions, memory, config"
+  },
+  {
+   "id": "infra",
+   "color": "3D5560",
+   "bg": "E3EAEC",
+   "ja": "基盤の信頼性(DNS・証明書)",
+   "en": "Core services (DNS, certificates)",
+   "ja_desc": "名前解決や証明書の信頼を崩す",
+   "en_desc": "Breaking trust in DNS and TLS"
+  },
+  {
+   "id": "corr",
+   "color": "16202A",
+   "bg": "EEF4F4",
+   "ja": "相関",
+   "en": "Correlation",
+   "ja_desc": "ほかのルールを1件の事件に束ねる",
+   "en_desc": "Ties the other rules into one incident"
+  }
+ ],
+ "logs": {
+  "proxy": {
+   "ja": "プロキシ・通信ログ",
+   "en": "Proxy / network log"
+  },
+  "container": {
+   "ja": "コンテナの起動ログ",
+   "en": "Container runtime log"
+  },
+  "web": {
+   "ja": "Webアクセスログ",
+   "en": "Web access log"
+  },
+  "file": {
+   "ja": "ファイル書き込みログ",
+   "en": "File-write events"
+  },
+  "process": {
+   "ja": "プロセス実行ログ",
+   "en": "Process events"
+  },
+  "siem": {
+   "ja": "SIEM(複数ログの横断)",
+   "en": "SIEM (across logs)"
+  },
+  "app": {
+   "ja": "アプリのツール呼び出しログ",
+   "en": "App tool-call log"
+  },
+  "dns": {
+   "ja": "DNS問い合わせログ",
+   "en": "DNS query log"
+  },
+  "tls": {
+   "ja": "TLS接続・証明書ストア",
+   "en": "TLS / trust store"
+  },
+  "crash": {
+   "ja": "クラッシュログ・版数",
+   "en": "Crash logs / version"
+  },
+  "kernel": {
+   "ja": "カーネルログ・版数",
+   "en": "Kernel log / version"
+  },
+  "device": {
+   "ja": "機器のログ・版数",
+   "en": "Device log / version"
+  },
+  "ci": {
+   "ja": "CIワークフローのログ",
+   "en": "CI workflow events"
+  },
+  "net": {
+   "ja": "ネットワーク接続ログ",
+   "en": "Network connections"
+  },
+  "auth": {
+   "ja": "認証ログ",
+   "en": "Authentication log"
+  },
+  "fw": {
+   "ja": "ファイアウォールのログ",
+   "en": "Firewall / connection log"
+  },
+  "winproc": {
+   "ja": "Windowsのプロセス実行ログ",
+   "en": "Windows process events"
+  }
+ },
+ "rules": [
+  {
+   "id": "R1",
+   "group": "out",
+   "log": "proxy",
+   "gate": 3,
+   "script": "proxy_egress_check.py",
+   "ja": "サーバからLLM APIへの通信",
+   "en": "Server → LLM API"
+  },
+  {
+   "id": "R2",
+   "group": "post",
+   "log": "container",
+   "gate": 3,
+   "script": "container_privilege_check.py",
+   "ja": "特権・hostネットのコンテナ起動",
+   "en": "Privileged container start"
+  },
+  {
+   "id": "R3",
+   "group": "recon",
+   "log": "web",
+   "gate": 3,
+   "script": "web_recon_burst_check.py",
+   "ja": "管理画面の総当たり(列挙)",
+   "en": "Admin-path brute force"
+  },
+  {
+   "id": "R4",
+   "group": "out",
+   "log": "proxy",
+   "gate": 3,
+   "script": "proxy_egress_check.py",
+   "ja": "サーバからチャットAPIへ(C2的)",
+   "en": "Server → chat API (C2)"
+  },
+  {
+   "id": "R5",
+   "group": "post",
+   "log": "file",
+   "gate": 3,
+   "script": "file_event_check.py",
+   "ja": "cron・systemdの新規作成(居座り)",
+   "en": "New cron / systemd job"
+  },
+  {
+   "id": "R6",
+   "group": "corr",
+   "log": "siem",
+   "gate": 3,
+   "script": "process_tool_check.py",
+   "ja": "複数ルールの同時発火を束ねる",
+   "en": "Correlates several rules firing together"
+  },
+  {
+   "id": "R7",
+   "group": "post",
+   "log": "process",
+   "gate": 3,
+   "script": "process_tool_check.py",
+   "ja": "1つの親が攻撃ツールを次々起動",
+   "en": "One parent, many attack tools"
+  },
+  {
+   "id": "R8",
+   "group": "post",
+   "log": "process",
+   "gate": 2,
+   "script": "file_event_check.py / process_tool_check.py",
+   "ja": "Webシェルの設置・起動",
+   "en": "Web shell placed or run"
+  },
+  {
+   "id": "R9",
+   "group": "ai",
+   "log": "proxy",
+   "gate": 3,
+   "script": "proxy_egress_check.py",
+   "ja": "読んだ内容に誘導された外部送信",
+   "en": "Egress steered by injected content"
+  },
+  {
+   "id": "R10",
+   "group": "ai",
+   "log": "proxy",
+   "gate": 3,
+   "script": "proxy_egress_check.py",
+   "ja": "クラウドの資格情報を取りに行く",
+   "en": "Cloud metadata credential access"
+  },
+  {
+   "id": "R11",
+   "group": "ai",
+   "log": "app",
+   "gate": 0,
+   "script": "",
+   "ja": "頼んでいないツール呼び出し",
+   "en": "Tool calls nobody asked for"
+  },
+  {
+   "id": "R12",
+   "group": "infra",
+   "log": "dns",
+   "gate": 2,
+   "script": "dns_water_torture_check.py",
+   "ja": "DNS水攻め",
+   "en": "DNS water torture"
+  },
+  {
+   "id": "R13",
+   "group": "exploit",
+   "log": "web",
+   "gate": 3,
+   "script": "auto_vuln_scanner.py (sqli-lab)",
+   "ja": "WordPress wp2shell",
+   "en": "WordPress wp2shell"
+  },
+  {
+   "id": "R14",
+   "group": "infra",
+   "log": "tls",
+   "gate": 3,
+   "script": "java_cacerts_emudhra_check.py",
+   "ja": "侵害された中間CA(eMudhra)",
+   "en": "Compromised CA (eMudhra)"
+  },
+  {
+   "id": "R15",
+   "group": "exploit",
+   "log": "crash",
+   "gate": 3,
+   "script": "php_version_check.py",
+   "version_only": true,
+   "ja": "PHP2Shell",
+   "en": "PHP2Shell"
+  },
+  {
+   "id": "R16",
+   "group": "exploit",
+   "log": "crash",
+   "gate": 3,
+   "script": "",
+   "version_only": true,
+   "ja": "Apache mod_http2 二重解放",
+   "en": "Apache mod_http2 bug"
+  },
+  {
+   "id": "R17",
+   "group": "exploit",
+   "log": "crash",
+   "gate": 3,
+   "script": "",
+   "version_only": true,
+   "ja": "NGINX Rift",
+   "en": "NGINX Rift"
+  },
+  {
+   "id": "R18",
+   "group": "exploit",
+   "log": "web",
+   "gate": 3,
+   "script": "web_recon_burst_check.py",
+   "ja": "PHPUnit eval-stdin.php",
+   "en": "PHPUnit eval-stdin"
+  },
+  {
+   "id": "R19",
+   "group": "exploit",
+   "log": "web",
+   "gate": 3,
+   "script": "web_recon_burst_check.py",
+   "ja": "ThinkPHP invokefunction",
+   "en": "ThinkPHP RCE"
+  },
+  {
+   "id": "R20",
+   "group": "ai",
+   "log": "file",
+   "gate": 3,
+   "script": "file_event_check.py",
+   "exploratory": true,
+   "ja": "エージェント間のメモ散布",
+   "en": "Agents passing notes as Markdown"
+  },
+  {
+   "id": "R21",
+   "group": "post",
+   "log": "kernel",
+   "gate": 3,
+   "script": "linux_kernel_infinitycore_check.py",
+   "exploratory": true,
+   "ja": "カーネルの権限昇格(Infinity Core)",
+   "en": "Kernel privilege escalation"
+  },
+  {
+   "id": "R22",
+   "group": "infra",
+   "log": "device",
+   "gate": 3,
+   "script": "bind_version_check.py",
+   "ja": "BIND 9 GSS-TSIG",
+   "en": "BIND 9 GSS-TSIG"
+  },
+  {
+   "id": "R23",
+   "group": "exploit",
+   "log": "device",
+   "gate": 3,
+   "script": "f5_bigip_apm_check.py",
+   "ja": "F5 BIG-IP APM OAuth",
+   "en": "F5 BIG-IP APM OAuth"
+  },
+  {
+   "id": "R24",
+   "group": "exploit",
+   "log": "crash",
+   "gate": 3,
+   "script": "python_brotli_check.py",
+   "exploratory": true,
+   "ja": "brotliのクラッシュ(Node2Shell)",
+   "en": "Node2Shell crash"
+  },
+  {
+   "id": "R25",
+   "group": "exploit",
+   "log": "crash",
+   "gate": 3,
+   "script": "node_version_check.py",
+   "exploratory": true,
+   "ja": "修正前のNode.js(brotli)",
+   "en": "Unpatched Node.js"
+  },
+  {
+   "id": "R26",
+   "group": "exploit",
+   "log": "kernel",
+   "gate": 3,
+   "script": "linux_kernel_cve202698432_check.py",
+   "exploratory": true,
+   "ja": "カーネルTCP SYNのUAF",
+   "en": "Kernel TCP SYN UAF"
+  },
+  {
+   "id": "R27",
+   "group": "ai",
+   "log": "ci",
+   "gate": 3,
+   "script": "github_workflow_leak_check.py",
+   "exploratory": true,
+   "ja": "GitLost(非公開→公開へ書き出し)",
+   "en": "GitLost: private read → public write"
+  },
+  {
+   "id": "R28",
+   "group": "post",
+   "log": "file",
+   "gate": 3,
+   "script": "file_event_check.py",
+   "exploratory": true,
+   "ja": "IDE拡張がSSH鍵を作る",
+   "en": "IDE extension adds SSH key"
+  },
+  {
+   "id": "R29",
+   "group": "exploit",
+   "log": "net",
+   "gate": 3,
+   "script": "jndi_rce_check.py",
+   "ja": "JNDI/LDAP型のRCE",
+   "en": "JNDI / LDAP RCE"
+  },
+  {
+   "id": "R30",
+   "group": "out",
+   "log": "auth",
+   "gate": 3,
+   "script": "auth_proxy_rotation_check.py",
+   "exploratory": true,
+   "ja": "1アカウントに多数の送信元IP",
+   "en": "One account, many IPs"
+  },
+  {
+   "id": "R31",
+   "group": "out",
+   "log": "proxy",
+   "gate": 3,
+   "script": "proxy_egress_check.py",
+   "ja": "サーバから暗号資産取引所へ",
+   "en": "Server → crypto exchange"
+  },
+  {
+   "id": "R32",
+   "group": "ai",
+   "log": "file",
+   "gate": 2,
+   "script": "memory_poisoning_check.py",
+   "ja": "記憶ファイル汚染→後で外部送信",
+   "en": "Memory file poisoned → later egress"
+  },
+  {
+   "id": "R33",
+   "group": "out",
+   "log": "proxy",
+   "gate": 2,
+   "script": "proxy_egress_check.py",
+   "ja": "webhook・OAST宛の通信",
+   "en": "Server → webhook / OAST"
+  },
+  {
+   "id": "R34",
+   "group": "ai",
+   "log": "file",
+   "gate": 2,
+   "script": "file_event_check.py",
+   "ja": "AI・IDE設定の書き換え",
+   "en": "AI / IDE config rewritten"
+  },
+  {
+   "id": "R35",
+   "group": "recon",
+   "log": "fw",
+   "gate": 2,
+   "script": "port_scan_burst_check.py",
+   "ja": "ポートスキャン",
+   "en": "Port scan burst"
+  },
+  {
+   "id": "R36",
+   "group": "exploit",
+   "log": "winproc",
+   "gate": 2,
+   "script": "nemesiis_iis_check.py",
+   "ja": "IISがシェルを起動(NemesIIS)",
+   "en": "NemesIIS (IIS shell)"
+  }
+ ]
+}
