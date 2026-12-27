@@ -81,6 +81,19 @@ TXT = {
             ("STEP3 攻撃の試行", "SQLi / RCE / traversal を実証\n(自動)"),
             ("STEP4 報告", "所見/キルチェーン/MDレポート\n(自動)"),
         ],
+        "scmp_h": "脆弱性スキャン と ペネトレーションテストの違い",
+        "scmp_note": "別もの。スキャンはペンテストのSTEP2(情報収集)の一部でもある。",
+        "scmp_scan_h": "脆弱性スキャン",
+        "scmp_scan": ("目的: 候補を網羅的に洗い出す\n手法: 自動(版数/シグネチャ/パターン)\n"
+                      "出力: 『脆弱かも』の一覧(要確認)\n深さ: 浅く広く・高速・反復\n"
+                      "例: nuclei / ZAP(パッシブ) / nmap vuln / Nessus\n"
+                      "PoC: recon(ポート/CVE/露出/ヘッダ)"),
+        "scmp_pt_h": "ペネトレーションテスト",
+        "scmp_pt": ("目的: 実際に突破し影響を証明\n手法: 人間主導・ゴール駆動+手作業\n"
+                    "出力: 『成立/掌握』+実証拠・攻撃経路\n深さ: 深く・連鎖/横展開・業務ロジック\n"
+                    "例: 人+Metasploit等、OSCP的な動き\n"
+                    "PoC: 攻撃エージェント(実証)+キルチェーン"),
+        "scmp_foot": "たとえ: スキャン=鍵がかかってるか一覧で確認 / ペンテスト=実際に開けて入り何が盗めるか試す",
         "s3_h": "STEP1 — シナリオ設計（操作者）",
         "s3": [
             "TARGET: 攻撃対象URL(スコープ)。localhost / RFC1918 を想定。",
@@ -144,6 +157,19 @@ TXT = {
             ("STEP3 Attack", "prove SQLi / RCE / traversal\n(auto)"),
             ("STEP4 Report", "findings/kill-chain/MD report\n(auto)"),
         ],
+        "scmp_h": "Vulnerability scanning vs penetration testing",
+        "scmp_note": "Different things. Scanning is also part of a pentest's STEP2 (recon).",
+        "scmp_scan_h": "Vulnerability scan",
+        "scmp_scan": ("Goal: enumerate candidates broadly\nHow: automated (versions/signatures)\n"
+                      "Output: a 'maybe vulnerable' list (confirm)\nDepth: wide & shallow, fast, repeatable\n"
+                      "e.g. nuclei / ZAP(passive) / nmap vuln / Nessus\n"
+                      "PoC: recon (ports/CVE/exposure/headers)"),
+        "scmp_pt_h": "Penetration test",
+        "scmp_pt": ("Goal: actually break in, prove impact\nHow: human-led, goal-driven + manual\n"
+                    "Output: 'landed/takeover' + evidence & chain\nDepth: deep, chaining/lateral, business logic\n"
+                    "e.g. humans + Metasploit, OSCP-style\n"
+                    "PoC: attack agents (proof) + kill-chain"),
+        "scmp_foot": "Analogy: scan = check which doors are locked / pentest = actually open them and see what you can steal",
         "s3_h": "STEP1 — Scenario design (operator)",
         "s3": [
             "TARGET: the app URL (scope). localhost / RFC1918 assumed.",
@@ -206,6 +232,14 @@ def build(lang):
     s = content(prs, T["s2_h"], foot, p, face); p += 1
     ds.txt(s, T["s2_note"], 0.6, 1.2, ds.W_IN - 1.2, 0.5, size=13, color="sub", face=face)
     flow(s, T["s2_steps"], 2.9, face)
+
+    # scan vs pentest comparison (two cards)
+    s = content(prs, T["scmp_h"], foot, p, face); p += 1
+    ds.txt(s, T["scmp_note"], 0.6, 1.2, ds.W_IN - 1.2, 0.5, size=13, color="sub", face=face)
+    cw = (ds.W_IN - 1.2 - 0.3) / 2
+    ds.card(s, 0.6, 1.9, cw, 3.9, T["scmp_scan_h"], T["scmp_scan"], color="blue", hs=16, bs=12.5, face=face)
+    ds.card(s, 0.6 + cw + 0.3, 1.9, cw, 3.9, T["scmp_pt_h"], T["scmp_pt"], color="red", hs=16, bs=12.5, face=face)
+    ds.txt(s, T["scmp_foot"], 0.6, 6.1, ds.W_IN - 1.2, 0.6, size=12.5, color="sub", face=face)
 
     for key_h, key_b in [("s3_h", "s3"), ("s4_h", "s4"), ("s5_h", "s5"), ("s6_h", "s6")]:
         s = content(prs, T[key_h], foot, p, face); p += 1
