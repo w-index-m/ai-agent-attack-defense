@@ -1,11 +1,11 @@
-# 検知ルール R1–R41 の一覧
+# 検知ルール R1–R48 の一覧
 
 English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 
-このリポジトリの検知ルール 41 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
+このリポジトリの検知ルール 48 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
 正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は [`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。
 
-![検知ルール R1–R41 の全体図](figures/detection-rules-overview.ja.png)
+![検知ルール R1–R48 の全体図](figures/detection-rules-overview.ja.png)
 
 ## 読み方
 
@@ -24,6 +24,7 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 |---|---|---|---|---|
 | **R3** | 管理画面の総当たり(列挙) | Webアクセスログ | 一次情報で裏取り | `web_recon_burst_check.py` |
 | **R35** | ポートスキャン | ファイアウォールのログ | 合成ログで確認 | `port_scan_burst_check.py` |
+| **R44** | WordPressのユーザー列挙 | Webアクセスログ | 合成ログで確認 | `cms_attack_check.py` |
 
 ## 既知の脆弱性の悪用
 
@@ -43,6 +44,11 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 | **R26** | カーネルTCP SYNのUAF | カーネルログ・版数 | 一次情報で裏取り・未確証 | `linux_kernel_cve202698432_check.py` |
 | **R29** | JNDI/LDAP型のRCE | ネットワーク接続ログ | 一次情報で裏取り | `jndi_rce_check.py` |
 | **R36** | IISがシェルを起動(NemesIIS) | Windowsのプロセス実行ログ | 合成ログで確認 | `nemesiis_iis_check.py` |
+| **R42** | xmlrpc.phpの総当たり | Webアクセスログ | 合成ログで確認 | `cms_attack_check.py` |
+| **R45** | WPプラグインの既知の悪用 | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
+| **R46** | Drupalの既知のRCE | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
+| **R47** | Joomlaの既知の悪用 | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
+| **R48** | Magento CosmicSting | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
 
 ## 侵入後の足場・権限
 
@@ -73,6 +79,7 @@ AIへの問い合わせ・指令・持ち出し。
 | **R31** | サーバから暗号資産取引所へ | プロキシ・通信ログ | 一次情報で裏取り | `proxy_egress_check.py` |
 | **R33** | webhook・OAST宛の通信 | プロキシ・通信ログ | 合成ログで確認 | `proxy_egress_check.py` |
 | **R37** | Web/PHPの外向きコールバック | ネットワーク接続ログ | 合成ログで確認 | `webserver_egress_check.py` |
+| **R43** | pingbackの反射(WP) | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
 
 ## AIエージェント自体が狙われる
 

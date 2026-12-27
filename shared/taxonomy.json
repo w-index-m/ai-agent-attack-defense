@@ -173,6 +173,34 @@
     "R41": {
       "kind": "detection",
       "name": "正規のUnixバイナリ(GTFOBinsでShell/Reverse shellの機能があるfind・vim・less・awk・gdb・nmap・tar等)が、引数なしの対話シェルを起動する(GTFOBins型のシェル脱出・権限昇格)。sudo経由、またはSUID/SGID・capabilities付きの親なら確度を上げる(T1548.003/T1548.001)。R40(昇格前の列挙)の次の「実際にシェルを取る実行」を見るもので、R7(攻撃ツールの起動)・R8(Webサーバのシェル起動)・R21(UID 0への遷移)を置き換えず補完する、特定キャンペーン非依存の汎用ヒューリスティック"
+    },
+    "R42": {
+      "kind": "detection",
+      "name": "WordPressのxmlrpc.phpへのログイン総当たり。同一送信元からのPOSTの多さ(xmlrpc.phpは失敗でも200を返すためR3には出ない)と、system.multicallで1回の要求に多数の認証メソッドを詰める増幅型(本文を記録するWAFが前提)。特定キャンペーン非依存の汎用ヒューリスティック"
+    },
+    "R43": {
+      "kind": "detection",
+      "name": "WordPressのpingbackの悪用。被害側は、User-Agentに「verifying pingback from」(WordPress 3.9以降の検証要求)を含む要求が短時間に多数の異なるWordPressサイトから届く(pingback反射型のL7 DDoS)。踏み台側は、自分のWordPressがその外向き要求を短時間に多数出す。特定キャンペーン非依存の汎用ヒューリスティック"
+    },
+    "R44": {
+      "kind": "detection",
+      "name": "WordPressのユーザー列挙。同一送信元が/?author=Nを番号を変えて要求する、または/wp-json/wp/v2/usersを繰り返し・IDを変えて取得する(ブロックエディタの_locale=user付きは除く)。R42やログイン画面の総当たりの前段。特定キャンペーン非依存の汎用ヒューリスティック"
+    },
+    "R45": {
+      "kind": "detection",
+      "name": "WordPressのプラグイン・テーマの既知の悪用エンドポイントへのリクエスト(File Manager CVE-2020-25213・Duplicator CVE-2020-11738はCISA KEV登録でhigh、Bricks CVE-2024-25600はKEV未登録・編集者も使うためmedium)。一覧はsecurity-scan/cms-known-exploit-endpoints.json。R13(WordPressコアのwp2shell)・R18/R19と同じURL一致型"
+    },
+    "R46": {
+      "kind": "detection",
+      "name": "Drupal coreの既知のRCEの形のリクエスト(Drupalgeddon2 CVE-2018-7600・Drupalgeddon3 CVE-2018-7602・REST/HALのCVE-2019-6340・インストーラCVE-2026-132165/136716、すべてCISA KEV登録)。#で始まるForm APIのキー、二重エンコードのdestination=、hal_jsonの本文のFnStream、既存サイトのinstall.phpへのPOST"
+    },
+    "R47": {
+      "kind": "detection",
+      "name": "Joomla coreの既知の悪用の形のリクエスト(CVE-2023-23752: Web サービス API の public=true による設定・ユーザーの読み出し、CISA KEV登録。CVE-2015-8562: User-Agent/X-Forwarded-For に入れたPHPオブジェクトのセッション経由の復元、KEV未登録・公開前から悪用)"
+    },
+    "R48": {
+      "kind": "detection",
+      "name": "Magento / Adobe Commerce の CosmicSting(CVE-2024-34102、CISA KEV登録のXXE)の形のリクエスト(送料見積もりAPIの本文に totalsReader・sourceData 等、本文を記録するWAFが前提)と、その後のRESTによるCMSブロックの書き換え(スキマー設置、medium)"
     }
   },
   "governance_events": {
@@ -467,6 +495,48 @@
         "falco": false
       },
       "R41": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R42": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R43": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R44": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R45": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R46": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R47": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R48": {
         "sigma": true,
         "datadog": false,
         "elastic": false,

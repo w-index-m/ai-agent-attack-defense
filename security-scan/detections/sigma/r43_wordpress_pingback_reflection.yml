@@ -1,0 +1,132 @@
+title: WordPress pingback verification request received (event rule for the R43 victim-side correlation below)
+id: d00d9f74-52a7-4bbe-abcb-bcb9193ad1f1
+name: r43_wordpress_pingback_verification_inbound
+status: experimental
+description: >
+  WordPress's XML-RPC pingback.ping makes the receiving blog fetch the
+  "source" URL to verify the pingback. An attacker can send pingback.ping
+  to thousands of WordPress sites naming the victim's URL as the source,
+  and every one of them then requests the victim's page: a layer-7 DDoS
+  reflected through innocent WordPress sites (also usable as SSRF/port
+  probing on very old or reconfigured installs).
+
+  Since WordPress 3.9 the verification request carries a recognisable
+  User-Agent (WordPress core changeset 27878, class-wp-xmlrpc-server.php):
+    WordPress/<version>; <site url>; verifying pingback from <remote ip>
+  The last part is the address that called pingback.ping, i.e. the
+  attacker's or its proxy's address.
+
+  On the victim side, a few such requests are normal (another blog
+  linked to your post). Many DIFFERENT source addresses within a minute
+  are the reflection shape. Generic heuristic, not tied to one campaign.
+references:
+  - https://core.trac.wordpress.org/changeset/27878
+  - https://blog.sucuri.net/2016/02/wordpress-sites-leveraged-in-ddos-campaigns.html
+  - ../../cms-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_pingback_ua:
+    cs-user-agent|contains: 'verifying pingback from'
+  condition: selection_pingback_ua
+fields:
+  - src_ip
+  - cs-uri-stem
+  - cs-uri-query
+  - cs-user-agent
+falsepositives:
+  - One or two of these are a normal pingback (another blog linked to your post); the alert is the correlation below.
+level: low
+tags:
+  - attack.impact
+  - attack.t1498.002
+---
+title: WordPress pingback reflection - 10 or more different WordPress sites fetch one URL with the pingback-verification User-Agent within 1 minute (victim side)
+id: 9a1e6b3c-2f47-4d1a-8c3e-5b7d0f2e6a19
+status: experimental
+description: >
+  Sigma correlation (value_count of src_ip per requested path) over the
+  event rule above. Defaults match scripts/cms_attack_check.py
+  (--pingback-sources 10, --pingback-window 60).
+author: ai-agent-attack-defense
+date: 2026-12-27
+correlation:
+  type: value_count
+  rules:
+    - r43_wordpress_pingback_verification_inbound
+  group-by:
+    - cs-uri-stem
+  timespan: 1m
+  condition:
+    gte: 10
+    field: src_ip
+falsepositives:
+  - A popular post linked by many blogs at the same time. Those arrive over hours, not from ten or more sources within one minute; tune the threshold to your traffic.
+  - The address after "verifying pingback from" points at who called pingback.ping. Do not block the WordPress sites themselves (they are reflectors), filter on the User-Agent at the edge instead.
+level: high
+tags:
+  - attack.impact
+  - attack.t1498.002
+---
+title: WordPress pingback verification request sent by this server (event rule for the R43 reflector-side correlation below)
+id: 56547796-0ab6-4b78-8832-031ffa424da2
+name: r43_wordpress_pingback_verification_outbound
+status: experimental
+description: >
+  The other side of the rule above, seen in the forward-proxy / egress log
+  of your own WordPress server: the server sends many outbound requests
+  with the pingback-verification User-Agent in a short time. That means
+  someone is calling pingback.ping on your xmlrpc.php to use your site as
+  a DDoS reflector (or to make it fetch addresses of their choosing).
+  Disabling pingbacks, or blocking /xmlrpc.php when nothing needs it,
+  stops it.
+references:
+  - https://core.trac.wordpress.org/changeset/27878
+  - ../../cms-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: proxy
+detection:
+  selection_pingback_ua:
+    c-useragent|contains: 'verifying pingback from'
+  condition: selection_pingback_ua
+fields:
+  - src_ip
+  - cs-host
+  - c-useragent
+falsepositives:
+  - One verification is a normal pingback being checked; the alert is the correlation below.
+level: low
+tags:
+  - attack.impact
+  - attack.t1498.002
+  - attack.t1090
+---
+title: WordPress pingback reflection - this WordPress server sends more than 20 pingback verifications within 5 minutes (reflector side)
+id: 7c2b9d41-6e0a-4f3b-a5d8-0e9f1c4b2d63
+status: experimental
+description: >
+  Sigma correlation (event_count per source server) over the event rule
+  above. Defaults match scripts/cms_attack_check.py
+  (--reflector-threshold 20, --reflector-window 300).
+author: ai-agent-attack-defense
+date: 2026-12-27
+correlation:
+  type: event_count
+  rules:
+    - r43_wordpress_pingback_verification_outbound
+  group-by:
+    - src_ip
+  timespan: 5m
+  condition:
+    gt: 20
+falsepositives:
+  - A site that legitimately receives many pingbacks at once (rare on most sites; pingbacks are mostly spam today).
+level: high
+tags:
+  - attack.impact
+  - attack.t1498.002
+  - attack.t1090

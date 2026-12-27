@@ -1,0 +1,114 @@
+title: WordPress xmlrpc.php POST (event rule for the R42 burst correlation below)
+id: f466e82a-c135-41cf-938d-c530a6f842f5
+name: r42_wordpress_xmlrpc_post
+status: experimental
+description: >
+  Detects password guessing against WordPress through XML-RPC
+  (/xmlrpc.php) instead of the login form. Two shapes:
+
+  1. A burst of POST requests to /xmlrpc.php from one source. xmlrpc.php
+     answers a failed login with HTTP 200 and an XML fault, so this does
+     NOT show up in R3 (which counts 401/403/404 on admin paths).
+  2. Brute-force amplification: one request uses system.multicall to
+     bundle many authenticated methods (wp.getUsersBlogs and similar),
+     each with a different username/password. One HTTP request can carry
+     hundreds of guesses, so the request count stays low. This shape is
+     only visible when the WAF or reverse proxy records the request body
+     (field request_body below); plain access logs cannot see it.
+
+  Generic web-attack heuristic, not tied to a single campaign. The
+  amplification technique was publicly described in October 2015
+  (Sucuri, Cloudflare). The script scripts/cms_attack_check.py runs the
+  same logic on a log file (window 5 minutes, more than 10 POSTs by
+  default; tune to your baseline).
+references:
+  - https://blog.cloudflare.com/a-look-at-the-new-wordpress-brute-force-amplification-attack
+  - https://www.securityweek.com/xml-rpc-used-amplify-wordpress-brute-force-attacks/
+  - ../../cms-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_xmlrpc_post:
+    cs-method: POST
+    cs-uri-stem|endswith: '/xmlrpc.php'
+  condition: selection_xmlrpc_post
+fields:
+  - src_ip
+  - cs-uri-stem
+  - sc-status
+  - cs-user-agent
+falsepositives:
+  - One POST on its own is ordinary XML-RPC use; the alert is the correlation below.
+level: informational
+tags:
+  - attack.credential_access
+  - attack.t1110.001
+---
+title: WordPress xmlrpc.php login brute force - more than 10 POSTs from one source within 5 minutes
+id: 3f0d7c55-8d8b-4b8e-9d6f-1a2c0e7b4a42
+status: experimental
+description: >
+  Sigma correlation (event_count) over the event rule above. Defaults
+  match scripts/cms_attack_check.py (--xmlrpc-threshold 10,
+  --xmlrpc-window 300); tune to your baseline.
+author: ai-agent-attack-defense
+date: 2026-12-27
+correlation:
+  type: event_count
+  rules:
+    - r42_wordpress_xmlrpc_post
+  group-by:
+    - src_ip
+  timespan: 5m
+  condition:
+    gt: 10
+falsepositives:
+  - Legitimate XML-RPC clients (Jetpack, old mobile apps, remote publishing tools) post to xmlrpc.php repeatedly. Allowlist their source addresses (cms_attack_check.py --allow-src).
+  - If nothing on the site needs XML-RPC, blocking /xmlrpc.php at the web server removes both this attack and R43's reflector role.
+level: medium
+tags:
+  - attack.credential_access
+  - attack.t1110.001
+---
+title: WordPress xmlrpc.php system.multicall carrying authenticated methods (brute-force amplification, needs request body)
+id: 06ec1b69-ae40-4af2-99f3-e624cea4ed52
+status: experimental
+description: >
+  The amplified form of the rule above, for WAF / reverse-proxy logs that
+  record the request body. One POST to /xmlrpc.php whose body calls
+  system.multicall and contains authenticated XML-RPC methods. One event
+  is enough (the whole point of the technique is to keep the request
+  count low).
+references:
+  - https://blog.cloudflare.com/a-look-at-the-new-wordpress-brute-force-amplification-attack
+  - ../../cms-attack-check-notes.md
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: webserver
+detection:
+  selection_xmlrpc_post:
+    cs-method: POST
+    cs-uri-stem|endswith: '/xmlrpc.php'
+  selection_multicall:
+    request_body|contains: 'system.multicall'
+  selection_auth_method:
+    request_body|contains:
+      - 'wp.getUsersBlogs'
+      - 'wp.getProfile'
+      - 'wp.getOptions'
+      - 'metaWeblog.getUsersBlogs'
+  condition: selection_xmlrpc_post and selection_multicall and selection_auth_method
+fields:
+  - src_ip
+  - cs-uri-stem
+  - sc-status
+  - request_body
+falsepositives:
+  - A legitimate client batching a few of its own calls with system.multicall. Real clients send one set of credentials; many repeated wp.getUsersBlogs calls in one body are the brute-force shape (cms_attack_check.py reports the count).
+level: high
+tags:
+  - attack.credential_access
+  - attack.t1110.001
