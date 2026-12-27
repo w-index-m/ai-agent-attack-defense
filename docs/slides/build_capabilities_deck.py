@@ -127,6 +127,15 @@ TXT = {
             "🔍 根拠を確認: 各リンクを実レスポンス証拠で裏付け(証拠のない経路は出さない)。",
             "Markdownレポート出力: OWASP/CWE・キルチェーン・根拠つきで共有可能。",
         ],
+        "sacc_h": "実証: アカウントを“表示”まで到達（実レスポンス）",
+        "sacc": [
+            "現在のOSアカウント(cmdi): /diag → whoami=root。id で UID・所属グループ(docker 等=昇格経路)まで。",
+            "OSの全アカウント名(traversal): /file?name=../../etc/passwd → root:x:0:0:root:/root:/bin/bash を読取。",
+            "アプリのログインアカウント(SQLi): users テーブルを UNION で抽出 → (1,'alice',0)/(3,'admin',1)。",
+            "さらに平文パスワードまで: UNION で ('admin','S3cretAdminPW!',1) 等を取得(対象の実装次第)。",
+            "補足: sqli-lab は SQLite のため DBエンジン自体のユーザーは無く、該当はアプリの users テーブル。",
+            "境界: いずれも“表示(成立の証明)”まで。権限昇格・常駐・バックドアはしない。許可環境のみ。",
+        ],
         "s7_h": "市販ツールとの対応（エッセンスの自作）",
         "s7_note": "依存なしのプレーンPythonで、各ツールの考え方を取り込み。",
         "s7_rows": [
@@ -225,6 +234,15 @@ TXT = {
             "Verify evidence: each link backed by a real response (no evidence, no chain).",
             "Markdown report: shareable with OWASP/CWE, kill-chains and evidence.",
         ],
+        "sacc_h": "Proof: surfacing accounts (real responses)",
+        "sacc": [
+            "Current OS account (cmdi): /diag -> whoami=root; id reveals UID & groups (e.g. docker = privesc path).",
+            "All OS account names (traversal): /file?name=../../etc/passwd -> root:x:0:0:root:/root:/bin/bash.",
+            "App login accounts (SQLi): UNION-dump the users table -> (1,'alice',0)/(3,'admin',1).",
+            "Even plaintext passwords: UNION yields ('admin','S3cretAdminPW!',1) etc. (depends on the target).",
+            "Note: sqli-lab is SQLite, so there are no engine-level DB users; this is the app's users table.",
+            "Boundary: all stop at 'surfacing' (proof). No privesc, persistence or backdoors. Authorized only.",
+        ],
         "s7_h": "Mapping to industry tools (essence, self-built)",
         "s7_note": "Dependency-free plain Python that absorbs each tool's idea.",
         "s7_rows": [
@@ -285,7 +303,8 @@ def build(lang):
     ds.card(s, 0.6 + cw + 0.3, 1.9, cw, 3.9, T["scmp_pt_h"], T["scmp_pt"], color="red", hs=16, bs=12.5, face=face)
     ds.txt(s, T["scmp_foot"], 0.6, 6.1, ds.W_IN - 1.2, 0.6, size=12.5, color="sub", face=face)
 
-    for key_h, key_b in [("s3_h", "s3"), ("s4_h", "s4"), ("s5_h", "s5"), ("s6_h", "s6")]:
+    for key_h, key_b in [("s3_h", "s3"), ("s4_h", "s4"), ("s5_h", "s5"), ("s6_h", "s6"),
+                         ("sacc_h", "sacc")]:
         s = content(prs, T[key_h], foot, p, face); p += 1
         bullets(s, T[key_b], 0.7, 1.45, ds.W_IN - 1.4, face)
 
