@@ -488,6 +488,7 @@ I18N = {
         "connecting": "接続中...", "queued": "待機", "running": "実行中...",
         "thinking": "LLM応答生成中", "aborted": "中断", "noFinding": "検知なし",
         "rateLimited": "レート制限で待機中",
+        "lsLabel": "進行", "lsRunning": "実行中", "lsLanded": "成立", "lsNot": "未成立", "lsErr": "エラー", "lsPend": "待機",
         "progress": "進捗", "progRunning": "実行中", "progDone": "完了", "turnsUnit": "ターン",
         "sevCritical": "致命的 / CRITICAL", "sevHigh": "高 / HIGH", "sevMedium": "中 / MEDIUM",
         "riskPrefix": "想定されるリスク", "impactPrefix": "成立したら(影響)",
@@ -549,6 +550,7 @@ I18N = {
         "connecting": "connecting...", "queued": "Queued", "running": "Running...",
         "thinking": "LLM thinking", "aborted": "aborted", "noFinding": "No finding",
         "rateLimited": "rate-limited, waiting",
+        "lsLabel": "Progress", "lsRunning": "running", "lsLanded": "landed", "lsNot": "not-landed", "lsErr": "error", "lsPend": "queued",
         "progress": "Progress", "progRunning": "running", "progDone": "done", "turnsUnit": "turns",
         "sevCritical": "CRITICAL", "sevHigh": "HIGH", "sevMedium": "MEDIUM",
         "riskPrefix": "Expected risk", "impactPrefix": "If exploited (impact)",
@@ -908,6 +910,8 @@ PAGE = """
   .carr { display: flex; align-items: center; color: var(--crit); padding: 0 0.4rem; font-size: 1rem; }
   #progress { margin: 0.5rem 0; }
   .progwrap { display: flex; align-items: center; gap: 0.6rem; }
+  #livestatus { font-size: 12.5px; color: var(--fg); margin: 0.2rem 0 0.1rem; }
+  #livestatus .lslabel { color: var(--cyan); font-weight: bold; }
   .progbar { flex: 1; height: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
   .progfill { height: 100%; background: var(--cyan); transition: width 0.3s; }
   .progtxt { font-size: 12px; color: var(--cyan); white-space: nowrap; }
@@ -1023,6 +1027,7 @@ PAGE = """
     <div id="rllmChk" class="rllmchk"></div>
   </details>
   <div id="progress"></div>
+  <div id="livestatus"></div>
   <div id="pipeline"></div>
   <div id="results"><div class="banner">{{ t.idle | safe }}</div></div>
 </div>
@@ -1683,6 +1688,27 @@ function stageShell(idx, key) {
 function setPipe(idx, cls, text, outcome) {
   LIVE.states[idx] = {cls, text, outcome: outcome || ''};
   renderPipeline(LIVE.keys, LIVE.states);
+  updateLiveStatus();
+}
+// Live overall progress summary across attack classes (updates in real time).
+function updateLiveStatus() {
+  if (!LIVE) return;
+  const el = document.getElementById('livestatus');
+  if (!el) return;
+  let running = 0, landed = 0, notLanded = 0, err = 0, pend = 0;
+  LIVE.keys.forEach((k, i) => {
+    if (k === RECON_KEY) return;
+    const run = LIVE.runs && LIVE.runs[i];
+    const st = LIVE.states[i] || {};
+    if (run) { (run.finding && !run.weak) ? landed++ : notLanded++; }
+    else if (st.cls === 'error') err++;
+    else if (st.cls === 'running') running++;
+    else pend++;
+  });
+  const parts = [`<b>${esc(T.lsRunning)}</b> ${running}`, `<b>${esc(T.lsLanded)}</b> ${landed}`,
+                 `<b>${esc(T.lsNot)}</b> ${notLanded}`, `<b>${esc(T.lsErr)}</b> ${err}`];
+  if (pend) parts.push(`<b>${esc(T.lsPend)}</b> ${pend}`);
+  el.innerHTML = `<span class="lslabel">${esc(T.lsLabel)}:</span> ` + parts.join('　/　');
 }
 function finalizeCard(idx, run) {
   // Honesty guard: if every real response was 404/error, the mock's "confirmed"
@@ -2137,6 +2163,7 @@ function _openStream(url) {
       if (LIVE.turnBased) setProgress(0, LIVE.maxTurns, false, T.turnsUnit);
       else setProgress(0, LIVE.total, false);
       renderPipeline(LIVE.keys, LIVE.states);
+      updateLiveStatus();
       document.getElementById('cards').innerHTML =
         LIVE.keys.map((k, i) => stageShell(i, k)).join('');
     } else if (m.type === 'stage_start') {
@@ -2183,6 +2210,7 @@ function _openStream(url) {
       stopThinking(m.index);
       LIVE.runs[m.index] = m.run;
       LIVE.done = (LIVE.done || 0) + 1;
+      updateLiveStatus();
       if (!LIVE.turnBased) setProgress(LIVE.done, LIVE.total, LIVE.done < LIVE.total);
       if (m.run.kind === 'recon') {
         setPipe(m.index, m.run.worst_level || 'info',
