@@ -23,6 +23,21 @@ English: all decks now follow the look of syslog-analyzer's usage-guide deck. `r
 any existing deck (idempotent; content unchanged), using the shared parts in `deck_style.py`. For decks with a
 generator script, run the generator first, then `restyle_deck.py`.
 
+## `detection-rules-overview.pptx` / `detection-rules-overview_EN.pptx` 「検知ルール R1–R36 の全体像」 (2026-12-27)
+
+検知ルール36本を、攻撃の段階とログ源で7つに分けた一覧スライド(各12枚、日英)。このリポジトリは何か・
+AI攻撃エージェントの「2つの型」(自作PoC / HexStrike)・全体図・グループごとの表・確かさの見方・どこから読むか。
+`build_detection_rules_overview_deck.js`(pptxgenjs)で、図・一覧(`docs/detection-rules-overview.{ja,en}.md`)と同じ
+`docs/detection-rules/rules.json` から作る。見た目は基準デッキに合わせて生成時に作っているので、`restyle_deck.py` は不要。
+
+```bash
+npm i pptxgenjs
+node docs/slides/build_detection_rules_overview_deck.js ja docs/slides/detection-rules-overview.pptx
+node docs/slides/build_detection_rules_overview_deck.js en docs/slides/detection-rules-overview_EN.pptx
+```
+
+English: a 12-slide JP/EN overview of all 36 detection rules, built from the same data as the figure and the Markdown list.
+
 `build_deck.js` (Japanese) and `build_deck_en.js` (English) generate the 37-slide decks with pptxgenjs (`npm i pptxgenjs`).
 They load a theme helper from `/mnt/skills/public/pptx/scripts/apply_theme.js`, which exists only in the original authoring environment; to run elsewhere, remove the `applyTheme` import/calls or supply your own. The generated decks are included: `AI_agent_attack_tools_analysis.pptx` (JP) and `AI_agent_attack_tools_analysis_EN.pptx` (EN).
 
