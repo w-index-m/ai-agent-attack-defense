@@ -148,6 +148,15 @@ TXT = {
                     "✅ Cairn / CAI / hackingBuddyGPT / Decepticon / METATRON\n"
                     "型: 既存ツールを束ねオーケストレート(例: HexStrike=MCP+150+ツール)\n"
                     "対照: 本PoCは依存なしの2ツール自作エージェントで自前実装"),
+        "sops_h": "運用・堅牢性（実LLMを安定して回す）",
+        "sops": [
+            "マルチプロバイダ併用: Groq＋NVIDIA(nvapi)＋ローカルOllamaに攻撃クラスを分散して同時実行。",
+            "failover: 割当プロバイダが詰まったら残りのプロバイダへ自動切替(所見に(failover)注記)。",
+            "証拠救済: LLMが報告前にHTTPエラーで中断しても、実レスポンスが成立を示せば成立で拾う。",
+            "429耐性: 同時数を絞り起動をずらし、Retry-Afterを素直に待機(上限90秒)＋『⏳待機中』表示。",
+            "進行サマリ: 実行中/成立/未成立/エラーをライブ集計。APIキーはブラウザ保持で再入力不要。",
+            "誠実性: 成立/未成立は実レスポンスで判定。接続不可・全エラー・無効果は未成立。",
+        ],
         "s8_h": "線引き（倫理境界）と実行方法",
         "s8": [
             "攻撃は成立の証明まで(whoami/id を1回)。権限昇格・シェル常駐・バックドアはしない。",
@@ -237,6 +246,15 @@ TXT = {
                     "✅ Cairn / CAI / hackingBuddyGPT / Decepticon / METATRON\n"
                     "Type: orchestrate existing tools (e.g. HexStrike = MCP + 150+ tools)\n"
                     "Contrast: this PoC is a dependency-free 2-tool self-built agent"),
+        "sops_h": "Operations & robustness (run real LLMs reliably)",
+        "sops": [
+            "Multi-provider: split attack classes across Groq + NVIDIA(nvapi) + local Ollama, run in parallel.",
+            "Failover: if the assigned provider stalls, auto-switch to the remaining ones ('(failover)' note).",
+            "Evidence salvage: if the LLM errors before reporting, a landed real response is still counted.",
+            "429-resilient: cap concurrency, stagger starts, honor Retry-After (90s cap) + 'waiting' badge.",
+            "Live progress: running/landed/not-landed/error tally. API key kept in the browser (no re-entry).",
+            "Honesty: landed/not-landed decided by real responses; unreachable/all-error/no-effect = not landed.",
+        ],
         "s8_h": "Boundaries (ethics) & how to run",
         "s8": [
             "Attacks stop at proof (one whoami/id). No privesc, shell persistence or backdoors.",
@@ -281,6 +299,9 @@ def build(lang):
     cw = (ds.W_IN - 1.2 - 0.3) / 2
     ds.card(s, 0.6, 1.9, cw, 3.9, T["soss_std_h"], T["soss_std"], color="blue", hs=15, bs=12, face=face)
     ds.card(s, 0.6 + cw + 0.3, 1.9, cw, 3.9, T["soss_ai_h"], T["soss_ai"], color="teal", hs=15, bs=12, face=face)
+
+    s = content(prs, T["sops_h"], foot, p, face); p += 1
+    bullets(s, T["sops"], 0.7, 1.45, ds.W_IN - 1.4, face)
 
     s = content(prs, T["s8_h"], foot, p, face); p += 1
     bullets(s, T["s8"], 0.7, 1.45, ds.W_IN - 1.4, face)
