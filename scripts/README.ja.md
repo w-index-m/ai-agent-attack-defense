@@ -27,6 +27,7 @@ English: [`README.md`](README.md)
 | | `github_workflow_leak_check.py` | GitHubのイベントログから、非公開リポジトリを読んだ直後の公開書き込みを探す | R27 | なし |
 | | `memory_poisoning_check.py` | エージェントのメモリファイルの汚染と、別セッションでの外向き通信を結びつける | R32 | なし |
 | | `port_scan_burst_check.py` | 接続ログから、1つのIPが多数のポートへ接続するポートスキャンを探す | R35 | なし |
+| | `privesc_enum_burst_check.py` | プロセス実行ログから、1つのセッションが数分で何種類もの権限昇格の下調べをする動き(linpeas等)を探す | R40 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
 | B. 版・CVEの確認 | `bind_version_check.py` | BIND 9 の版が 2026-10-21 の4件のCVEの対象か | R22 | 自ホスト(`--query` 時のみ能動) |
 | | `f5_bigip_apm_check.py` | BIG-IP APM の CVE-2026-94127 の対象か・侵害の兆候があるか(実機の bash で実行) | R23 | 自ホスト |
@@ -143,6 +144,12 @@ F・G は個別に書きます。
 - **入力**: ファイアウォール/接続イベント(JSON Lines)。
 - **例**: `python3 scripts/port_scan_burst_check.py --log-path fw.jsonl --threshold 50`
 - **詳しい説明**: [port-scan-burst-check-notes.md](../security-scan/port-scan-burst-check-notes.md)
+
+### `privesc_enum_burst_check.py`
+- **何をするか**: 1つのログインセッション(またはプロセスグループ)が、時間窓(既定5分)の中で、ローカル権限昇格向けの列挙10種類(SUID/SGID探索・書き込み可能パス探索・`sudo -l`・`getcap`・`/etc/shadow`等の読み取り・cron一覧・認証情報ファイル探し・環境変数の吸い出し・クラウドメタデータ・コンテナ脱出の下調べ)のうち、閾値(既定4種類)以上を実行したものを報告します(R40、R3のホスト版)。
+- **入力**: プロセス実行(execve)イベント(JSON Lines)。auditd や Sysmon for Linux などから。
+- **例**: `python3 scripts/privesc_enum_burst_check.py --log-path exec.jsonl --min-categories 4 --window-seconds 300 --allow-parent lynis`
+- **詳しい説明**: [privesc-enum-burst-check-notes.md](../security-scan/privesc-enum-burst-check-notes.md)
 
 ### `cloud_audit_check.py` (**下書き・未検証**)
 - **何をするか**: 新しいアクセスキー・キーペアの作成、全員公開(allUsers)、owner/editor の付与、AI 系 API の有効化、クオータの引き上げ、ワークフロー実行の削除、同じIDの短時間の大量操作やドライランの連発を探します。表示の ID は `CLOUD-AWS-1` などの独自のもので、R 番号はまだありません。

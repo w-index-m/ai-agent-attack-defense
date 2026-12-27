@@ -69,6 +69,9 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     ("cloud_audit_check", []),  # 下書き(実ログで未確認)。合成ログでの動作の確認のみ
     ("port_scan_burst_check", []),
     ("ids_signature_check", []),
+    # R40。negative.jsonl には正規の監査ツール(lynis)の同種の列挙が入っており、
+    # --allow-parent で除外できることも合わせて確かめる
+    ("privesc_enum_burst_check", ["--allow-parent", "lynis"]),
 ]
 
 
@@ -108,6 +111,8 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
     ("cloud_audit_check", [], "positive_gcp.jsonl", ["[CLOUD-GCP-1]", "[CLOUD-GCP-2]", "[CLOUD-GCP-3]", "[CLOUD-GCP-4]", "[CLOUD-GCP-5]"]),
     ("cloud_audit_check", [], "positive_github.jsonl", ["[CLOUD-GH-1]"]),
     ("cloud_audit_check", [], "positive_burst.jsonl", ["[CLOUD-BURST]", "[CLOUD-DRYRUN]"]),
+    # R40: セッションIDが無く、サブシェルで親PIDが毎回変わるログでも、プロセスグループで束ねて拾えるか
+    ("privesc_enum_burst_check", [], "positive_pgid.jsonl", ["[R40]", "group=pgid:"]),
 ]
 
 

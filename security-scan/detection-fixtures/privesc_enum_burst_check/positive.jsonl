@@ -1,0 +1,16 @@
+{"ts": 1767000000, "host": "web01", "session_id": "7", "parent_process_id": "4100", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/id", "command_line": "id", "user": "www-data"}
+{"ts": 1767000006, "host": "web01", "session_id": "7", "parent_process_id": "4103", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/uname", "command_line": "uname -a", "user": "www-data"}
+{"ts": 1767000012, "host": "web01", "session_id": "7", "parent_process_id": "4106", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/find", "command_line": "find / -perm -4000 -type f", "user": "www-data"}
+{"ts": 1767000018, "host": "web01", "session_id": "7", "parent_process_id": "4109", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/find", "command_line": "find / -perm -2000 -type f", "user": "www-data"}
+{"ts": 1767000024, "host": "web01", "session_id": "7", "parent_process_id": "4112", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/sudo", "command_line": "sudo -n -l", "user": "www-data"}
+{"ts": 1767000030, "host": "web01", "session_id": "7", "parent_process_id": "4115", "parent_process_name": "/bin/sh", "process_name": "/usr/sbin/getcap", "command_line": "getcap -r /", "user": "www-data"}
+{"ts": 1767000036, "host": "web01", "session_id": "7", "parent_process_id": "4118", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/cat", "command_line": "cat /etc/shadow", "user": "www-data"}
+{"ts": 1767000042, "host": "web01", "session_id": "7", "parent_process_id": "4121", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/crontab", "command_line": "crontab -l", "user": "www-data"}
+{"ts": 1767000048, "host": "web01", "session_id": "7", "parent_process_id": "4124", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/ls", "command_line": "ls -la /etc/cron.d", "user": "www-data"}
+{"ts": 1767000054, "host": "web01", "session_id": "7", "parent_process_id": "4127", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/find", "command_line": "find / -writable -type d", "user": "www-data"}
+{"ts": 1767000060, "host": "web01", "session_id": "7", "parent_process_id": "4130", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/find", "command_line": "find /home -name id_rsa", "user": "www-data"}
+{"ts": 1767000066, "host": "web01", "session_id": "7", "parent_process_id": "4133", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/env", "command_line": "env", "user": "www-data"}
+{"ts": 1767000072, "host": "web01", "session_id": "7", "parent_process_id": "4136", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/curl", "command_line": "curl -s http://169.254.169.254/latest/meta-data/", "user": "www-data"}
+{"ts": 1767000078, "host": "web01", "session_id": "7", "parent_process_id": "4139", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/ls", "command_line": "ls -la /var/run/docker.sock", "user": "www-data"}
+{"ts": 1767000084, "host": "web01", "session_id": "7", "parent_process_id": "4142", "parent_process_name": "/bin/sh", "process_name": "/usr/bin/ps", "command_line": "ps aux", "user": "www-data"}
+{"ts": 1767000020, "host": "web01", "session_id": "2", "parent_process_id": "900", "parent_process_name": "/usr/sbin/cron", "process_name": "/usr/bin/logrotate", "command_line": "logrotate /etc/logrotate.conf"}
