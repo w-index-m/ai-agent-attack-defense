@@ -1,0 +1,1 @@
+So why can it actually run things? A generative AI agent has its own virtual server in the cloud, called a sandbox. It is a Linux machine where the agent can run Python, and start containers with Docker. It can even boot Linux images, such as Kali Linux, as containers. Your own PC and production devices are never touched, and network access is limited to an allow list.
