@@ -1,11 +1,11 @@
-# 検知ルール R1–R48 の一覧
+# 検知ルール R1–R50 の一覧
 
 English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 
-このリポジトリの検知ルール 48 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
+このリポジトリの検知ルール 50 本を、**どの段階の、どのログを見るか**で分けた一覧です。図・パワポと同じデータ(`docs/detection-rules/rules.json`)から作っています。
 正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は [`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。
 
-![検知ルール R1–R48 の全体図](figures/detection-rules-overview.ja.png)
+![検知ルール R1–R50 の全体図](figures/detection-rules-overview.ja.png)
 
 ## 読み方
 
@@ -49,6 +49,8 @@ English: [`detection-rules-overview.en.md`](detection-rules-overview.en.md)
 | **R46** | Drupalの既知のRCE | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
 | **R47** | Joomlaの既知の悪用 | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
 | **R48** | Magento CosmicSting | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
+| **R49** | Movable Type XML-RPC | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
+| **R50** | Movable Type ウィザード | Webアクセスログ | 一次情報で裏取り | `cms_attack_check.py` |
 
 ## 侵入後の足場・権限
 

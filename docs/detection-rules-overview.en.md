@@ -1,11 +1,11 @@
-# Detection rules R1–R48
+# Detection rules R1–R50
 
 日本語: [`detection-rules-overview.ja.md`](detection-rules-overview.ja.md)
 
-All 48 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
+All 50 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
 Formal definitions (full names, sources) are in [`shared/taxonomy.json`](../shared/taxonomy.json); the rule files (Sigma / Falco / Datadog / Elastic) and their verification details are in [`security-scan/detections/README.md`](../security-scan/detections/README.md).
 
-![Detection rules R1–R48 at a glance](figures/detection-rules-overview.en.png)
+![Detection rules R1–R50 at a glance](figures/detection-rules-overview.en.png)
 
 ## How to read it
 
@@ -49,6 +49,8 @@ Ways in through published CVEs.
 | **R46** | Drupal known RCEs | Web access log | Primary source checked | `cms_attack_check.py` |
 | **R47** | Joomla known exploits | Web access log | Primary source checked | `cms_attack_check.py` |
 | **R48** | Magento CosmicSting | Web access log | Primary source checked | `cms_attack_check.py` |
+| **R49** | Movable Type XML-RPC | Web access log | Primary source checked | `cms_attack_check.py` |
+| **R50** | Movable Type wizard | Web access log | Primary source checked | `cms_attack_check.py` |
 
 ## Foothold & privilege
 

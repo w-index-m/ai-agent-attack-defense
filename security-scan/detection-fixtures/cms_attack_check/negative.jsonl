@@ -55,3 +55,16 @@
 {"ts": 1798365602, "src_ip": "203.0.113.127", "method": "POST", "path": "/wp-login.php", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
 {"ts": 1798365603, "src_ip": "203.0.113.127", "method": "POST", "path": "/wp-login.php", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
 {"ts": 1798365604, "src_ip": "203.0.113.127", "method": "POST", "path": "/wp-login.php", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
+{"ts": 1798369200, "src_ip": "203.0.113.150", "method": "GET", "path": "/mt/mt.cgi", "query": "__mode=dashboard&blog_id=1", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
+{"ts": 1798369203, "src_ip": "203.0.113.150", "method": "POST", "path": "/mt/mt.cgi", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
+{"ts": 1798369206, "src_ip": "203.0.113.150", "method": "GET", "path": "/mt/mt-upgrade.cgi", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
+{"ts": 1798369209, "src_ip": "203.0.113.151", "method": "GET", "path": "/mt/mt-search.cgi", "query": "search=movable+type&IncludeBlogs=1", "status": 200, "user_agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)"}
+{"ts": 1798369212, "src_ip": "203.0.113.152", "method": "POST", "path": "/mt/mt-comments.cgi", "status": 302, "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6)"}
+{"ts": 1798369215, "src_ip": "203.0.113.153", "method": "GET", "path": "/mt/mt-data-api.cgi/v4/sites/1/entries", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
+{"ts": 1798369218, "src_ip": "203.0.113.154", "method": "GET", "path": "/blog/2026/12/how-to-delete-mt-wizard.cgi.html", "status": 200, "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0"}
+{"ts": 1798369221, "src_ip": "203.0.113.155", "method": "GET", "path": "/mt/mt-xmlrpc.cgi", "status": 405, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369230, "src_ip": "203.0.113.160", "method": "GET", "path": "/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369233, "src_ip": "203.0.113.160", "method": "GET", "path": "/blog/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369240, "src_ip": "203.0.113.170", "method": "GET", "path": "/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798369940, "src_ip": "203.0.113.170", "method": "GET", "path": "/cgi/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}
+{"ts": 1798370640, "src_ip": "203.0.113.170", "method": "GET", "path": "/jp/mt/mt-xmlrpc.cgi", "status": 404, "user_agent": "Mozilla/5.0"}

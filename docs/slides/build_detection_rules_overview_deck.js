@@ -1,4 +1,4 @@
-// 検知ルール R1–R48 の全体像スライド(日本語・英語)を作る。
+// 検知ルール R1–R50 の全体像スライド(日本語・英語)を作る。
 //   npm i pptxgenjs
 //   node docs/slides/build_detection_rules_overview_deck.js ja docs/slides/detection-rules-overview.pptx
 //   node docs/slides/build_detection_rules_overview_deck.js en docs/slides/detection-rules-overview_EN.pptx
@@ -254,7 +254,7 @@ const LEADS = {
   infra: J ? "AI 特有ではないが、侵入の土台になる名前解決と証明書の信頼。ブラウザ以外の TLS クライアントは更新が遅れやすい。"
     : "Not AI-specific, but DNS and certificate trust underpin every break-in. TLS clients other than browsers tend to update late.",
 };
-// 1枚に収まる行数を超えるグループ(既知の脆弱性の悪用は R45–R48 の追加で 16 行)は、複数枚に分ける。
+// 1枚に収まる行数を超えるグループ(既知の脆弱性の悪用は R45–R50 の追加で 19 行)は、複数枚に分ける。
 const MAX_ROWS = 11;
 groupSlides.forEach(([gid, title]) => {
   const g = GROUPS[gid];

@@ -484,7 +484,7 @@ LOG_CHECK_SCRIPTS = {
     "port_scan_burst_check": [],    # R35
     "privesc_enum_burst_check": [],  # R40
     "gtfobins_shell_escape_check": [],  # R41
-    "cms_attack_check": [],  # R42-R48
+    "cms_attack_check": [],  # R42-R50
 }
 
 # /scan/log_checkの結果一覧で、一覧の太字見出し(properties.title)に使う短い表示名。
@@ -503,7 +503,7 @@ LOG_CHECK_LABELS = {
     "port_scan_burst_check": "R35(ファイアウォール/接続イベントログ)",
     "privesc_enum_burst_check": "R40(プロセス実行ログ: 権限昇格の列挙バースト)",
     "gtfobins_shell_escape_check": "R41(プロセス実行ログ: GTFOBins型のシェル脱出・権限昇格)",
-    "cms_attack_check": "R42–R48(Webアクセスログ: WordPress・Drupal・Joomla・MagentoのCMS攻撃と既知の悪用)",
+    "cms_attack_check": "R42–R50(Webアクセスログ: WordPress・Drupal・Joomla・Magento・Movable TypeのCMS攻撃と既知の悪用)",
 }
 
 

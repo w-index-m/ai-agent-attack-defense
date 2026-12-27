@@ -14,7 +14,7 @@
   5. R1–R8 が detections/README.md と defense-detection-notes.md に記載されているか
   6. ガバナンス G1–G6 の説明が、defense-detection-notes.md §7.3 の表と一致するか
   7. R41 の Sigma の親バイナリ一覧が security-scan/gtfobins-shell-binaries.json と一致するか
-  8. R45–R48 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて対応する Sigma にあるか
+  8. R45–R50 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて対応する Sigma にあるか
 
 標準ライブラリだけで動く（Python 3.8+）。外部ネットワークもサブプロセスも使わない。
     python3 -I tools/check_consistency.py
@@ -182,8 +182,8 @@ def main():
         if len(docs) >= 2 and yaml_lists(docs[1], "GrandparentImage|endswith") != [want_elev]:
             errors.append("r41_gtfobins_shell_escape.yml(sudo の文書): GrandparentImage の一覧が elevators と一致しません。")
 
-    # 8. R45–R48 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて Sigma にあるか ---
-    #    (一覧を唯一の定義とし、cms_attack_check.py もこれを読む。各項目の rule(R45〜R48)に対応する
+    # 8. R45–R50 の一覧(security-scan/cms-known-exploit-endpoints.json)の文字列が、すべて Sigma にあるか ---
+    #    (一覧を唯一の定義とし、cms_attack_check.py もこれを読む。各項目の rule(R45〜R50)に対応する
     #     r{番号}_*.yml と比べる。Sigma の contains は大文字小文字を区別しないので、小文字にそろえる)
     cms_json = rp("security-scan", "cms-known-exploit-endpoints.json")
     if os.path.exists(cms_json):

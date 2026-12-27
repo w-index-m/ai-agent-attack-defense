@@ -32,7 +32,7 @@ English: [`README.md`](README.md)
 | | `webroot_php_content_check.py` | Webルートの .php の中身に、外向きソケット+プロセス起動+シェルが揃ったものを探す | R39 | なし |
 | | `privesc_enum_burst_check.py` | プロセス実行ログから、1つのセッションが数分で何種類もの権限昇格の下調べをする動き(linpeas等)を探す | R40 | なし |
 | | `gtfobins_shell_escape_check.py` | プロセス実行ログから、find・vim・less・awk・gdb などの普通のツールが空のシェルを開く動き(GTFOBins型)を探す。sudo経由やSUID/capabilities付きなら確度を上げる | R41 | なし |
-| | `cms_attack_check.py` | Webアクセスログ(WAF/プロキシも)から、WordPress の xmlrpc.php の総当たり・pingback の悪用・ユーザー列挙と、WordPress のプラグイン・Drupal・Joomla・Magento の既知の悪用の形のリクエストを探す | R42–R48 | なし |
+| | `cms_attack_check.py` | Webアクセスログ(WAF/プロキシも)から、WordPress の xmlrpc.php の総当たり・pingback の悪用・ユーザー列挙と、WordPress のプラグイン・Drupal・Joomla・Magento・Movable Type の既知の悪用の形のリクエストを探す | R42–R50 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
 | B. 版・CVEの確認 | `bind_version_check.py` | BIND 9 の版が 2026-10-21 の4件のCVEの対象か | R22 | 自ホスト(`--query` 時のみ能動) |
 | | `f5_bigip_apm_check.py` | BIG-IP APM の CVE-2026-94127 の対象か・侵害の兆候があるか(実機の bash で実行) | R23 | 自ホスト |
@@ -180,10 +180,10 @@ F・G は個別に書きます。
 - **詳しい説明**: [gtfobins-shell-escape-check-notes.md](../security-scan/gtfobins-shell-escape-check-notes.md)
 
 ### `cms_attack_check.py`
-- **何をするか**: WordPress を中心とした CMS の定番の攻撃を報告します。R42=`xmlrpc.php` へのログイン総当たり(POST の多さ、本文があれば `system.multicall` の増幅型)、R43=pingback の悪用(被害側: 多数の WordPress サイトからの検証要求、踏み台側: 自分のサーバーが出す検証要求の多さ)、R44=ユーザー列挙(`/?author=N`・`/wp-json/wp/v2/users`)、R45–R48=CMS ごとの既知の悪用(一覧は `security-scan/cms-known-exploit-endpoints.json`。R45 WordPress のプラグイン=File Manager・Duplicator・Bricks、R46 Drupal=Drupalgeddon2/3・CVE-2019-6340・インストーラ、R47 Joomla=CVE-2023-23752・CVE-2015-8562、R48 Magento=CosmicSting とその後の CMS ブロック書き換え)。本文や User-Agent にしか印が出ないものは、WAF が本文を記録している時だけ見えます。正規でも起きるもの(pingback 1〜数件・`/wp/v2/users` 1件)は `low` の参考表示で、既定(`--min-level medium`)では数えません。
+- **何をするか**: WordPress を中心とした CMS の定番の攻撃を報告します。R42=`xmlrpc.php` へのログイン総当たり(POST の多さ、本文があれば `system.multicall` の増幅型)、R43=pingback の悪用(被害側: 多数の WordPress サイトからの検証要求、踏み台側: 自分のサーバーが出す検証要求の多さ)、R44=ユーザー列挙(`/?author=N`・`/wp-json/wp/v2/users`)、R45–R48=CMS ごとの既知の悪用(一覧は `security-scan/cms-known-exploit-endpoints.json`。R45 WordPress のプラグイン=File Manager・Duplicator・Bricks、R46 Drupal=Drupalgeddon2/3・CVE-2019-6340・インストーラ、R47 Joomla=CVE-2023-23752・CVE-2015-8562、R48 Magento=CosmicSting とその後の CMS ブロック書き換え、R49 Movable Type の XML-RPC API=CVE-2021-20837・CVE-2022-38078、R50 Movable Type のインストールウィザード=CVE-2026-125615)。R49-scan は、同じ送信元が `mt-xmlrpc.cgi` を既定10分に3種類以上のディレクトリで探す形。本文や User-Agent にしか印が出ないものは、WAF が本文を記録している時だけ見えます。正規でも起きるもの(pingback 1〜数件・`/wp/v2/users` 1件)は `low` の参考表示で、既定(`--min-level medium`)では数えません。
 - **入力**: Apache/Nginx の combined ログ(User-Agent・クエリ込み)、または JSON Lines(`src_ip`・`method`・`path`・`query`・`status`・`user_agent`・`ts`、任意で `request_body`・`x_forwarded_for`・`direction: outbound`・`dest_host`)。
 - **例**: `python3 scripts/cms_attack_check.py --log-path access.log --allow-src 192.0.2.10 --min-level medium`
-- **詳しい説明**: [cms-attack-check-notes.md](../security-scan/cms-attack-check-notes.md)
+- **詳しい説明**: [cms-attack-check-notes.md](../security-scan/cms-attack-check-notes.md)、Movable Type(R49・R50)は [movabletype-attack-check-notes.md](../security-scan/movabletype-attack-check-notes.md)
 
 ### `cloud_audit_check.py` (**下書き・未検証**)
 - **何をするか**: 新しいアクセスキー・キーペアの作成、全員公開(allUsers)、owner/editor の付与、AI 系 API の有効化、クオータの引き上げ、ワークフロー実行の削除、同じIDの短時間の大量操作やドライランの連発を探します。表示の ID は `CLOUD-AWS-1` などの独自のもので、R 番号はまだありません。

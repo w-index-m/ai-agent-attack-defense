@@ -201,6 +201,14 @@
     "R48": {
       "kind": "detection",
       "name": "Magento / Adobe Commerce の CosmicSting(CVE-2024-34102、CISA KEV登録のXXE)の形のリクエスト(送料見積もりAPIの本文に totalsReader・sourceData 等、本文を記録するWAFが前提)と、その後のRESTによるCMSブロックの書き換え(スキマー設置、medium)"
+    },
+    "R49": {
+      "kind": "detection",
+      "name": "Movable Type の XML-RPC API(mt-xmlrpc.cgi)を狙う未認証のコマンド実行(CVE-2021-20837、2021-11から悪用観測、KEV未登録。CVE-2022-38078も同じ入口)。本文に内部関数名 mt.handler_to_coderef(本文を記録するWAFが前提、high)、本文の無い POST(medium)、同じ送信元が mt-xmlrpc.cgi を3種類以上のディレクトリで探す(medium)"
+    },
+    "R50": {
+      "kind": "detection",
+      "name": "Movable Type のインストールウィザード(mt-wizard.cgi)への要求(CVE-2026-125615、未認証のOSコマンド・インジェクション、CISA KEV 2026-12-23登録・開発元が攻撃を観測)。稼働中のサイトでは使わないファイルのため、POST は high、それ以外の要求は medium"
     }
   },
   "governance_events": {
@@ -537,6 +545,18 @@
         "falco": false
       },
       "R48": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R49": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R50": {
         "sigma": true,
         "datadog": false,
         "elastic": false,

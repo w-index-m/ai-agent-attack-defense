@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """cms_attack_check: Webサーバーのアクセスログ(とWAF/プロキシのログ)を読み、WordPress を中心とした
-CMS の定番の攻撃パターン R42–R48 を確認する(確認専用、読み取りのみ)。
+CMS の定番の攻撃パターン R42–R50 を確認する(確認専用、読み取りのみ)。
 
   R42 xmlrpc.php のログイン総当たり(system.multicall で1回の要求に多数の試行を詰める増幅を含む)
   R43 pingback の悪用。2つの立場がある:
@@ -8,17 +8,23 @@ CMS の定番の攻撃パターン R42–R48 を確認する(確認専用、読�
           "verifying pingback from" を含む要求が短時間に届く(pingback 反射型の L7 DDoS)
         - 踏み台側(reflector): 自分の WordPress が、その User-Agent の外向き要求を短時間に多数出す
   R44 ユーザー列挙(/?author=N を番号を変えて叩く、/wp-json/wp/v2/users の連続取得)
-  R45–R48 CMS の既知の悪用エンドポイント(security-scan/cms-known-exploit-endpoints.json の一覧)
+  R45–R50 CMS の既知の悪用エンドポイント(security-scan/cms-known-exploit-endpoints.json の一覧)
       R45 WordPress のプラグイン・テーマ(File Manager・Duplicator・Bricks)
       R46 Drupal(Drupalgeddon2・Drupalgeddon3・REST の CVE-2019-6340・インストーラ)
       R47 Joomla(CVE-2023-23752・CVE-2015-8562)
       R48 Magento / Adobe Commerce(CosmicSting CVE-2024-34102 とその後の CMS ブロック書き換え)
+      R49 Movable Type の XML-RPC API(mt-xmlrpc.cgi。CVE-2021-20837・CVE-2022-38078)
+      R50 Movable Type のインストールウィザード(mt-wizard.cgi。CVE-2026-125615、KEV 2026-12-23)
+  R49-scan  同じ送信元が、Movable Type の mt-xmlrpc.cgi を、
+      いくつもの違うディレクトリ(/mt/・/cgi-bin/mt/・/blog/mt/ …)で探す(設置場所の当て推量。SANS ISC の観測と同じ形)
 
 既存との関係:
   - R3(web_recon_burst_check.py)は /wp-login.php・/wp-admin/ への 401/403/404 の多さを見る。
     xmlrpc.php は 200 を返しながら総当たりされるので R3 には出ない(R42 で補う)。
   - R13 は REST のバッチ(/wp-json/batch/v1、wp2shell)。R45 はそれ以外の、プラグインや他の CMS。
-  - R45–R48 は R18/R19 と同じ「URLへの単純な文字列一致」だが、一覧を JSON に1か所で持つ。
+  - R49-scan の 404 は R3 の「404 の多さ」にも数えられる。R3 は件数だけを見て、Movable Type の
+    CGI を探していることまでは言わない。
+  - R45–R50 は R18/R19 と同じ「URLへの単純な文字列一致」だが、一覧を JSON に1か所で持つ。
     本文(WAF)や User-Agent にしか印が出ないもの(CVE-2019-6340・CosmicSting・CVE-2015-8562)も同じ一覧で扱う。
 
 対応するログ形式:
@@ -76,6 +82,11 @@ USERS_API_MARKERS = ("/wp-json/wp/v2/users", "rest_route=/wp/v2/users")
 USERS_API_ID_RE = re.compile(r"/wp/v2/users/(\d+)", re.I)
 # ブロックエディタ(ログイン済み)が出す要求には _locale=user が付く。数えない。
 EDITOR_MARKER = "_locale=user"
+
+# R49-scan。Movable Type は設置ディレクトリがサイトごとに違うため、
+# 攻撃側は同じ CGI をいくつものディレクトリで試す(r49 の Sigma の相関ルールと同じ考え方)。
+# mt-wizard.cgi(R50)は1件ごとに medium 以上で数えるので、ここでは扱わない。
+MT_SCAN_CGIS = (("R49-scan", "/mt-xmlrpc.cgi"),)
 
 
 @dataclass
@@ -380,6 +391,28 @@ def check_r44(events: list[Event], author_distinct: int, users_threshold: int, w
     return hits
 
 
+def check_mt_scan(events: list[Event], prefixes: int, window: float) -> list[Hit]:
+    """同じ送信元が、同じ Movable Type の CGI を window 秒以内に prefixes 種類以上のディレクトリで要求したか。"""
+    hits: list[Hit] = []
+    for rule, cgi in MT_SCAN_CGIS:
+        by_src: dict[str, list[Event]] = defaultdict(list)
+        for e in events:
+            path = unquote(e.path).lower()
+            if not e.outbound and path.endswith(cgi):
+                by_src[e.src].append(e)
+        for src, evs in by_src.items():
+            n, group = _max_in_window(evs, window, key=lambda e: unquote(e.path).lower()[: -len(cgi)] or "/")
+            if n >= prefixes:
+                dirs = sorted({unquote(e.path).lower()[: -len(cgi)] or "/" for e in group})
+                found = sum(1 for e in group if e.status is not None and 200 <= e.status < 300)
+                hits.append(Hit(rule, "medium", src,
+                                "%s を %d 秒以内に %d 種類のディレクトリで要求(%s …。うち 2xx 応答 %d 件。"
+                                "Movable Type の設置場所を当て推量で探す形)" % (
+                                    cgi.lstrip("/"), int(window), n, ", ".join(d + "/" for d in dirs[:4]), found),
+                                [e.line_no for e in group[:5]]))
+    return hits
+
+
 def load_endpoints(path: Path) -> list[dict]:
     with open(path, encoding="utf-8") as f:
         return json.load(f)["entries"]
@@ -453,9 +486,11 @@ def main() -> int:
     p.add_argument("--author-distinct", type=int, default=3, help="R44: 窓内の異なる author 番号の数の閾値(既定 3 以上)")
     p.add_argument("--users-api-threshold", type=int, default=5, help="R44: 窓内の /wp/v2/users の件数の閾値(既定 5 以上)")
     p.add_argument("--enum-window", type=int, default=300, help="R44: 窓の幅(秒、既定 300)")
+    p.add_argument("--mt-scan-prefixes", type=int, default=3, help="R49-scan: 窓内の異なるディレクトリの数の閾値(既定 3 以上)")
+    p.add_argument("--mt-scan-window", type=int, default=600, help="R49-scan: 窓の幅(秒、既定 600)")
     p.add_argument("--allow-src", action="append", default=[],
                    help="除外する送信元(IP か CIDR。自社の監視・正規の連携元。複数指定可)")
-    p.add_argument("--endpoints", default=str(DEFAULT_ENDPOINTS), help="R45–R48 の一覧(既定 security-scan/cms-known-exploit-endpoints.json)")
+    p.add_argument("--endpoints", default=str(DEFAULT_ENDPOINTS), help="R45–R50 の一覧(既定 security-scan/cms-known-exploit-endpoints.json)")
     args = p.parse_args()
 
     allow = []
@@ -478,6 +513,7 @@ def main() -> int:
             + check_r43(events, args.pingback_sources, args.pingback_window,
                         args.reflector_threshold, args.reflector_window)
             + check_r44(events, args.author_distinct, args.users_api_threshold, args.enum_window)
+            + check_mt_scan(events, args.mt_scan_prefixes, args.mt_scan_window)
             + check_known_endpoints(events, entries))
 
     min_lv = LEVELS[args.min_level]
@@ -487,7 +523,7 @@ def main() -> int:
     print("対象ログ: %s (形式: %s、%d行、読めたイベント %d)" % (args.log_path, fmt, total, len(events)))
     print("-" * 60)
     if not shown:
-        print("R42–R48(xmlrpc の総当たり・pingback の悪用・ユーザー列挙・CMS の既知の悪用エンドポイント)"
+        print("R42–R50(xmlrpc の総当たり・pingback の悪用・ユーザー列挙・CMS の既知の悪用エンドポイント・Movable Type)"
               "で %s 以上のものは見つかりませんでした。" % args.min_level)
         if below:
             print("(%s 未満の参考表示が %d 件あります。--min-level low で表示)" % (args.min_level, below))
