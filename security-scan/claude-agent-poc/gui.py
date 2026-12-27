@@ -514,7 +514,8 @@ I18N = {
         "rllmNote": "モック台本の代わりに本物のLLMにエージェントを駆動させます。APIキーはこのローカルGUIのサーバにPOSTで渡され、URL/ログには出ません。対象はローカル/許可済みのみ。",
         "rllmBase": "LLM Base URL", "rllmModel": "モデル", "rllmKey": "APIキー",
         "rllmInstr": "指示(任意)", "rllmRun": "&#129504; 本物LLMで実行",
-        "rllmGroq": "Groq例", "rllmOllama": "Ollama例",
+        "rllmGroq": "Groq例", "rllmNvidia": "NVIDIA例", "rllmOllama": "Ollama例",
+        "rllmDual": "ローカルLLMも併用(クラス分散)",
         "rllmCheck": "&#128274; キー/接続を確認", "rllmChecking": "確認中...", "rllmAvail": "利用可能",
         "rllmSet": "モデルを自動設定", "rllmReload": "&#128260; モデル再読込", "rllmNoChat": "チャット可能なモデルが見つかりません",
         "rllmParallel": "並行(SQLi/cmdi/traversalを同時)",
@@ -574,7 +575,8 @@ I18N = {
         "rllmNote": "Drive the agent with a real LLM instead of a mock script. The API key is POSTed to this local GUI server and never appears in a URL or log. Target localhost / authorized only.",
         "rllmBase": "LLM Base URL", "rllmModel": "Model", "rllmKey": "API key",
         "rllmInstr": "Instruction (optional)", "rllmRun": "&#129504; Run with real LLM",
-        "rllmGroq": "Groq example", "rllmOllama": "Ollama example",
+        "rllmGroq": "Groq example", "rllmNvidia": "NVIDIA example", "rllmOllama": "Ollama example",
+        "rllmDual": "Also use a local LLM (split classes)",
         "rllmCheck": "&#128274; Check key / connection", "rllmChecking": "Checking...", "rllmAvail": "available",
         "rllmSet": "model set", "rllmReload": "&#128260; Reload models", "rllmNoChat": "no chat-capable model found",
         "rllmParallel": "Parallel (SQLi/cmdi/traversal at once)",
@@ -1000,8 +1002,16 @@ PAGE = """
       <button id="rllmReloadBtn" onclick="checkRealLLM(true)" class="rspreset">{{ t.rllmReload | safe }}</button>
       <button id="rllmBtn" onclick="runRealLLM()">{{ t.rllmRun | safe }}</button>
       <button onclick="fillGroq()" class="rspreset">{{ t.rllmGroq }}</button>
+      <button onclick="fillNvidia()" class="rspreset">{{ t.rllmNvidia }}</button>
       <button onclick="fillOllama()" class="rspreset">{{ t.rllmOllama }}</button>
       <span class="rsalways" title="SQLi/cmdi/traversal を別エージェントで同時実行">&#9889; {{ t.rllmParallelAlways }}</span>
+    </div>
+    <div class="rsform rsdual">
+      <label class="rschk" title="クラウドAPIとローカルLLMを同時併用し、攻撃クラスを分散(レート制限回避)">
+        <input type="checkbox" id="rllmDual"> {{ t.rllmDual }}</label>
+      <label>{{ t.rllmBase }}2</label><input type="text" id="rllmBase2" value="http://127.0.0.1:11434/v1" size="30">
+      <label>{{ t.rllmModel }}2</label><input type="text" id="rllmModel2" value="qwen2.5:7b" size="18">
+      <label>{{ t.rllmKey }}2</label><input type="password" id="rllmKey2" autocomplete="off" placeholder="(Ollama: blank)" size="16">
     </div>
     <div id="rllmChk" class="rllmchk"></div>
   </details>
@@ -1711,8 +1721,9 @@ function finalizeCard(idx, run) {
   }
   const fw = FRAMEWORK[run.scenario_key];
   const fwTxt = (fw && run.finding) ? `  |  ${fw[0]}${OWASP_25[fw[0]] ? ' \u2192 ' + OWASP_25[fw[0]] : ''} / ${fw[1]}` : '';
+  const prov = run.provider ? `  [${run.provider}]` : '';
   document.getElementById('cmeta-' + idx).textContent = run.real
-    ? `${T.realLLM}: ${run.mock_script} / ${T.turns}: ${run.turns}${fwTxt}`
+    ? `${T.realLLM}: ${run.mock_script}${prov} / ${T.turns}: ${run.turns}${fwTxt}`
     : `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}${fwTxt}`;
   if (run.finding) {
     document.getElementById('ev-' + idx).innerHTML =
@@ -1969,6 +1980,10 @@ function fillGroq() {
   document.getElementById('rllmBase').value = 'https://api.groq.com/openai/v1';
   document.getElementById('rllmModel').value = 'llama-3.3-70b-versatile';
 }
+function fillNvidia() {
+  document.getElementById('rllmBase').value = 'https://integrate.api.nvidia.com/v1';
+  document.getElementById('rllmModel').value = 'openai/gpt-oss-120b';
+}
 function fillOllama() {
   document.getElementById('rllmBase').value = 'http://127.0.0.1:11434/v1';
   // qwen2.5:7b は tool-calling + 戦略が実用レベル(小型は未成立になりがち)
@@ -2063,12 +2078,18 @@ function runRealLLM() {
       // always prepended server-side; empty/"all" => all three classes).
       const goal = (document.getElementById('goalSel') || {}).value || '';
       const classes = (goal && goal !== 'all') ? [goal] : null;
+      const dual = !!(document.getElementById('rllmDual') || {}).checked;
       const body = {
         target: document.getElementById('target').value,
         llm_base: base, model: model, api_key: keyVal,
         instruction: document.getElementById('rllmInstr').value,
         parallel: true,  // real-LLM always runs the attack classes in parallel
-        classes: classes
+        classes: classes,
+        // optional 2nd provider (local LLM) used alongside the cloud one
+        dual: dual,
+        llm_base2: (document.getElementById('rllmBase2') || {}).value || '',
+        model2: (document.getElementById('rllmModel2') || {}).value || '',
+        api_key2: (document.getElementById('rllmKey2') || {}).value || ''
       };
       return fetch('/real_llm_start', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(body)}).then(r => r.json());
@@ -2224,7 +2245,8 @@ function _openStream(url) {
 // the API key is stored in plaintext in THIS browser only (never sent anywhere
 // but your own local GUI). Use "キー/接続を確認" is unaffected.
 (function persistLLMFields() {
-  const map = {rllmBase: 'poc_llm_base', rllmModel: 'poc_llm_model', rllmKey: 'poc_llm_key'};
+  const map = {rllmBase: 'poc_llm_base', rllmModel: 'poc_llm_model', rllmKey: 'poc_llm_key',
+               rllmBase2: 'poc_llm_base2', rllmModel2: 'poc_llm_model2', rllmKey2: 'poc_llm_key2'};
   try {
     for (const id in map) {
       const el = document.getElementById(id);
@@ -3760,6 +3782,13 @@ def real_llm_start():
         "instruction": (body.get("instruction") or "").strip(),
         "timeout": body.get("timeout") or 180,
         "parallel": bool(body.get("parallel")),
+        # optional SECOND provider (e.g. local Ollama) used alongside the primary
+        # (cloud) one: attack classes are split across the two to avoid hammering
+        # a single provider's rate limit.
+        "dual": bool(body.get("dual")),
+        "llm_base2": (body.get("llm_base2") or "").strip(),
+        "model2": (body.get("model2") or "").strip(),
+        "api_key2": body.get("api_key2") or "",
     }
     # parallel multi-class mode: validate the requested classes
     classes = body.get("classes") or REAL_LLM_DEFAULT_CLASSES
@@ -3865,6 +3894,11 @@ def run_stream():
             class concurrently (speeds up slow models on Groq / parallel Ollama)."""
             import concurrent.futures as _cf
             batch_runs = [None] * len(keys)
+            # Dual-provider split: when a valid 2nd provider is given, assign
+            # every other attack class to it (cloud + local in parallel).
+            _dual = bool(real_cfg.get("dual") and real_cfg.get("llm_base2") and real_cfg.get("model2"))
+            _attack_keys = [k for k in keys if k != RECON_KEY]
+            _sec_keys = set(_attack_keys[1::2]) if _dual else set()
             for idx, key in enumerate(keys):
                 q.put({"type": "stage_start", "index": idx, "scenario_key": key})
 
@@ -3889,21 +3923,31 @@ def run_stream():
 
                 def sink(rec, _idx=idx):
                     q.put({"type": "turn", "index": _idx, "event": rec})
+                # provider split: some attack classes run on the 2nd (local)
+                # provider so a single cloud API's rate limit is not hammered.
+                use_secondary = key in _sec_keys
+                cfg_for = real_cfg
+                if use_secondary:
+                    cfg_for = {**real_cfg, "llm_base": real_cfg["llm_base2"],
+                               "model": real_cfg["model2"], "api_key": real_cfg["api_key2"]}
                 try:
-                    run = _run_real_llm(real_cfg, event_sink=sink, scenario_key=key,
+                    run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
                                         stage=spec.get("stage", key),
                                         instruction=(real_cfg.get("instruction") or spec.get("instruction")))
                 except RuntimeError as exc:
                     q.put({"type": "stage_error", "index": idx, "error": str(exc)})
                     return None
+                if run is not None:
+                    run["provider"] = ("2:local" if use_secondary else "1:cloud") if _dual else ""
                 q.put({"type": "stage_done", "index": idx, "run": run})
                 return run
 
             try:
-                # Cap concurrency so at most ~2 LLM agents call the provider at
+                # Cap concurrency so at most ~2 LLM agents call ONE provider at
                 # once (recon is non-LLM and frees its slot fast) -- keeps request
-                # bursts low enough to avoid tripping Groq's rate limit (429).
-                mw = max(1, min(len(keys), 2))
+                # bursts low enough to avoid tripping a provider's rate limit.
+                # With two providers the load splits, so allow a bit more.
+                mw = max(1, min(len(keys), 4 if _dual else 2))
                 with _cf.ThreadPoolExecutor(max_workers=mw) as ex:
                     futs = {ex.submit(run_cls, i, k): i for i, k in enumerate(keys)}
                     for fut in _cf.as_completed(futs):
