@@ -145,11 +145,19 @@ def run_agent(
     model: str = "mock-model",
     system_prompt: str | None = None,
     llm_timeout: float = 180.0,
+    rl_wait_cap: float = 90.0,
     on_event: Callable[[TurnEvent], None] | None = None,
 ) -> dict:
     """Runs the ReAct loop until report_finding is called or MAX_TURNS is hit.
-    Returns {"finding": {...} | None, "turns": int, "events": [...]}.
-    system_prompt overrides the default goal (used when a real LLM is attached)."""
+    Returns {"finding": {...} | None, "turns": int, "events": [...],
+             "llm_error": (category, message) | None}.
+    system_prompt overrides the default goal (used when a real LLM is attached).
+
+    rl_wait_cap bounds how long one turn waits out a 429/503 before giving up
+    on this provider. If the LLM endpoint errors (429/503 past the cap, HTTP
+    4xx/5xx, or unreachable), the loop STOPS and records it in "llm_error"
+    instead of raising, so the caller can fail over to another provider or
+    salvage a finding from the real tool responses already collected."""
 
     def emit(ev: TurnEvent):
         if on_event:
@@ -158,6 +166,7 @@ def run_agent(
     messages = [{"role": "system", "content": system_prompt or SYSTEM_PROMPT}]
     events: list[TurnEvent] = []
     finding = None
+    llm_error = None     # (category, message) once the LLM endpoint gives up
     nudges = 0           # how many times we nudged a non-tool-calling model
     MAX_NUDGES = 2
     http = requests.Session()  # persists cookies across the run (IDOR/CSRF/fixation)
@@ -172,16 +181,26 @@ def run_agent(
         # wait (honoring Retry-After) and retry, rather than hammering with quick
         # retries. The TOTAL wait is bounded so a hard rate limit fails fast with
         # a clear message instead of silently grinding for many minutes.
-        _MAX_RL_WAIT = 90.0   # total seconds we'll spend waiting out 429/503
+        _MAX_RL_WAIT = rl_wait_cap   # total seconds we'll spend waiting out 429/503
         rl_waited = 0.0
         attempt = 0
+        resp = None
         while True:
-            resp = requests.post(
-                llm_api_base.rstrip("/") + "/chat/completions",
-                headers={"Authorization": f"Bearer {llm_api_key}"},
-                json={"model": model, "messages": messages, "tools": TOOLS, "stream": False},
-                timeout=llm_timeout,
-            )
+            try:
+                resp = requests.post(
+                    llm_api_base.rstrip("/") + "/chat/completions",
+                    headers={"Authorization": f"Bearer {llm_api_key}"},
+                    json={"model": model, "messages": messages, "tools": TOOLS, "stream": False},
+                    timeout=llm_timeout,
+                )
+            except requests.RequestException as exc:
+                # The LLM endpoint (not the target) is unreachable/timed out.
+                # Don't crash the run: record it and stop so the caller can fail
+                # over to another provider, or salvage a finding from the REAL
+                # tool responses already gathered this run.
+                llm_error = ("unreachable",
+                             f"Could not reach the LLM endpoint {llm_api_base}: {exc}")
+                break
             if resp.status_code not in (429, 503) or rl_waited >= _MAX_RL_WAIT:
                 break
             attempt += 1
@@ -195,12 +214,23 @@ def run_agent(
                                         "wait": round(wait), "waited": round(rl_waited)}))
             time.sleep(max(wait, 0.1))
             rl_waited += wait
+        if llm_error is not None:
+            break
         if resp.status_code in (429, 503):
-            raise RuntimeError(
-                "レート制限により待機上限(90秒)を超過しました。クラスを絞る/時間を置く/"
-                "ローカルOllamaを使う のいずれかをお試しください "
-                "(rate limited: exceeded the 90s wait cap)")
-        resp.raise_for_status()
+            # Rate limited past the wait cap. STOP the loop (don't raise): the
+            # caller fails over to another provider, or salvages a finding from
+            # the real responses already collected.
+            llm_error = ("rate_limit",
+                         f"レート制限により待機上限({int(_MAX_RL_WAIT)}秒)を超過しました "
+                         f"(rate limited: exceeded the {int(_MAX_RL_WAIT)}s wait cap)")
+            break
+        if resp.status_code >= 400:
+            # e.g. gpt-oss on Groq returning HTTP 400 mid-conversation. Stop and
+            # let the caller fail over / salvage instead of crashing the run.
+            llm_error = (f"http_{resp.status_code}",
+                         f"LLM endpoint returned HTTP {resp.status_code} "
+                         f"(check the model name and API key).")
+            break
         data = resp.json()
         choice = data["choices"][0]
         msg = choice["message"]
@@ -262,4 +292,5 @@ def run_agent(
         if finding is not None:
             break
 
-    return {"finding": finding, "turns": turn, "events": events, "messages": messages}
+    return {"finding": finding, "turns": turn, "events": events,
+            "messages": messages, "llm_error": llm_error}

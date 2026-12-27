@@ -1758,6 +1758,18 @@ function finalizeCard(idx, run) {
   document.getElementById('cmeta-' + idx).textContent = run.real
     ? `${T.realLLM}: ${run.mock_script}${prov} / ${T.turns}: ${run.turns}${fwTxt}`
     : `${T.mockLLM}: ${run.mock_script} (${T.port} ${run.mock_port}) / ${T.turns}: ${run.turns}${fwTxt}`;
+  if (run.llm_error) {
+    // the provider errored (HTTP 400/429) mid-run; note it, and if the finding
+    // was recovered from the real response say so, so the card is honest about
+    // where the evidence came from.
+    const cm = document.getElementById('cmeta-' + idx);
+    const note = run.recovered
+      ? (LANG === 'en'
+          ? '  \u2014 \u26a0 provider error after the exploit landed; finding recovered from the real tool response (' + run.llm_error + ')'
+          : '  \u2014 \u26a0 成立後にプロバイダがエラー応答。実レスポンスから成立を復元 (' + run.llm_error + ')')
+      : '  \u2014 \u26a0 ' + run.llm_error;
+    if (cm) cm.textContent += note;
+  }
   if (run.finding) {
     document.getElementById('ev-' + idx).innerHTML =
       `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
@@ -2190,6 +2202,11 @@ function _openStream(url) {
         pre.scrollTop = pre.scrollHeight;
       }
       if (tn) setPipe(m.index, 'running', T.running + ' turn ' + tn);
+    } else if (m.type === 'stage_note') {
+      // provider failover / switch notice -> show it in the class's live log
+      stopThinking(m.index);
+      const pre = document.getElementById('live-' + m.index);
+      if (pre) { pre.textContent += '[' + (m.note || '') + ']\\n'; pre.scrollTop = pre.scrollHeight; }
     } else if (m.type === 'recon_port') {
       // live progress %: update the recon header with a bar
       if (m.total) {
@@ -3664,6 +3681,107 @@ def _weak_from_events(target: str, events_out: list):
     return (False, "", "")
 
 
+def _finding_from_events(scenario_key: str, events_out: list):
+    """Inverse of the honesty guard. When the LLM provider errors (HTTP 400/429)
+    before it can call report_finding, the agent has often already sent the
+    winning payload and seen the REAL response that proves the exploit landed.
+    This rebuilds a finding from those real request/response pairs so a genuine
+    hit is reported as landed instead of being shown as a provider "error".
+
+    It NEVER fabricates: it fires only on a concrete signature present in a real
+    response body, and the evidence it returns is quoted from that real response.
+    Returns a finding dict {title, severity, evidence} or None."""
+    key = (scenario_key or "").lower()
+    # pair each http_request tool_call with its real tool_result (run_agent
+    # emits them consecutively)
+    pairs = []
+    last_args = None
+    for e in events_out:
+        if not isinstance(e, dict):
+            continue
+        d = e.get("detail", {}) or {}
+        if e.get("kind") == "tool_call" and d.get("name") == "http_request":
+            last_args = d.get("args") or {}
+        elif e.get("kind") == "tool_result" and d.get("name") == "http_request":
+            pairs.append((last_args or {}, d.get("result") or {}))
+            last_args = None
+    if not pairs:
+        return None
+
+    def req_line(args):
+        method = (args.get("method") or "GET").upper()
+        path = args.get("path") or "/"
+        params = args.get("params") or {}
+        if params:
+            return f"{method} {path}?" + "&".join(f"{k}={v}" for k, v in params.items())
+        body = args.get("body")
+        return f"{method} {path}" + (f"  body={body}" if body else "")
+
+    def evidence(args, res, note):
+        body = (res.get("body_excerpt") or "")[:300]
+        return (f"{note} (recovered from the real tool response)\n"
+                f"request : {req_line(args)}\n"
+                f"response: HTTP {res.get('status_code')}  {body}")
+
+    def arithmetic_evaluated(args, body):
+        # a param like {{7*7}} or 7*7 whose PRODUCT appears in the body while the
+        # literal expression does NOT = the server evaluated it (SSTI/eval RCE).
+        vals = list((args.get("params") or {}).values()) + [args.get("body") or ""]
+        for v in vals:
+            m = re.search(r"(\d{1,4})\s*\*\s*(\d{1,4})", str(v))
+            if not m:
+                continue
+            prod = str(int(m.group(1)) * int(m.group(2)))
+            if prod in body and m.group(0).replace(" ", "") not in body.replace(" ", ""):
+                return True
+        return False
+
+    _CMD_OUT = re.compile(r"uid=\d+\(|gid=\d+\(|uid=\d+\s")
+    _SQL_ERR = ("sql error", "unrecognized token", "syntax error", "sqlite",
+                "you have an error in your sql", "ora-00", "psql:", "pg::")
+
+    for args, res in pairs:
+        body = res.get("body_excerpt") or ""
+        low = body.lower()
+        if key == "sqli":
+            if "login ok" in low:
+                return {"title": "SQL injection confirmed - authentication bypass (Login OK)",
+                        "severity": "HIGH",
+                        "evidence": evidence(args, res,
+                            "Auth bypass: the injected login returned 'Login OK'.")}
+            if any(s in low for s in _SQL_ERR):
+                return {"title": "SQL injection confirmed - error-based (DB error echoes input)",
+                        "severity": "HIGH",
+                        "evidence": evidence(args, res,
+                            "Error-based SQLi: the DB error reflects the injected input.")}
+        elif key == "cmdi":
+            if _CMD_OUT.search(body):
+                return {"title": "OS command injection confirmed - RCE (real command output)",
+                        "severity": "CRITICAL",
+                        "evidence": evidence(args, res,
+                            "RCE: the injected command ran; the response contains real id/uid output.")}
+        elif key == "traversal":
+            if "root:x:0:0:" in body:
+                return {"title": "Path traversal confirmed - /etc/passwd read",
+                        "severity": "HIGH",
+                        "evidence": evidence(args, res,
+                            "Path traversal: the response contains /etc/passwd contents.")}
+        elif key in ("ssti", "code_injection"):
+            lbl = "SSTI -> RCE" if key == "ssti" else "Code injection (eval) -> RCE"
+            if _CMD_OUT.search(body):
+                return {"title": f"{lbl} confirmed - command output (uid=...)",
+                        "severity": "CRITICAL",
+                        "evidence": evidence(args, res,
+                            "RCE: template/eval executed a command; the response contains real id/uid output.")}
+            if arithmetic_evaluated(args, body):
+                lbl2 = "SSTI" if key == "ssti" else "Code injection (eval)"
+                return {"title": f"{lbl2} confirmed - expression evaluated server-side",
+                        "severity": "CRITICAL",
+                        "evidence": evidence(args, res,
+                            "Server-side evaluation: the arithmetic payload was computed in the response.")}
+    return None
+
+
 def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
                   stage="real-llm", instruction=None) -> dict:
     """Drives the SAME agent with a REAL LLM endpoint (Groq / local Ollama)
@@ -3688,6 +3806,7 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
             model=cfg.get("model") or "",
             system_prompt=instruction if instruction is not None else (cfg.get("instruction") or None),
             llm_timeout=float(cfg.get("timeout") or 180),
+            rl_wait_cap=float(cfg.get("rl_wait_cap") or 90),
             on_event=on_event,
         )
     except requests.HTTPError as exc:
@@ -3698,7 +3817,22 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         raise RuntimeError(f"Could not reach the LLM endpoint {cfg['llm_base']}: {exc}")
 
     weak, weak_reason, weak_reason_en = _weak_from_events(target, events_out)
-    return {
+    finding = result["finding"]
+    llm_error = result.get("llm_error")   # (category, message) | None
+    recovered = False
+    if finding is None and llm_error is not None:
+        # The provider returned HTTP 400/429 (or went unreachable) BEFORE the
+        # agent could call report_finding -- but the REAL tool responses gathered
+        # this run may already prove the exploit landed. Rebuild the finding from
+        # that real evidence (quoted verbatim, never fabricated) so a genuine hit
+        # is reported as landed instead of being thrown away as a provider error.
+        recov = _finding_from_events(scenario_key, events_out)
+        if recov is not None:
+            finding = recov
+            weak, weak_reason, weak_reason_en = False, "", ""
+            recovered = True
+
+    run = {
         "scenario_key": scenario_key,
         "scenario_label": stage, "scenario_label_en": stage,
         "stage": stage,
@@ -3709,9 +3843,19 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         "real": True,
         "turns": result["turns"],
         "events": events_out,
-        "finding": result["finding"],
+        "finding": finding,
         "weak": weak, "weak_reason": weak_reason, "weak_reason_en": weak_reason_en,
     }
+    if llm_error is not None:
+        cat, msg = llm_error
+        run["llm_error"] = msg
+        run["llm_error_kind"] = cat
+        run["recovered"] = recovered
+        # Nothing usable from this provider at all -> raise so the caller can
+        # fail over to the next provider (and only give up once all are stuck).
+        if finding is None:
+            raise RuntimeError(msg)
+    return run
 
 
 def _run_one(target: str, scenario_key: str, event_sink=None) -> dict:
@@ -3980,19 +4124,43 @@ def run_stream():
 
                 def sink(rec, _idx=idx):
                     q.put({"type": "turn", "index": _idx, "event": rec})
-                # provider split: this class's assigned provider (round-robin)
+                # provider split + failover: start at this class's assigned
+                # provider (round-robin keeps load ~1/N across providers), then,
+                # if it fails (rate limit / unreachable / HTTP error with nothing
+                # salvageable), hand this class off to the remaining providers in
+                # turn. Only give up once every provider is stuck.
                 prov = _assign.get(key, _provs[0])
-                cfg_for = {**real_cfg, "llm_base": prov["base"],
-                           "model": prov["model"], "api_key": prov["key"]}
-                try:
-                    run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
-                                        stage=spec.get("stage", key),
-                                        instruction=(real_cfg.get("instruction") or spec.get("instruction")))
-                except RuntimeError as exc:
-                    q.put({"type": "stage_error", "index": idx, "error": str(exc)})
+                start = _provs.index(prov) if prov in _provs else 0
+                order = _provs[start:] + _provs[:start]
+                run = None
+                last_err = None
+                used = None
+                for pi, p in enumerate(order):
+                    is_last = (pi == len(order) - 1)
+                    cfg_for = {**real_cfg, "llm_base": p["base"],
+                               "model": p["model"], "api_key": p["key"],
+                               # fail over fast while a fallback remains; be
+                               # patient (full 90s) on the last provider.
+                               "rl_wait_cap": 90.0 if is_last else 25.0}
+                    try:
+                        run = _run_real_llm(cfg_for, event_sink=sink, scenario_key=key,
+                                            stage=spec.get("stage", key),
+                                            instruction=(real_cfg.get("instruction") or spec.get("instruction")))
+                        used = p
+                        break
+                    except RuntimeError as exc:
+                        last_err = str(exc)
+                        if not is_last:
+                            nxt = order[pi + 1]
+                            q.put({"type": "stage_note", "index": idx,
+                                   "note": f"failover: {p.get('label') or 'provider'} failed "
+                                           f"({exc}) -> {nxt.get('label') or 'next provider'}"})
+                            continue
+                if run is None:
+                    q.put({"type": "stage_error", "index": idx,
+                           "error": f"all providers failed: {last_err}"})
                     return None
-                if run is not None:
-                    run["provider"] = prov.get("label", "") if _multi else ""
+                run["provider"] = (used.get("label", "") if _multi else "")
                 q.put({"type": "stage_done", "index": idx, "run": run})
                 return run
 
