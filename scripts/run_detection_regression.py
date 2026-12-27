@@ -5,8 +5,8 @@
 対象は2種類、security-scan/detection-fixtures/<スクリプト名>/配下の合成ログ(positive.*/
 negative.*)に対して実行する:
 
-  1. R1-R39系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
-     スクリプト16本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
+  1. R1-R40系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
+     スクリプト17本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
   2. CVEバージョン照合系の「--log-path/--outでSARIFを書き出す」スクリプト8本: これらは
      設計上、終了コードが常に0(確認専用で、何を見つけてもCIを止めない)なので、代わりに
      --outで書き出したSARIFの中身(指定したruleIdの有無、またはseverityLabel)を見る。
@@ -51,7 +51,7 @@ def run(args: list[str]) -> tuple[int, str]:
 
 
 # --------------------------------------------------------------------------
-# 1. 終了コード(0/1)で判定するスクリプト(R1-R39系)
+# 1. 終了コード(0/1)で判定するスクリプト(R1-R40系)
 # --------------------------------------------------------------------------
 
 # (スクリプト名, positive/negativeに追加で渡すCLI引数)
@@ -73,6 +73,9 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     ("webserver_egress_check", []),
     ("shell_socket_check", []),
     ("webroot_php_content_check", []),
+    # R40。negative.jsonl には正規の監査ツール(lynis)の同種の列挙が入っており、
+    # --allow-parent で除外できることも合わせて確かめる
+    ("privesc_enum_burst_check", ["--allow-parent", "lynis"]),
 ]
 
 
@@ -114,6 +117,8 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
     ("cloud_audit_check", [], "positive_burst.jsonl", ["[CLOUD-BURST]", "[CLOUD-DRYRUN]"]),
     ("shell_socket_check", [], "positive_relay.jsonl", ["[R38-relay]", "[Web/PHP文脈]"]),
     ("shell_socket_check", [], "positive_direct.jsonl", ["[R38-direct]"]),
+    # R40: セッションIDが無く、サブシェルで親PIDが毎回変わるログでも、プロセスグループで束ねて拾えるか
+    ("privesc_enum_burst_check", [], "positive_pgid.jsonl", ["[R40]", "group=pgid:"]),
 ]
 
 

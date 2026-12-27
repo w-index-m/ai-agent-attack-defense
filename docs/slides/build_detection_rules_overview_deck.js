@@ -1,4 +1,4 @@
-// 検知ルール R1–R39 の全体像スライド(日本語・英語)を作る。
+// 検知ルール R1–R40 の全体像スライド(日本語・英語)を作る。
 //   npm i pptxgenjs
 //   node docs/slides/build_detection_rules_overview_deck.js ja docs/slides/detection-rules-overview.pptx
 //   node docs/slides/build_detection_rules_overview_deck.js en docs/slides/detection-rules-overview_EN.pptx
@@ -205,15 +205,14 @@ function conf(r) {
   });
   const top = [["recon", 0.4, 1.85, 1], ["exploit", 2.51, 4.4, 2], ["post", 7.17, 2.75, 1], ["out", 10.18, 2.75, 1]];
   const y0 = 1.6, hTop = 3.2;
-  // 段の中の札の間隔は、いちばん多い段に合わせて縮める(6行までは従来どおり 0.445)。
-  const maxRows = Math.max(...top.map(([gid, , , cols]) => Math.ceil(byGroup(gid).length / cols)));
-  const step = Math.min(0.445, (hTop - 0.55) / maxRows), chipH = Math.min(0.4, step - 0.045);
   top.forEach(([gid, x, w, cols], i) => {
     const g = GROUPS[gid];
     box(s, x, y0, w, hTop, g.bg);
     s.addShape(pptx.ShapeType.rect, { x, y: y0, w, h: 0.07, fill: { color: g.color }, line: { color: g.color } });
     txt(s, g[LANG], x + 0.08, y0 + 0.1, w - 0.16, 0.35, { fontSize: 12.5, bold: true, color: g.color });
     const rs = byGroup(gid), rows = Math.ceil(rs.length / cols), cw = (w - 0.16 - (cols - 1) * 0.08) / cols;
+    // 7行以上になった段だけ、札の間隔を縮めて枠に収める(6行までは従来どおり 0.445)。
+    const step = Math.min(0.445, (hTop - 0.55) / rows), chipH = Math.min(0.4, step - 0.045);
     rs.forEach((r, k) => chip(s, r, x + 0.08 + Math.floor(k / rows) * (cw + 0.08), y0 + 0.5 + (k % rows) * step, cw, chipH));
     if (i < top.length - 1) arrow(s, x + w + 0.02, y0 + hTop / 2, top[i + 1][1] - 0.02, y0 + hTop / 2, C.gray);
   });

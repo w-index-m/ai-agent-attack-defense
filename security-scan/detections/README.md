@@ -5,9 +5,9 @@
 同じ形式でルール化したもの。
 **検知コンテンツのみ**で、攻撃手順や安全機構の回避方法は含まない。
 
-![検知ルール R1–R39 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
+![検知ルール R1–R40 の全体図：攻撃のどの段階をどのルールが見るか、AIエージェント自体や基盤を守るルール、R6が束ねる様子](../../docs/figures/detection-rules-overview.ja.png)
 
-> R1–R39 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
+> R1–R40 の短い一覧(見るログ・確かさ・調べるスクリプト)は [`../../docs/detection-rules-overview.ja.md`](../../docs/detection-rules-overview.ja.md)(English: [`.en.md`](../../docs/detection-rules-overview.en.md))。最初の7本だけを詳しく描いた図は [`../../r1-r7-overview.png`](../../r1-r7-overview.png)。
 
 > 下の網羅表は [`../../shared/taxonomy.json`](../../shared/taxonomy.json) の `detections_coverage` を人間向けに表したもの。両者のズレ（ルールファイルの過不足）は CI の整合性チェック（`tools/check_consistency.py`）が検出する。タグの追加手順は [`../../shared/README.md`](../../shared/README.md) を参照。
 >
@@ -84,6 +84,7 @@ Gambit レポート由来の帰属であり、検知条件そのものに特定�
 | R37 | Webサーバ/PHPプロセス(php-fpm・php・php-cgi・Apache(mod_php)・lighttpd)から、プライベートでない宛先の、通常のアプリ用ポート以外への外向き接続(PHPリバースシェルのコールバックの兆候。pentestmonkeyのphp-reverse-shellはPHPワーカー内から`fsockopen()`で接続し返し、forkはするがexecしないため、プロセス名がPHP/Webサーバのまま残る。R29のPHP版。nginxはPHPを実行しないので対象外。80/443へのコールバックはノイズを避けるため対象外(スクリプトの`--all-ports`で拾える)。特定キャンペーン非依存の汎用ヒューリスティック。2026-12-27追加) | ✅ | — | ✅ | — | Gate 2(`scripts/webserver_egress_check.py`を合成ログで検証。実機のauditd/Sysmon for Linux/EDRの接続ログでの裏取りは未実施。詳細は[`../php-reverse-shell-detection-notes.md`](../php-reverse-shell-detection-notes.md)) |
 | R38 | ネットワークソケットにつながった対話シェル。**直結型**(シェルの標準入出力がTCPソケット)と、**パイプ中継型**(`sh -i`の標準入出力のパイプの反対側を持つプロセスが外部へのTCPソケットを持つ。php-reverse-shellは`proc_open()`+パイプでこちら)の両方。SigmaはWeb/PHP配下の`sh -i`起動(と元ツールの`uname -a; w; id;`の並び)のみで、fd/ソケットの対応はスクリプトで見る。R8(spawn)の高確度版。2026-12-27追加 | ✅ | — | ✅ | — | Gate 2(`scripts/shell_socket_check.py`を合成スナップショットで検証し、さらに`--live`でこのサンドボックスの実プロセス(ループバックのみ・シェルには何も入力しない形だけの再現)で直結型・パイプ中継型の検出と、ソケットなし対照の非検出を確認。祖先プロセスのソケットまで見る方式は、ここで誤検知を出したため外した) |
 | R39 | Webルート配下の`.php`の中身に、外向きソケットの関数(`fsockopen`等)・プロセス起動の関数(`proc_open`等)・シェルのパス(`/bin/sh`等)が揃う(R8(placement)の内容検査による強化)。Sigma/DatadogはWeb/PHPプロセス自身による`.php`書き込みのみで、中身の判定はスクリプトで見る。文字列連結・base64等で難読化された関数名は対象外。2026-12-27追加 | ✅ | — | ✅ | — | Gate 2(`scripts/webroot_php_content_check.py`を合成のファイルイベントで検証し、`--root`でもこのサンドボックスの一時ディレクトリで確認。正規ライブラリ風(ソケット+プロセス起動のみ)は参考表示に留まることも確認) |
+| R40 | 1つのセッション/プロセスグループから、短時間(既定5分)に、異なる種類のローカル権限昇格向けの列挙(SUID/SGID探索・書き込み可能パス探索・`sudo -l`・`getcap`・`/etc/shadow`等の読み取り・cron/タイマー一覧・認証情報ファイル探し・環境変数の吸い出し・クラウドメタデータ・コンテナ脱出の下調べ、10種類中4種類以上)がそろう(linpeas.sh等の侵入後列挙スクリプトの形。R3のホスト版。R7は既知の攻撃ツールの起動、R10はプロキシ側のメタデータ資格情報、R21は結果としてのroot遷移を見るもので、R40はどれも置き換えず「昇格前の下調べ」を補う。サブシェルで親PIDが変わるため、親PIDではなくセッション/プロセスグループで束ねる。特定キャンペーン非依存の汎用ヒューリスティック。2026-12-27追加。R37–R39は同日の並行作業用に空けている) | ✅ | — | ✅ | — | Gate 2(`scripts/privesc_enum_burst_check.py`を合成ログで検証し、pySigmaで解釈したSigmaの各selectionが合成ログ45イベントでスクリプトの判定と全件一致することも確認。利用者提供のlinpeas.shを実行せずに照合し、10種類すべてに当たるコマンドが含まれることを確認。実機のauditd/Sysmonログでの裏取りは未実施。特定キャンペーンに基づかないためGate 3対象外) |
 
 > R9–R11 は、本連鎖（Strix/Cairn/Hermes 型の攻撃エージェント）ではなく、**LLM システム自体が標的になる側**
 > （`../llm-target-attacks.ja.md`）の検知。R9/R10 は標準的なプロキシ/ネットワークログで検知できるが、

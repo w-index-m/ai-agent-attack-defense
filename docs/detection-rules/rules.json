@@ -497,6 +497,15 @@
    "script": "webroot_php_content_check.py",
    "ja": "Webルートの不審な.php(中身)",
    "en": "Suspicious .php content"
+  },
+  {
+   "id": "R40",
+   "group": "post",
+   "log": "process",
+   "gate": 2,
+   "script": "privesc_enum_burst_check.py",
+   "ja": "権限昇格の下調べ(linpeas型)",
+   "en": "Privesc enumeration burst"
   }
  ]
 }

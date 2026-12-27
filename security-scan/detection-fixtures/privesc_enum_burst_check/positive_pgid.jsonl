@@ -1,0 +1,5 @@
+{"ts": 1767000000, "host": "app02", "process_group_id": "5512", "parent_process_id": "5512", "parent_process_name": "/bin/bash", "process_name": "/usr/bin/find", "command_line": "find / -perm -u=s -type f"}
+{"ts": 1767000010, "host": "app02", "process_group_id": "5512", "parent_process_id": "5519", "parent_process_name": "/bin/bash", "process_name": "/usr/bin/sudo", "command_line": "sudo -l"}
+{"ts": 1767000020, "host": "app02", "process_group_id": "5512", "parent_process_id": "5526", "parent_process_name": "/bin/bash", "process_name": "/usr/sbin/capsh", "command_line": "capsh --print"}
+{"ts": 1767000030, "host": "app02", "process_group_id": "5512", "parent_process_id": "5533", "parent_process_name": "/bin/bash", "process_name": "/usr/bin/grep", "command_line": "grep -r password /home/app/.git-credentials"}
+{"ts": 1767000040, "host": "app02", "process_group_id": "5512", "parent_process_id": "5540", "parent_process_name": "/bin/bash", "process_name": "/usr/bin/cat", "command_line": "cat /proc/1/cgroup"}

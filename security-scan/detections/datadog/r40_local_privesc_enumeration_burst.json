@@ -1,0 +1,29 @@
+{
+  "name": "[R40] Burst of local privilege-escalation enumeration commands from one session (linpeas-style)",
+  "type": "log_detection",
+  "message": "One login session (or process group) on a Linux host ran commands covering several DIFFERENT local privilege-escalation enumeration categories within a few minutes: SUID/SGID search, writable-path search, sudo -l, getcap/capsh, reads of /etc/shadow or /etc/sudoers, cron/timer listing, credential-file hunting, environment dumps, cloud metadata requests, container-escape checks. This is the shape left by post-exploitation enumeration scripts such as PEASS-ng linpeas.sh (host-side analogue of R3).\n\nEach command alone is ordinary admin work; the signal is the number of distinct categories. This rule needs a log pipeline step that tags each matching process event with @privesc_enum.category (one value per category, using the patterns in security-scan/detections/sigma/r40_local_privesc_enumeration_burst.yml). The query below then counts distinct categories per host and session.\n\nGroup by session (auditd ses / LogonId) or process group, not parent PID: these scripts run checks in subshells, so the parent PID changes between commands.\n\nComplements, does not replace: R7 (known offensive tool launches), R10 (metadata credential endpoint in proxy logs) and R21 (unexplained transition to root, the outcome). R40 followed by R21 on the same host is a strong combined signal.\n\nAllowlist authorized audit tools (lynis, OpenSCAP, compliance agents) and configuration management before trusting this alone. Defaults: 5-minute window, 4 of 10 categories. Lower to 3 on hosts where nobody should run these (web workers, containers); raise on bastion hosts.",
+  "tags": [
+    "source:ai-agent-attack-defense",
+    "technique:T1082",
+    "technique:T1083",
+    "technique:T1548.001",
+    "technique:T1548.003",
+    "technique:T1552.001",
+    "technique:T1613",
+    "tactic:discovery",
+    "tactic:privilege-escalation"
+  ],
+  "queries": [
+    {
+      "name": "privesc_enum",
+      "query": "source:(auditd OR sysmon_linux OR falco) @evt.category:process_creation @privesc_enum.category:* -@process.parent.name:(lynis OR oscap)",
+      "aggregation": "cardinality",
+      "aggregationField": "@privesc_enum.category",
+      "groupByFields": ["host", "@process.session_id"]
+    }
+  ],
+  "cases": [
+    { "name": "One session reached 4 or more distinct privilege-escalation enumeration categories in 5 minutes (tune per host role -- see rule message)", "status": "medium", "condition": "privesc_enum >= 4" }
+  ],
+  "options": { "evaluationWindow": 300, "keepAlive": 3600, "maxSignalDuration": 86400 }
+}

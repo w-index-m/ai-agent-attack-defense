@@ -1,0 +1,176 @@
+title: Burst of local privilege-escalation enumeration commands from one session (linpeas-style)
+id: 65fa1feb-1a35-47e6-893e-3c2673c2aa27
+status: experimental
+description: >
+  Detects the post-exploitation "what can I escalate with?" sweep that
+  local privilege-escalation enumeration scripts (PEASS-ng linpeas.sh,
+  LinEnum, linux-smart-enumeration and similar) run right after an
+  attacker -- or an AI pentest agent -- gets a shell: within a few
+  minutes, one session spawns commands covering MANY different
+  enumeration categories (SUID/SGID search, writable-path search,
+  sudo -l, getcap/capsh, reads of /etc/shadow or /etc/sudoers, cron and
+  timer listing, credential-file hunting, environment dumps, cloud
+  metadata requests, container-escape checks). This is the host-side
+  analogue of R3 (web enumeration burst).
+
+  Each command on its own is ordinary admin work (an operator running
+  "sudo -l" or "crontab -l" is normal), so the signal is NOT a single
+  event. It is the number of DISTINCT categories reached by one session
+  inside a short window. The selections below only label events by
+  category; the actual alert needs SIEM-side aggregation (see the
+  comment under "condition"), in the same way as R12 / R35 in this repo.
+
+  Relation to other rules (complements, does not replace):
+  - R7 counts launches of known offensive tools (nmap, sqlmap, ...).
+    Enumeration scripts mostly use stock system binaries, so R7 does not
+    see them.
+  - R10 sees cloud-metadata credential requests in proxy logs, scoped to
+    agent workloads. Here a metadata request is only one category among
+    many, seen from process telemetry on any host. Keep R10 as is.
+  - R21 sees the OUTCOME (an unexplained transition to UID 0). This rule
+    sees the RECONNAISSANCE before it. R40 followed by R21 on the same
+    host is a strong combined signal (bind them in R6-style correlation).
+
+  Grouping caveat: these scripts run most checks inside $(...)
+  subshells, so the parent PID changes between commands. Group by login
+  session (auditd "ses", Sysmon-for-Linux LogonId) or process group, not
+  by parent PID alone, or one run is split into many small groups.
+references:
+  - https://github.com/peass-ng/PEASS-ng/tree/master/linPEAS
+  - ../../privesc-enum-burst-check-notes.md
+  - ../../../scripts/privesc_enum_burst_check.py
+author: ai-agent-attack-defense
+date: 2026-12-27
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection_suid_sgid_search:
+    Image|endswith: '/find'
+    CommandLine|contains:
+      - '-perm -4000'
+      - '-perm -2000'
+      - '-perm -6000'
+      - '-perm /4000'
+      - '-perm /2000'
+      - '-perm /6000'
+      - '-perm -u=s'
+      - '-perm -g=s'
+  selection_writable_search:
+    Image|endswith: '/find'
+    CommandLine|contains:
+      - '-writable'
+      - '-perm -o+w'
+      - '-perm -o=w'
+      - '-perm -2 '
+      - '-perm -0002'
+  selection_sudo_enum:
+    Image|endswith: '/sudo'
+    CommandLine|contains:
+      - ' -l'
+      - ' -nl'
+      - ' -V'
+      - ' --list'
+  selection_capability_enum:
+    - Image|endswith: '/getcap'
+    - Image|endswith: '/capsh'
+      CommandLine|contains:
+        - '--print'
+        - '--decode'
+  selection_sensitive_file_read:
+    CommandLine|contains:
+      - '/etc/shadow'
+      - '/etc/gshadow'
+      - '/etc/sudoers'
+      - '/etc/security/opasswd'
+  selection_scheduled_task_enum:
+    - Image|endswith: '/crontab'
+      CommandLine|contains: ' -l'
+    - CommandLine|contains:
+        - '/etc/crontab'
+        - '/etc/cron.'
+        - '/var/spool/cron'
+    - Image|endswith: '/systemctl'
+      CommandLine|contains: 'list-timers'
+  selection_credential_hunt:
+    Image|endswith:
+      - '/find'
+      - '/locate'
+      - '/grep'
+      - '/cat'
+      - '/ls'
+    CommandLine|contains:
+      - 'id_rsa'
+      - 'id_ed25519'
+      - '.aws/credentials'
+      - '.kube/config'
+      - '.git-credentials'
+      - '.docker/config.json'
+      - '.pgpass'
+      - '.netrc'
+  selection_env_dump:
+    - CommandLine:
+        - 'env'
+        - 'printenv'
+    - CommandLine|re: '/proc/[^/ ]+/environ'
+  selection_cloud_metadata:
+    Image|endswith:
+      - '/curl'
+      - '/wget'
+    CommandLine|contains:
+      - '169.254.169.254'
+      - 'metadata.google.internal'
+      - '169.254.170.2'
+      - '100.100.100.200'
+  selection_container_escape_enum:
+    CommandLine|contains:
+      - 'docker.sock'
+      - 'containerd.sock'
+      - '/proc/1/cgroup'
+      - '/.dockerenv'
+      - '/var/run/secrets/kubernetes.io/serviceaccount'
+  filter_authorized_audit:
+    # Tune: authorized auditing / hardening tools that legitimately run the
+    # same checks. Add your own (configuration management, compliance agents).
+    ParentImage|endswith:
+      - '/lynis'
+      - '/oscap'
+  timeframe: 5m
+  condition: 1 of selection_* and not filter_authorized_audit
+  # The per-event condition above only LABELS an event with its category
+  # (the selection name). The real signal is the AGGREGATE, built in the
+  # SIEM: tag each matching event with the name of the selection it hit,
+  # group by (host, LogonId/ses or process group id), 5-minute sliding
+  # window, alert when the count of DISTINCT categories >= 4.
+  # Defaults (tune to your baseline): window 5m, threshold 4 of 10.
+  # A real linpeas.sh run reaches all 10 within a minute or two; a human
+  # admin checking their own rights usually touches 1-2. Raise the
+  # threshold on bastion / jump hosts where admins enumerate a lot; lower
+  # it (3) on hosts where nobody should run these at all (web workers,
+  # containers). scripts/privesc_enum_burst_check.py implements exactly
+  # this aggregation for offline checking (--window-seconds,
+  # --min-categories, --group-by, --allow-parent).
+fields:
+  - host
+  - User
+  - LogonId
+  - ParentImage
+  - ParentProcessId
+  - Image
+  - CommandLine
+falsepositives:
+  - Authorized security audits and hardening scans (lynis, OpenSCAP, CIS benchmark scripts, vulnerability-management agents) -- allowlist the parent.
+  - Configuration-management runs (Ansible facts, Puppet/Chef) that inspect sudoers, cron and capabilities in one go.
+  - A human administrator troubleshooting permissions on a bastion host (usually fewer categories; correlate with change tickets).
+  - Container images whose entrypoint checks /.dockerenv or the Kubernetes service-account path at start-up (only one category; would need several others to fire).
+level: medium
+tags:
+  - attack.discovery
+  - attack.privilege_escalation
+  - attack.t1082
+  - attack.t1083
+  - attack.t1548.001
+  - attack.t1548.003
+  - attack.t1552.001
+  - attack.t1552.005
+  - attack.t1613
