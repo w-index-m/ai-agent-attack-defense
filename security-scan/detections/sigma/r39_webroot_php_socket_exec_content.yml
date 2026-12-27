@@ -1,0 +1,62 @@
+title: PHP file under a web root written by the web server / PHP process itself
+id: f265103a-cf46-4fb6-9d29-2e70c6117e62
+status: experimental
+description: >
+  R39 (writer part). Content-inspection strengthening of R8 (placement). The
+  core of R39 is a CONTENT check -- a .php/.phtml file under a web root that
+  combines an outbound-socket function (fsockopen / pfsockopen /
+  stream_socket_client / socket_connect), a process-execution function
+  (proc_open / popen / exec / shell_exec / system / passthru / pcntl_exec) and
+  a shell path or interactive flag (/bin/sh, /bin/bash, "sh -i"), which is the
+  combination pentestmonkey's php-reverse-shell carries. Sigma file_event
+  cannot read file content, so the content part is implemented in
+  scripts/webroot_php_content_check.py (FIM/EDR events that carry a content
+  sample, or a read-only scan of a web root directory).
+  This Sigma rule is the part that log-only SIEMs CAN do: the writer of the new
+  .php is the web server / PHP process itself (php-fpm, apache2, httpd, php),
+  which is how a reverse-shell file usually lands (an upload or file-write flaw
+  in the web app). Like R8-DB, it is a narrower, higher-confidence variant of
+  R8 (placement); run the content checker on whatever this rule finds.
+references:
+  - https://github.com/pentestmonkey/php-reverse-shell
+  - ../php-reverse-shell-detection-notes.md
+author: ai-agent-attack-defense
+date: 2026/12/27
+logsource:
+  product: linux
+  category: file_event
+detection:
+  selection_web_writer:
+    Image|endswith:
+      - '/php-fpm'
+      - '/php-fpm7'
+      - '/php-fpm8'
+      - '/php'
+      - '/php-cgi'
+      - '/httpd'
+      - '/apache2'
+      - '/lighttpd'
+  selection_root:
+    TargetFilename|contains:
+      - '/var/www/'
+      - '/usr/share/nginx/'
+      - '/htdocs/'
+      - '/wwwroot/'
+  selection_ext:
+    TargetFilename|endswith:
+      - '.php'
+      - '.phtml'
+      - '.php5'
+      - '.php7'
+      - '.phar'
+  condition: selection_web_writer and selection_root and selection_ext
+fields:
+  - TargetFilename
+  - Image
+  - User
+falsepositives:
+  - CMSs that write PHP files at runtime (plugin/theme installers, template caches such as wp-content/cache, Smarty compiled templates). Allowlist those cache paths; the content checker separates them from socket+exec+shell files.
+level: high
+tags:
+  - attack.persistence
+  - attack.t1505.003

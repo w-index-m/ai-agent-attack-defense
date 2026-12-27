@@ -1,0 +1,1 @@
+{"target_file": "/var/www/html/uploads/avatar.php", "process_name": "/usr/sbin/php-fpm8", "content": "<?php\n// R39 test fixture (inert text only, nothing here runs):\n// the pattern is fsockopen( to a remote host, then proc_open( \"/bin/sh -i\" ) with pipes\n"}

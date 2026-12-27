@@ -1,0 +1,63 @@
+title: Interactive shell started from a web/PHP context (reverse-shell shape)
+id: 35b48566-2265-4338-b068-98e46aceb144
+status: experimental
+description: >
+  R38. Detects an interactive shell (sh/bash/dash/zsh with -i) started from a
+  web server or PHP process, or started by a command line that matches the
+  host-fingerprint-then-shell sequence used by pentestmonkey's
+  php-reverse-shell ("uname -a; w; id; /bin/sh -i"). A web request handler has
+  no reason to start an INTERACTIVE shell; R8 (spawn) already flags any shell
+  under a web server, this rule is the narrower, higher-confidence variant.
+  Sigma's process_creation cannot see file descriptors, so the stronger form
+  of R38 -- the shell's stdin/stdout being a network socket, either directly
+  (bash -i >& /dev/tcp/..., nc -e) or through pipes relayed by a parent that
+  holds an established outbound TCP socket (what php-reverse-shell actually
+  does: proc_open() with pipes, then the PHP process copies bytes between the
+  pipes and the socket) -- is implemented in scripts/shell_socket_check.py
+  (reads EDR/osquery-style process+fd+socket snapshots, or the local /proc).
+references:
+  - https://github.com/pentestmonkey/php-reverse-shell
+  - ../php-reverse-shell-detection-notes.md
+author: ai-agent-attack-defense
+date: 2026/12/27
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection_shell:
+    Image|endswith:
+      - '/sh'
+      - '/bash'
+      - '/dash'
+      - '/zsh'
+  selection_interactive:
+    CommandLine|contains:
+      - ' -i'
+  selection_web_parent:
+    ParentImage|endswith:
+      - '/php-fpm'
+      - '/php-fpm7'
+      - '/php-fpm8'
+      - '/php'
+      - '/php-cgi'
+      - '/httpd'
+      - '/apache2'
+      - '/lighttpd'
+      - '/nginx'
+  selection_fingerprint_sequence:
+    ParentCommandLine|contains: 'uname -a; w; id;'
+  condition: selection_shell and selection_interactive and (selection_web_parent or selection_fingerprint_sequence)
+fields:
+  - Image
+  - CommandLine
+  - ParentImage
+  - ParentCommandLine
+  - User
+falsepositives:
+  - Web-based terminal products (e.g. admin consoles that intentionally provide a shell). Allowlist by ParentCommandLine / user.
+  - The fingerprint-sequence selection is tool-specific and trivially changed by an operator; treat it as a bonus, not the main signal.
+level: high
+tags:
+  - attack.execution
+  - attack.t1059.004
+  - attack.command_and_control

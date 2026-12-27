@@ -1,0 +1,16 @@
+{
+  "name": "[R38] Interactive shell started from a web/PHP context (reverse-shell shape)",
+  "type": "log_detection",
+  "message": "An interactive shell (sh/bash/dash/zsh with -i) was started under a PHP/web server process, or by the host-fingerprint-then-shell command line used by pentestmonkey's php-reverse-shell ('uname -a; w; id; /bin/sh -i'). A web request handler has no reason to start an interactive shell. This is the narrower, higher-confidence variant of R8 (spawn). The stronger form -- the shell's stdin/stdout tied to a network socket, either directly or through pipes relayed by a socket-holding process -- needs fd/socket data and is implemented in scripts/shell_socket_check.py.\n\nTune: allowlist intentional web terminals by parent command line and user. See ../php-reverse-shell-detection-notes.md.",
+  "tags": ["source:ai-agent-attack-defense", "technique:T1059.004", "tactic:execution"],
+  "queries": [
+    {
+      "name": "interactive_shell_web_parent",
+      "query": "source:process_creation @process.name:(*\\/sh OR *\\/bash OR *\\/dash OR *\\/zsh) @process.command_line:*\\ -i* (@process.parent.name:(*php-fpm OR *php-fpm7 OR *php-fpm8 OR *\\/php OR *php-cgi OR *httpd OR *apache2 OR *lighttpd OR *nginx) OR @process.parent.command_line:*uname\\ -a;\\ w;\\ id;*)"
+    }
+  ],
+  "cases": [
+    { "name": "Interactive shell from a web/PHP context", "status": "high", "condition": "interactive_shell_web_parent > 0" }
+  ],
+  "options": { "evaluationWindow": 300, "keepAlive": 3600, "maxSignalDuration": 86400 }
+}

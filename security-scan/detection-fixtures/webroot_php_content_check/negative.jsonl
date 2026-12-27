@@ -1,0 +1,6 @@
+{"target_file": "/var/www/html/vendor/mailer/Mailer.php", "process_name": "/usr/bin/composer", "content": "<?php\n// mail library fixture: stream_socket_client( for SMTP, popen( '/usr/sbin/sendmail -t' ) for local delivery\n"}
+{"target_file": "/var/www/html/thumb.php", "process_name": "/usr/sbin/php-fpm8", "content": "<?php\n// image fixture: exec( 'convert in.png out.jpg' )\n"}
+{"target_file": "/var/www/html/db.php", "process_name": "/usr/sbin/php-fpm8", "content": "<?php\n// db fixture: $pdo->exec( 'VACUUM' ); fsockopen( for a health ping; notes mention /bin/sh in docs\n"}
+{"target_file": "/home/dev/notes/revshell-analysis.php", "process_name": "/usr/bin/vim", "content": "<?php\n// outside any web root: fsockopen( proc_open( /bin/sh -i\n"}
+{"target_file": "/var/www/html/readme.txt", "process_name": "/usr/sbin/php-fpm8", "content": "fsockopen( proc_open( /bin/sh -i"}
+{"target_file": "/var/www/html/index.php", "process_name": "/usr/sbin/php-fpm8"}

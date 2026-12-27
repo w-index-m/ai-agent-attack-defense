@@ -1,0 +1,79 @@
+title: Web server / PHP process opens an outbound connection to an external host (possible reverse-shell callback)
+id: 22b993ab-02c1-4b39-9205-959c8f2666b2
+status: experimental
+description: >
+  R37. Detects a PHP or PHP-hosting web server process (php-fpm, php CLI/CGI,
+  Apache httpd with mod_php, lighttpd) opening a new outbound connection to a
+  non-private address on a port that is not one of the usual application
+  egress ports. A PHP reverse shell such as pentestmonkey's php-reverse-shell
+  calls fsockopen() from inside the PHP worker to connect back to the operator
+  (its sample default port is 1234 and its IP is a placeholder the operator
+  edits, so neither value is used here). Because the script forks with
+  pcntl_fork() but never exec()s, the connecting process keeps the PHP / web
+  server image name even after it daemonizes, which is what this rule keys on.
+  Same idea as R29 (Java/Tomcat outbound LDAP/RMI), applied to PHP web tiers.
+  nginx is intentionally not in the list: it does not execute PHP itself and
+  its outbound connections are normally proxy_pass to upstreams; PHP code
+  behind nginx runs in php-fpm, which is listed.
+  This is a general behavioural heuristic, not a signature of one tool. Web
+  apps that call external APIs on 443 are excluded by the port filter, so a
+  callback on 443 is NOT caught by this rule (see falsepositives / notes).
+references:
+  - https://github.com/pentestmonkey/php-reverse-shell
+  - ../php-reverse-shell-detection-notes.md
+author: ai-agent-attack-defense
+date: 2026/12/27
+logsource:
+  category: network_connection
+  product: linux
+detection:
+  selection_process:
+    Image|endswith:
+      - '/php-fpm'
+      - '/php-fpm7'
+      - '/php-fpm8'
+      - '/php'
+      - '/php-cgi'
+      - '/httpd'
+      - '/apache2'
+      - '/lighttpd'
+  selection_outbound:
+    Initiated: 'true'
+  filter_private:
+    DestinationIp|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  filter_common_app_ports:
+    DestinationPort:
+      - 53
+      - 80
+      - 443
+      - 25
+      - 465
+      - 587
+      - 3306
+      - 5432
+      - 6379
+      - 11211
+  condition: selection_process and selection_outbound and not filter_private and not filter_common_app_ports
+fields:
+  - Image
+  - User
+  - DestinationIp
+  - DestinationHostname
+  - DestinationPort
+falsepositives:
+  - PHP applications that legitimately talk to external services on non-standard ports (payment gateways, SMTP on custom ports, external DB/Redis). Add those destinations to an allowlist.
+  - Callbacks on 80/443 are filtered out on purpose to keep noise low; use the R37 checker's --all-ports mode or proxy logs (R1/R33) for those.
+level: high
+tags:
+  - attack.command_and_control
+  - attack.t1571
+  - attack.execution
+  - attack.t1059.004

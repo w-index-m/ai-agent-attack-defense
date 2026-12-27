@@ -1,4 +1,4 @@
-// 検知ルール R1–R36 の全体像スライド(日本語・英語)を作る。
+// 検知ルール R1–R40 の全体像スライド(日本語・英語)を作る。
 //   npm i pptxgenjs
 //   node docs/slides/build_detection_rules_overview_deck.js ja docs/slides/detection-rules-overview.pptx
 //   node docs/slides/build_detection_rules_overview_deck.js en docs/slides/detection-rules-overview_EN.pptx
@@ -83,13 +83,14 @@ function tag(s, id, x, y, color, w = 0.62, h = 0.32, fs = 12) {
   txt(s, id, x, y, w, h, { fontFace: MONO, fontSize: fs, bold: true, color: C.paper, align: "center", valign: "middle", margin: 0 });
 }
 // ルール1件の小さな札(全体図用)
-function chip(s, r, x, y, w) {
+function chip(s, r, x, y, w, h = 0.4) {
   const g = GROUPS[r.group];
   const faint = r.gate === 0;
   const col = faint ? C.grey2 : g.color;
-  box(s, x, y, w, 0.4, faint ? "F3F5F6" : C.paper, col, { dash: r.exploratory || faint });
-  tag(s, r.id, x + 0.04, y + 0.06, col, 0.46, 0.28, 10);
-  txt(s, r[LANG], x + 0.54, y + 0.01, w - 0.58, 0.38, { fontSize: J ? 9 : 9.5, valign: "middle", margin: 0.02 });
+  box(s, x, y, w, h, faint ? "F3F5F6" : C.paper, col, { dash: r.exploratory || faint });
+  const th = Math.min(0.28, h - 0.08);
+  tag(s, r.id, x + 0.04, y + (h - th) / 2, col, 0.46, th, 10);
+  txt(s, r[LANG], x + 0.54, y + 0.01, w - 0.58, h - 0.02, { fontSize: J ? 9 : 9.5, valign: "middle", margin: 0.02 });
 }
 const byGroup = (gid) => RULES.filter((r) => r.group === gid);
 const GATE = J ? { 3: "一次情報で裏取り", 2: "合成ログで確認", 0: "汎用の検知条件なし" }
@@ -210,7 +211,9 @@ function conf(r) {
     s.addShape(pptx.ShapeType.rect, { x, y: y0, w, h: 0.07, fill: { color: g.color }, line: { color: g.color } });
     txt(s, g[LANG], x + 0.08, y0 + 0.1, w - 0.16, 0.35, { fontSize: 12.5, bold: true, color: g.color });
     const rs = byGroup(gid), rows = Math.ceil(rs.length / cols), cw = (w - 0.16 - (cols - 1) * 0.08) / cols;
-    rs.forEach((r, k) => chip(s, r, x + 0.08 + Math.floor(k / rows) * (cw + 0.08), y0 + 0.5 + (k % rows) * 0.445, cw));
+    // 7行以上になった段だけ、札の間隔を縮めて枠に収める(6行までは従来どおり 0.445)。
+    const step = Math.min(0.445, (hTop - 0.55) / rows), chipH = Math.min(0.4, step - 0.045);
+    rs.forEach((r, k) => chip(s, r, x + 0.08 + Math.floor(k / rows) * (cw + 0.08), y0 + 0.5 + (k % rows) * step, cw, chipH));
     if (i < top.length - 1) arrow(s, x + w + 0.02, y0 + hTop / 2, top[i + 1][1] - 0.02, y0 + hTop / 2, C.gray);
   });
   const y1 = 4.92, hB = 1.6;

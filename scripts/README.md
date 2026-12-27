@@ -27,6 +27,9 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `github_workflow_leak_check.py` | Finds a private-repo read followed by a public write in the same workflow run | R27 | none |
 | | `memory_poisoning_check.py` | Links a write to an agent memory file with a later, separate session's outbound call | R32 | none |
 | | `port_scan_burst_check.py` | Finds one source IP hitting many destination ports (port scan) | R35 | none |
+| | `webserver_egress_check.py` | Finds PHP-hosting processes (php-fpm, Apache, ...) connecting out to external hosts on unusual ports | R37 | none |
+| | `shell_socket_check.py` | Finds interactive shells tied to a network socket, directly or through relayed pipes | R38 | none (`--live` only reads this host's /proc) |
+| | `webroot_php_content_check.py` | Finds .php files in a web root that combine an outbound socket, process execution and a shell path | R39 | none |
 | | `privesc_enum_burst_check.py` | Finds one session running many kinds of privilege-escalation checks in a few minutes (linpeas-style) | R40 | none |
 | | `cloud_audit_check.py` | Looks for takeover and log-wiping signs in cloud/GitHub audit logs (**draft, unverified**) | — (own IDs) | none |
 | B. Version / CVE checks | `bind_version_check.py` | Is BIND 9 in range of the four CVEs fixed on 2026-10-21? | R22 | local host (active only with `--query`) |
@@ -145,6 +148,23 @@ All of these read **JSON Lines** (one event per line) as the base format and acc
 - **Example**: `python3 scripts/port_scan_burst_check.py --log-path fw.jsonl --threshold 50`
 - **More detail**: [port-scan-burst-check-notes.md](../security-scan/port-scan-burst-check-notes.md)
 
+### `webserver_egress_check.py`
+- **What it does**: Flags php-fpm, php, php-cgi, Apache (httpd/apache2) or lighttpd processes connecting to a non-private address on a port outside the usual application ports (53/80/443/25/465/587/3306/5432/6379/11211) (R37). `--all-ports` includes 443 and the rest.
+- **Input**: Network connection events (JSON Lines).
+- **Example**: `python3 scripts/webserver_egress_check.py --log-path connections.jsonl --allowlist-suffix api.payment.example`
+- **More detail**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md) (Japanese)
+
+### `shell_socket_check.py`
+- **What it does**: Flags a shell whose stdin/stdout is an external TCP socket (direct), and an interactive (`-i`) shell whose stdin/stdout is a pipe whose other end is held by a process with an external TCP socket (relayed; PHP reverse shells work this way) (R38).
+- **Input**: Process/fd/socket snapshots (JSON Lines), or this host's /proc with `--live`.
+- **Example**: `python3 scripts/shell_socket_check.py --live`
+- **More detail**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md) (Japanese)
+
+### `webroot_php_content_check.py`
+- **What it does**: Flags .php-type files under a web root whose content has all three of an outbound-socket function, a process-execution function and a shell path (R39). Files with only two are listed for reference only.
+- **Input**: File events carrying a content sample (JSON Lines), or a web root directory with `--root`.
+- **Example**: `python3 scripts/webroot_php_content_check.py --root /var/www/html`
+- **More detail**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md) (Japanese)
 ### `privesc_enum_burst_check.py`
 - **What it does**: Flags a login session (or process group) that runs commands from at least 4 (default) of 10 different local privilege-escalation enumeration categories within 5 minutes (default): SUID/SGID search, writable-path search, `sudo -l`, `getcap`, reads of `/etc/shadow`, cron listing, credential-file hunting, environment dumps, cloud metadata, container-escape checks (R40, host-side analogue of R3).
 - **Input**: Process execution (execve) events (JSON Lines), e.g. from auditd or Sysmon for Linux.
