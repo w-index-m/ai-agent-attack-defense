@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""R1–R36 の全体図(日英PNG)と一覧(日英Markdown)を作る。
+"""R1–R40 の全体図(日英PNG)と一覧(日英Markdown)を作る。
 
     pip install cairosvg   # SVG → PNG に使う(Python 標準外はこれだけ)
     python3 docs/detection-rules/build_rules_overview.py
@@ -8,9 +8,9 @@
   - docs/detection-rules/rules.json … 図と一覧のための短い名前・分類・ログ源
   - shared/taxonomy.json            … 正式な定義(唯一の情報源)。R番号の過不足をここと照合する
 出力:
-  - docs/figures/detection-rules-overview.{ja,en}.svg / .png … R1–R36 の全体図
+  - docs/figures/detection-rules-overview.{ja,en}.svg / .png … R1–R40 の全体図
   - docs/figures/two-agent-types.{ja,en}.svg / .png          … 「2つの型」の図
-  - docs/detection-rules-overview.{ja,en}.md                 … R1–R36 の一覧
+  - docs/detection-rules-overview.{ja,en}.md                 … R1–R40 の一覧
 
 図の書体: 日本語は IPAPGothic、英語は Inter(どちらも無ければ近い書体で描かれる)。
 PNG は SVG を 2 倍で描いたもの。SVG も一緒に置く(書体は見る環境で変わる)。
@@ -164,8 +164,10 @@ def overview_svg(lang):
     # 上段: 攻撃の流れ(4 段)
     y0 = 140
     out.append(t(40, y0 - 14, L["chain"], 14, lang, MUTED, "bold"))
-    hTop = 72 + 6 * 44 + 6
     xs = [(40, 270, "recon", 1), (340, 500, "exploit", 2), (870, 290, "post", 1), (1190, 270, "out", 1)]
+    # 行数は、いちばん多い段に合わせる(最低6行)。ルールが増えても枠からはみ出さないように。
+    rows = max([6] + [-(-len(ids_of(gid)) // cols) for _x, _w, gid, cols in xs])
+    hTop = 72 + rows * 44 + 6
     for i, (x, w, gid, cols) in enumerate(xs):
         out.append(group_box(x, y0, w, hTop, GROUPS[gid], lang, cols, ids_of(gid)))
         if i < len(xs) - 1:
@@ -319,7 +321,7 @@ def markdown(lang):
             "正式な定義(名前の全文・出典)は [`shared/taxonomy.json`](../shared/taxonomy.json)、"
             "ルール本体(Sigma / Falco / Datadog / Elastic)と検証の詳細は "
             "[`security-scan/detections/README.md`](../security-scan/detections/README.md) にあります。", "",
-            "![検知ルール R1–R36 の全体図](figures/detection-rules-overview.ja.png)", "",
+            "![検知ルール R1–R40 の全体図](figures/detection-rules-overview.ja.png)", "",
             "## 読み方", "",
             "- **攻撃の流れ**: 偵察 → 既知の脆弱性の悪用 → 侵入後の足場・権限 → 攻撃基盤・外への通信。",
             "- **流れとは別に守る対象**: AI エージェント自体(指示・記憶・設定)と、DNS・証明書などの基盤。",
@@ -341,7 +343,7 @@ def markdown(lang):
             "Formal definitions (full names, sources) are in [`shared/taxonomy.json`](../shared/taxonomy.json); "
             "the rule files (Sigma / Falco / Datadog / Elastic) and their verification details are in "
             "[`security-scan/detections/README.md`](../security-scan/detections/README.md).", "",
-            "![Detection rules R1–R36 at a glance](figures/detection-rules-overview.en.png)", "",
+            "![Detection rules R1–R40 at a glance](figures/detection-rules-overview.en.png)", "",
             "## How to read it", "",
             "- **The attack as it unfolds**: recon → exploiting known flaws → foothold & privilege → infrastructure & outbound.",
             "- **Protected apart from the flow**: the AI agents themselves (instructions, memory, config) and core services such as DNS and certificates.",

@@ -1,0 +1,16 @@
+{
+  "name": "[R37] Web server / PHP process opens outbound connection to an external host on an unusual port (possible PHP reverse-shell callback)",
+  "type": "log_detection",
+  "message": "A PHP-hosting process (php-fpm, php, php-cgi, Apache httpd/apache2 with mod_php, lighttpd) opened a new outbound connection to a non-private address on a port outside the usual application egress ports. PHP reverse shells such as pentestmonkey's php-reverse-shell connect back with fsockopen() from inside the PHP worker; it forks but does not exec, so the connecting process keeps the PHP/web-server name. Same idea as R29 applied to PHP web tiers. Callbacks on 80/443 are filtered out to keep noise low and are NOT caught here.\n\nTune: allowlist legitimate external integrations on non-standard ports. Correlate with R38 (interactive shell on a socket), R39 (suspicious .php in the web root) and R8 (spawn) on the same host. See ../php-reverse-shell-detection-notes.md.",
+  "tags": ["source:ai-agent-attack-defense", "technique:T1571", "technique:T1059.004", "tactic:command_and_control"],
+  "queries": [
+    {
+      "name": "php_web_external_egress",
+      "query": "source:network_connection @process.name:(*php-fpm OR *php-fpm7 OR *php-fpm8 OR *\\/php OR *php-cgi OR *httpd OR *apache2 OR *lighttpd) @network.direction:outbound -@destination.ip:(10.0.0.0/8 OR 172.16.0.0/12 OR 192.168.0.0/16 OR 127.0.0.0/8 OR 169.254.0.0/16) -@destination.port:(53 OR 80 OR 443 OR 25 OR 465 OR 587 OR 3306 OR 5432 OR 6379 OR 11211)"
+    }
+  ],
+  "cases": [
+    { "name": "PHP/web server process connected out to an external host on an unusual port", "status": "high", "condition": "php_web_external_egress > 0" }
+  ],
+  "options": { "evaluationWindow": 300, "keepAlive": 3600, "maxSignalDuration": 86400 }
+}

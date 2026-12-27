@@ -1,0 +1,6 @@
+{"image": "/usr/sbin/php-fpm8", "dest_ip": "203.0.113.60", "dest_host": "api.payment.example", "dest_port": 443, "initiated": true}
+{"image": "/usr/sbin/php-fpm8", "dest_ip": "10.0.0.5", "dest_port": 3306, "initiated": true}
+{"image": "/usr/sbin/php-fpm8", "dest_ip": "10.0.0.9", "dest_port": 6380, "initiated": true}
+{"image": "/usr/sbin/nginx", "dest_ip": "203.0.113.7", "dest_port": 8080, "initiated": true}
+{"image": "/usr/bin/java", "dest_ip": "203.0.113.50", "dest_port": 1234, "initiated": true}
+{"image": "/usr/sbin/apache2", "dest_ip": "203.0.113.50", "dest_port": 1234, "initiated": false}

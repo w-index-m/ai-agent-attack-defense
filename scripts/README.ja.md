@@ -27,6 +27,9 @@ English: [`README.md`](README.md)
 | | `github_workflow_leak_check.py` | GitHubのイベントログから、非公開リポジトリを読んだ直後の公開書き込みを探す | R27 | なし |
 | | `memory_poisoning_check.py` | エージェントのメモリファイルの汚染と、別セッションでの外向き通信を結びつける | R32 | なし |
 | | `port_scan_burst_check.py` | 接続ログから、1つのIPが多数のポートへ接続するポートスキャンを探す | R35 | なし |
+| | `webserver_egress_check.py` | 接続ログから、php-fpm・Apache等のPHP系プロセスが外部の珍しいポートへ接続し返す動きを探す | R37 | なし |
+| | `shell_socket_check.py` | プロセスとソケットの対応から、ネットワークにつながった対話シェル(直結型・パイプ中継型)を探す | R38 | なし(`--live` 時は自ホストの /proc を読むだけ) |
+| | `webroot_php_content_check.py` | Webルートの .php の中身に、外向きソケット+プロセス起動+シェルが揃ったものを探す | R39 | なし |
 | | `privesc_enum_burst_check.py` | プロセス実行ログから、1つのセッションが数分で何種類もの権限昇格の下調べをする動き(linpeas等)を探す | R40 | なし |
 | | `gtfobins_shell_escape_check.py` | プロセス実行ログから、find・vim・less・awk・gdb などの普通のツールが空のシェルを開く動き(GTFOBins型)を探す。sudo経由やSUID/capabilities付きなら確度を上げる | R41 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
@@ -146,6 +149,23 @@ F・G は個別に書きます。
 - **例**: `python3 scripts/port_scan_burst_check.py --log-path fw.jsonl --threshold 50`
 - **詳しい説明**: [port-scan-burst-check-notes.md](../security-scan/port-scan-burst-check-notes.md)
 
+### `webserver_egress_check.py`
+- **何をするか**: php-fpm・php・php-cgi・Apache(httpd/apache2)・lighttpd のプロセスが、プライベートでない宛先の、通常のアプリ用ポート(53/80/443/25/465/587/3306/5432/6379/11211)以外へ接続したものを報告します(R37)。`--all-ports` で443等も対象にできます。
+- **入力**: ネットワーク接続イベント(JSON Lines)。
+- **例**: `python3 scripts/webserver_egress_check.py --log-path connections.jsonl --allowlist-suffix api.payment.example`
+- **詳しい説明**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md)
+
+### `shell_socket_check.py`
+- **何をするか**: シェルの標準入出力がそのまま外部へのTCPソケットのもの(直結型)と、`-i` 付きシェルの標準入出力がパイプで、そのパイプの反対側を持つプロセスが外部へのTCPソケットを持つもの(パイプ中継型。PHPリバースシェルはこちら)を報告します(R38)。
+- **入力**: プロセス/fd/ソケットのスナップショット(JSON Lines)、または `--live` でこのホストの /proc。
+- **例**: `python3 scripts/shell_socket_check.py --live`
+- **詳しい説明**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md)
+
+### `webroot_php_content_check.py`
+- **何をするか**: Webルート配下の .php 系ファイルの中身に、外向きソケットの関数・プロセス起動の関数・シェルのパスの3つが揃ったものを報告します(R39)。2つだけのものは参考表示のみです。
+- **入力**: 中身の先頭部分を含むファイルイベント(JSON Lines)、または `--root` でWebルートのディレクトリ。
+- **例**: `python3 scripts/webroot_php_content_check.py --root /var/www/html`
+- **詳しい説明**: [php-reverse-shell-detection-notes.md](../security-scan/php-reverse-shell-detection-notes.md)
 ### `privesc_enum_burst_check.py`
 - **何をするか**: 1つのログインセッション(またはプロセスグループ)が、時間窓(既定5分)の中で、ローカル権限昇格向けの列挙10種類(SUID/SGID探索・書き込み可能パス探索・`sudo -l`・`getcap`・`/etc/shadow`等の読み取り・cron一覧・認証情報ファイル探し・環境変数の吸い出し・クラウドメタデータ・コンテナ脱出の下調べ)のうち、閾値(既定4種類)以上を実行したものを報告します(R40、R3のホスト版)。
 - **入力**: プロセス実行(execve)イベント(JSON Lines)。auditd や Sysmon for Linux などから。

@@ -470,6 +470,42 @@
    "script": "nemesiis_iis_check.py",
    "ja": "IISがシェルを起動(NemesIIS)",
    "en": "NemesIIS (IIS shell)"
+  },
+  {
+   "id": "R37",
+   "group": "out",
+   "log": "net",
+   "gate": 2,
+   "script": "webserver_egress_check.py",
+   "ja": "Web/PHPの外向きコールバック",
+   "en": "Web/PHP callback out"
+  },
+  {
+   "id": "R38",
+   "group": "post",
+   "log": "process",
+   "gate": 2,
+   "script": "shell_socket_check.py",
+   "ja": "ソケットにつながった対話シェル",
+   "en": "Shell on a socket"
+  },
+  {
+   "id": "R39",
+   "group": "post",
+   "log": "file",
+   "gate": 2,
+   "script": "webroot_php_content_check.py",
+   "ja": "Webルートの不審な.php(中身)",
+   "en": "Suspicious .php content"
+  },
+  {
+   "id": "R40",
+   "group": "post",
+   "log": "process",
+   "gate": 2,
+   "script": "privesc_enum_burst_check.py",
+   "ja": "権限昇格の下調べ(linpeas型)",
+   "en": "Privesc enumeration burst"
   }
  ]
 }
