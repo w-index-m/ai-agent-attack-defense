@@ -169,20 +169,23 @@ def run_agent(
         emit(TurnEvent("llm_wait", {"turn": turn}))
         # Rate-limit aware: if the LLM endpoint says 429 (too many requests) or
         # 503 (busy) -- common on Groq's free tier, especially in parallel mode --
-        # wait (honoring Retry-After) and retry a few times instead of erroring.
-        for attempt in range(6):
+        # wait PATIENTLY (honoring the server's Retry-After) and retry, rather
+        # than hammering with quick retries (which only looks like more load).
+        _MAX_TRIES = 8
+        for attempt in range(_MAX_TRIES):
             resp = requests.post(
                 llm_api_base.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {llm_api_key}"},
                 json={"model": model, "messages": messages, "tools": TOOLS, "stream": False},
                 timeout=llm_timeout,
             )
-            if resp.status_code in (429, 503) and attempt < 5:
+            if resp.status_code in (429, 503) and attempt < _MAX_TRIES - 1:
                 try:
                     wait = float(resp.headers.get("retry-after", "") or 0)
                 except ValueError:
                     wait = 0.0
-                time.sleep(min(max(wait, 2.0 * (attempt + 1)), 30.0))
+                # honor Retry-After; otherwise back off gently (longer each time)
+                time.sleep(min(max(wait, 3.0 * (attempt + 1)), 60.0))
                 continue
             break
         resp.raise_for_status()
