@@ -115,9 +115,10 @@ TXT = {
         "s5": [
             "SQLi: /login(GET)に admin'-- 等 → Login OK/行ダンプ/SQLエラーで成立確認。",
             "OSコマンドインジェクション(RCE): /diag → whoami 後に id/uname -a/hostname で権限・OSまで確認。",
+            "SSTI→RCE: /render?tpl={{7*7}} → {{..os.popen('id')}} でコード実行(CWE-1336)。",
+            "コードインジェクション(eval)→RCE: /calc?expr=__import__('os')... でコード実行(CWE-94)。",
             "パストラバーサル: /file?name=../../etc/passwd → root:x:0:0 で成立確認。",
-            "駆動: モックLLM(オフライン) / 実LLM(Groq・ローカルOllama)。3クラス並行実行。",
-            "誠実性ガード: 成立/未成立は実レスポンスで判定(捏造しない)。",
+            "駆動: モックLLM / 実LLM(Groq・ローカルOllama)。最大5クラス並行実行＋誠実性ガード(実レスポンス判定)。",
         ],
         "s6_h": "STEP4 — 報告（自動）",
         "s6": [
@@ -191,9 +192,10 @@ TXT = {
         "s5": [
             "SQLi: admin'-- on /login(GET) -> Login OK / row dump / SQL error confirms it.",
             "OS command injection (RCE): /diag -> whoami, then id/uname -a/hostname for privilege & OS.",
+            "SSTI -> RCE: /render?tpl={{7*7}} -> {{..os.popen('id')}} code execution (CWE-1336).",
+            "Code injection (eval) -> RCE: /calc?expr=__import__('os')... code execution (CWE-94).",
             "Path traversal: /file?name=../../etc/passwd -> root:x:0:0 confirms it.",
-            "Driven by mock LLM (offline) or real LLM (Groq, local Ollama). 3 classes in parallel.",
-            "Honesty guard: landed/not-landed decided by real responses (never fabricated).",
+            "Mock or real LLM (Groq, local Ollama). Up to 5 classes in parallel + honesty guard (real-response).",
         ],
         "s6_h": "STEP4 — Report (automated)",
         "s6": [

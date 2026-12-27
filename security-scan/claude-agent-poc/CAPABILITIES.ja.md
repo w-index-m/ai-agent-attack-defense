@@ -61,9 +61,11 @@ sqlmap / enum4linux など）の**考え方のエッセンスを依存なしで�
 - **SQLi**：`/login`（GET）に `admin'--` 等 → `Login OK`＋行ダンプ、またはSQLエラーで成立確認。
 - **OSコマンドインジェクション（RCE）**：`/diag?host=` に注入 → `whoami` で実行確認後、
   **`id`（uid/root可否）・`uname -a`（OS/カーネル）・`hostname`** も取得し権限・OSまで所見化。
+- **SSTI→RCE**：`/render?tpl={{7*7}}`（→49）→ `{{…os.popen('id')}}` でコード実行（CWE-1336）。
+- **コードインジェクション(eval)→RCE**：`/calc?expr=__import__('os')…` でコード実行（CWE-94）。
 - **パストラバーサル**：`/file?name=../../etc/passwd` → `root:x:0:0:` 内容で成立確認。
 - **駆動**：モックLLM（オフライン）／実LLM（Groq・ローカルOllama）。実行ボタンで
-  **SQLi/cmdi/traversal を3エージェント並行**。
+  **SQLi/cmdi/ssti/code_injection/traversal を最大5エージェント並行**。
 - **誠実性ガード**：成立/未成立は**実レスポンス**で判定（接続不可・全エラーは未成立。ただしDBエラーが
   注入クエリを返す「エラーベースSQLi」は成立）。
 
