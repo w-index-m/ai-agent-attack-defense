@@ -209,6 +209,10 @@
     "R50": {
       "kind": "detection",
       "name": "Movable Type のインストールウィザード(mt-wizard.cgi)への要求(CVE-2026-125615、未認証のOSコマンド・インジェクション、CISA KEV 2026-12-23登録・開発元が攻撃を観測)。稼働中のサイトでは使わないファイルのため、POST は high、それ以外の要求は medium"
+    },
+    "R51": {
+      "kind": "detection",
+      "name": "Web 脆弱性スキャナ(Wapiti・sqlmap・Nikto・Nuclei 等)のファジング・バースト。1つの送信元から短時間(既定1分)に、インジェクションを試す値の印(SQLi の UNION 型・真偽値型・時間差型、XSS、パストラバーサル、OS コマンド・インジェクション)のあるリクエストが既定20件以上、かつ異なるパス+パラメータ5か所以上(または印の種類3種類以上)に散らばる。スキャナ既定の User-Agent は確度を上げるだけ(high)で、それだけでは発火させない。認可したスキャナは送信元の許可リストで除外。R3(管理パスの401/403/404)・特定の既知の悪用(R13/R19/R29/R45–R50 等)と重ならない、特定 CVE 非依存の汎用ヒューリスティック"
     }
   },
   "governance_events": {
@@ -557,6 +561,12 @@
         "falco": false
       },
       "R50": {
+        "sigma": true,
+        "datadog": false,
+        "elastic": false,
+        "falco": false
+      },
+      "R51": {
         "sigma": true,
         "datadog": false,
         "elastic": false,

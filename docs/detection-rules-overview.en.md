@@ -1,11 +1,11 @@
-# Detection rules R1–R50
+# Detection rules R1–R51
 
 日本語: [`detection-rules-overview.ja.md`](detection-rules-overview.ja.md)
 
-All 50 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
+All 51 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
 Formal definitions (full names, sources) are in [`shared/taxonomy.json`](../shared/taxonomy.json); the rule files (Sigma / Falco / Datadog / Elastic) and their verification details are in [`security-scan/detections/README.md`](../security-scan/detections/README.md).
 
-![Detection rules R1–R50 at a glance](figures/detection-rules-overview.en.png)
+![Detection rules R1–R51 at a glance](figures/detection-rules-overview.en.png)
 
 ## How to read it
 
@@ -25,6 +25,7 @@ Looking around before the attack.
 | **R3** | Admin-path brute force | Web access log | Primary source checked | `web_recon_burst_check.py` |
 | **R35** | Port scan burst | Firewall / connection log | Synthetic logs | `port_scan_burst_check.py` |
 | **R44** | WP user enumeration | Web access log | Synthetic logs | `cms_attack_check.py` |
+| **R51** | Web scanner fuzzing burst | Web access log | Synthetic logs | `web_fuzz_burst_check.py` |
 
 ## Exploiting known flaws
 

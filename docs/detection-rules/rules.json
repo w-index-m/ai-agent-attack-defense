@@ -596,6 +596,15 @@
    "script": "cms_attack_check.py",
    "ja": "Movable Type ウィザード",
    "en": "Movable Type wizard"
+  },
+  {
+   "id": "R51",
+   "group": "recon",
+   "log": "web",
+   "gate": 2,
+   "script": "web_fuzz_burst_check.py",
+   "ja": "Webスキャナのファジング",
+   "en": "Web scanner fuzzing burst"
   }
  ]
 }
