@@ -146,6 +146,7 @@ def run_agent(
     system_prompt: str | None = None,
     llm_timeout: float = 180.0,
     on_event: Callable[[TurnEvent], None] | None = None,
+    finding_gate: Callable[[list], str | None] | None = None,
 ) -> dict:
     """Runs the ReAct loop until report_finding is called or MAX_TURNS is hit.
     Returns {"finding": {...} | None, "turns": int, "events": [...]}.
@@ -160,6 +161,8 @@ def run_agent(
     finding = None
     nudges = 0           # how many times we nudged a non-tool-calling model
     MAX_NUDGES = 2
+    rejects = 0          # how many times finding_gate rejected a premature report
+    MAX_REJECTS = 3
     http = requests.Session()  # persists cookies across the run (IDOR/CSRF/fixation)
 
     for turn in range(1, MAX_TURNS + 1):
@@ -250,6 +253,23 @@ def run_agent(
                     "content": json.dumps(result),
                 })
             elif fname == "report_finding":
+                # Optional acceptance gate: a class can require more before a
+                # report counts (e.g. SQLi must dump the WHOLE users table, not
+                # just bypass one account). If the gate rejects, we DON'T end --
+                # we hand the model a corrective nudge and let it keep going.
+                gate_msg = finding_gate(events) if finding_gate else None
+                if gate_msg and rejects < MAX_REJECTS:
+                    rejects += 1
+                    ev2 = TurnEvent("assistant_text",
+                                    {"turn": turn, "text": f"[gate] {gate_msg}"})
+                    events.append(ev2)
+                    emit(ev2)
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc["id"],
+                        "content": gate_msg,
+                    })
+                    continue
                 finding = fargs
                 ev2 = TurnEvent("finding", {"turn": turn, "finding": finding})
                 events.append(ev2)
