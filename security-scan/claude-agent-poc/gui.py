@@ -3713,6 +3713,26 @@ def _weak_from_events(target: str, events_out: list):
     return (False, "", "")
 
 
+def _sqli_full_dump_gate(events):
+    """Acceptance gate for the SQLi class: reject report_finding until a real
+    response actually shows a MULTI-ROW dump (so a small model can't stop at an
+    admin'-- single-row bypass). Returns None to accept, else a nudge to reject.
+    `events` are agent_core TurnEvent objects (have .kind / .detail)."""
+    for e in events:
+        if getattr(e, "kind", None) == "tool_result":
+            body = str((getattr(e, "detail", None) or {}).get("result", {}).get("body_excerpt", ""))
+            m = re.search(r"Rows:\s*\[(.*)", body)
+            if m and m.group(1).count("(") >= 2:
+                return None  # >= 2 tuples => the whole users table was dumped
+    return ("あなたの証拠はまだ1行(または0行)です。users テーブルを全件ダンプするには、"
+            "http_request で /login に username=\"' OR '1'='1' -- \"(password=x) を送って"
+            "複数行(Rows に複数のタプル)を取得し、必要なら UNION でパスワードも取ってから "
+            "report_finding してください。 "
+            "Your evidence still has only one row. Send http_request to /login with "
+            "username set to \"' OR '1'='1' -- \" to dump EVERY row, then call report_finding "
+            "with the full multi-row list.")
+
+
 def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
                   stage="real-llm", instruction=None) -> dict:
     """Drives the SAME agent with a REAL LLM endpoint (Groq / local Ollama)
@@ -3740,6 +3760,8 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
             system_prompt=instruction if instruction is not None else (cfg.get("instruction") or None),
             llm_timeout=float(cfg.get("timeout") or 180),
             on_event=on_event,
+            finding_gate=(_sqli_full_dump_gate
+                          if (scenario_key == "sqli" or stage == "SQLi") else None),
         )
     except requests.HTTPError as exc:
         code = exc.response.status_code if exc.response is not None else "?"
