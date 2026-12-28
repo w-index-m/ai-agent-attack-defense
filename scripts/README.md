@@ -35,6 +35,7 @@ All of them are check-only: there are no attack or exploitation steps in here. *
 | | `cms_attack_check.py` | Finds WordPress xmlrpc.php brute force, pingback abuse and user enumeration, plus requests shaped like known exploits of WordPress plugins, Drupal, Joomla, Magento and Movable Type, in web access logs (also WAF/proxy logs) | R42–R50 | none |
 | | `web_fuzz_burst_check.py` | Finds one source spraying injection test values (SQLi, XSS, path traversal, command injection) across many parameters within a minute, the way web vulnerability scanners do | R51 | none |
 | | `meterpreter_c2_check.py` | Finds a server pulling a small-then-large two-step download from one external address, a large inbound connection that stays open, or regular callbacks to it (Meterpreter-style C2 and staging), in firewall/flow logs (Zeek conn.log too) | R52 | none |
+| | `web_agent_trace_check.py` | Finds five traces that AI pentest agents (ARTEX-style) leave in web, WAF or API-gateway logs: one source using many synthetic throwaway accounts, rotating many User-Agents, unsigned JWTs (alg:none), metadata/OAST hosts in the Host header (SSRF probes), and server-error spikes after injection or forged log lines | R53–R57 | none |
 | | `cloud_audit_check.py` | Looks for takeover and log-wiping signs in cloud/GitHub audit logs (**draft, unverified**) | — (own IDs) | none |
 | B. Version / CVE checks | `bind_version_check.py` | Is BIND 9 in range of the four CVEs fixed on 2026-10-21? | R22 | local host (active only with `--query`) |
 | | `f5_bigip_apm_check.py` | Is BIG-IP APM affected by CVE-2026-94127, and are there signs of compromise? (runs in the device's bash) | R23 | local host |
@@ -199,6 +200,12 @@ All of these read **JSON Lines** (one event per line) as the base format and acc
 - **Example**: `python3 scripts/meterpreter_c2_check.py --log-path conn.log --allow-dest-host monitoring.example`
 - **More detail**: [meterpreter-c2-check-notes.en.md](../security-scan/meterpreter-c2-check-notes.en.md)
 
+
+### `web_agent_trace_check.py`
+- **What it does**: Reports, per source, five traces that AI pentest agents (ARTEX-style) leave in web logs. R53: 3 or more synthetic-looking accounts (artex..., redteam+timestamp, ssrf525, coupon523@test.lab) within 24 hours. R54: 20 or more User-Agents within 5 minutes, 10 or more of them seen only once or twice. R55: unsigned JWTs (alg:none; high when the server accepted them). R56: metadata or OAST hosts in the Host header or a URL parameter (high), loopback hosts (medium), and 5 or more unusual Host values within 10 minutes (R56-vhost, virtual-host enumeration). R57: a spike of 5xx answers to requests carrying injection markers (R57-errspike) and newlines injected to forge log lines (R57-logforge). Defaults and markers are in `security-scan/web-agent-trace-indicators.json` (R57-errspike borrows R51's `web-fuzz-payload-markers.json`). Pick rules with `--rules R53,R55`. Exclude your own tests with `--allow-src`, your own host names with `--own-host`, and an internal domain your real users have with `--own-domain`.
+- **Input**: Apache/Nginx combined logs (also reads trailing `vhost="..."`, `auth="..."`, `jwt_user="..."`, `jwt_alg="..."`, `req_body="..."` fields), or JSON Lines (`src_ip`, `ts`, `method`, `host`, `path`, `query`, `status`, `user_agent`, `referer`, `jwt_user`/`user`, `jwt_alg`, `authorization`, `cookie`, `request_body`).
+- **Example**: `python3 scripts/web_agent_trace_check.py --log-path access.log --allow-src 192.0.2.10 --own-host www.example.com`
+- **More detail**: [web-agent-trace-check-notes.en.md](../security-scan/web-agent-trace-check-notes.en.md)
 ### `cloud_audit_check.py` (**draft, unverified**)
 - **What it does**: Looks for new access keys or key pairs, resources made public (allUsers), owner/editor grants, AI APIs being enabled, quota increase requests, deleted workflow runs, and bursts of actions or repeated dry-runs from one identity. Results use the script's own IDs such as `CLOUD-AWS-1`; there are no R numbers yet.
 - **Input**: AWS CloudTrail, Google Cloud audit logs, GitHub audit logs (JSON array, JSON Lines or `{"Records": [...]}`, detected automatically).

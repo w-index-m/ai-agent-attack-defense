@@ -1,11 +1,11 @@
-# Detection rules R1–R52
+# Detection rules R1–R57
 
 日本語: [`detection-rules-overview.ja.md`](detection-rules-overview.ja.md)
 
-All 52 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
+All 57 detection rules in this repository, grouped by **which attack stage they watch and which log they read**. The figure, the slide deck and this page are all built from the same data (`docs/detection-rules/rules.json`).
 Formal definitions (full names, sources) are in [`shared/taxonomy.json`](../shared/taxonomy.json); the rule files (Sigma / Falco / Datadog / Elastic) and their verification details are in [`security-scan/detections/README.md`](../security-scan/detections/README.md).
 
-![Detection rules R1–R52 at a glance](figures/detection-rules-overview.en.png)
+![Detection rules R1–R57 at a glance](figures/detection-rules-overview.en.png)
 
 ## How to read it
 
@@ -26,6 +26,8 @@ Looking around before the attack.
 | **R35** | Port scan burst | Firewall / connection log | Synthetic logs | `port_scan_burst_check.py` |
 | **R44** | WP user enumeration | Web access log | Synthetic logs | `cms_attack_check.py` |
 | **R51** | Web scanner fuzzing burst | Web access log | Synthetic logs | `web_fuzz_burst_check.py` |
+| **R53** | Throwaway account burst | Web access log | Synthetic logs | `web_agent_trace_check.py` |
+| **R54** | User-Agent rotation | Web access log | Synthetic logs | `web_agent_trace_check.py` |
 
 ## Exploiting known flaws
 
@@ -52,6 +54,9 @@ Ways in through published CVEs.
 | **R48** | Magento CosmicSting | Web access log | Primary source checked | `cms_attack_check.py` |
 | **R49** | Movable Type XML-RPC | Web access log | Primary source checked | `cms_attack_check.py` |
 | **R50** | Movable Type wizard | Web access log | Primary source checked | `cms_attack_check.py` |
+| **R55** | JWT alg:none forgery | Web access log | Synthetic logs | `web_agent_trace_check.py` |
+| **R56** | Host-header SSRF probes | Web access log | Synthetic logs | `web_agent_trace_check.py` |
+| **R57** | 5xx spike & log forging | Web access log | Synthetic logs | `web_agent_trace_check.py` |
 
 ## Foothold & privilege
 

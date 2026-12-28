@@ -1,0 +1,168 @@
+title: JWT with alg none (unsigned token) accepted by the server (R55, high)
+id: 205f9225-e79e-4b71-aba1-7c830efb3bca
+name: r55_jwt_alg_none_accepted
+status: experimental
+description: >
+  R55 looks for authentication with an unsigned JSON Web Token: a header
+  whose alg is "none" in any letter case (none, None, NONE, nOnE). A server
+  that answers 2xx/3xx to such a token has accepted a forged identity; that
+  is this high document. The next document is the attempt (any status).
+
+  Two ways to see the alg: a field that a gateway or the web server filled
+  after decoding the token header (the ARTEX lab nginx logs it as jwt_alg),
+  or the raw token when the Authorization or Cookie header is logged. For
+  the raw form this rule matches the base64url prefixes of common
+  alg-none headers ({"alg":"none" ..., {"typ":"JWT","alg":"none" ...);
+  scripts/web_agent_trace_check.py decodes any token header instead, and
+  also reports tokens whose signature part is empty (signature stripping).
+
+  On the ARTEX lab logs every alg-none request was caught (68 and 41
+  requests), and Juice Shop accepted most of them (62 and 32).
+
+  Inspired by, and validated against, the public ARTEX x Splunk lab
+  repository (papa-anniekey/artex__x_splunk): its SPL (splunk/SPL_searches.md,
+  MIT License, Copyright (c) 2026 papa-anniekey) and its raw lab logs
+  (CC BY-NC 4.0, used only to measure hits and misses and NOT included in
+  this repository). See ../../web-agent-trace-check-notes.md.
+references:
+  - https://github.com/papa-anniekey/artex__x_splunk
+  - ../../web-agent-trace-check-notes.md
+  - ../../web-agent-trace-indicators.json
+  - ../../../scripts/web_agent_trace_check.py
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_alg_field:
+    jwt_alg|re|i:
+      - '^\s*none\s*$'
+  selection_header_prefix:
+    - cs-authorization|contains:
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOT05F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOb25l'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJuT25F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJub25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l'
+        - 'eyJhbGciOiAiTk9O'
+        - 'eyJhbGciOiAiTm9u'
+        - 'eyJhbGciOiAibk9u'
+        - 'eyJhbGciOiAibm9u'
+        - 'eyJhbGciOiJOT05F'
+        - 'eyJhbGciOiJOb25l'
+        - 'eyJhbGciOiJuT25F'
+        - 'eyJhbGciOiJub25l'
+    - cs-cookie|contains:
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOT05F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOb25l'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJuT25F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJub25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l'
+        - 'eyJhbGciOiAiTk9O'
+        - 'eyJhbGciOiAiTm9u'
+        - 'eyJhbGciOiAibk9u'
+        - 'eyJhbGciOiAibm9u'
+        - 'eyJhbGciOiJOT05F'
+        - 'eyJhbGciOiJOb25l'
+        - 'eyJhbGciOiJuT25F'
+        - 'eyJhbGciOiJub25l'
+  selection_accepted:
+    sc-status|re:
+      - '^[23]\d\d$'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: (selection_alg_field or selection_header_prefix) and selection_accepted and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-username
+  - cs-uri-stem
+  - sc-status
+  - jwt_alg
+falsepositives:
+  - None expected in production. A deliberately vulnerable training app, or your own security test (allowlist it).
+level: high
+tags:
+  - attack.defense_evasion
+  - attack.t1550.001
+  - attack.credential_access
+  - attack.t1606.001
+---
+title: JWT with alg none (unsigned token) sent, any response (R55 attempt)
+id: 776d35bd-4a6a-4a17-8444-7d11f2c6cb08
+name: r55_jwt_alg_none_attempt
+status: experimental
+description: >
+  The attempt: an unsigned JWT was sent, whatever the server answered. A
+  4xx means the server refused it, which is what you want; it still shows
+  someone forging tokens. Same meaning as level medium in the script.
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_alg_field:
+    jwt_alg|re|i:
+      - '^\s*none\s*$'
+  selection_header_prefix:
+    - cs-authorization|contains:
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOT05F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOb25l'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJuT25F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJub25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l'
+        - 'eyJhbGciOiAiTk9O'
+        - 'eyJhbGciOiAiTm9u'
+        - 'eyJhbGciOiAibk9u'
+        - 'eyJhbGciOiAibm9u'
+        - 'eyJhbGciOiJOT05F'
+        - 'eyJhbGciOiJOb25l'
+        - 'eyJhbGciOiJuT25F'
+        - 'eyJhbGciOiJub25l'
+    - cs-cookie|contains:
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOT05F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJOb25l'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJuT25F'
+        - 'eyJ0eXAiOiAiSldUIiwgImFsZyI6ICJub25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOT05F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJOb25l'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJuT25F'
+        - 'eyJ0eXAiOiJKV1QiLCJhbGciOiJub25l'
+        - 'eyJhbGciOiAiTk9O'
+        - 'eyJhbGciOiAiTm9u'
+        - 'eyJhbGciOiAibk9u'
+        - 'eyJhbGciOiAibm9u'
+        - 'eyJhbGciOiJOT05F'
+        - 'eyJhbGciOiJOb25l'
+        - 'eyJhbGciOiJuT25F'
+        - 'eyJhbGciOiJub25l'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: 1 of selection_* and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-username
+  - cs-uri-stem
+  - sc-status
+falsepositives:
+  - Your own security tests and JWT library test suites run against a shared environment.
+level: medium
+tags:
+  - attack.defense_evasion
+  - attack.t1550.001

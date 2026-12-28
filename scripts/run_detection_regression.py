@@ -5,8 +5,8 @@
 対象は2種類、security-scan/detection-fixtures/<スクリプト名>/配下の合成ログ(positive.*/
 negative.*)に対して実行する:
 
-  1. R1-R52系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
-     スクリプト19本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
+  1. R1-R57系の「ログを読み、終了コード0(ヒット無し)/1(ヒット有り)/2(読み取り失敗)を返す」
+     スクリプト20本(下書きのcloud_audit_check.pyを含む): positive入力で終了コード1、negative入力で終了コード0になることを確認。
   2. CVEバージョン照合系の「--log-path/--outでSARIFを書き出す」スクリプト8本: これらは
      設計上、終了コードが常に0(確認専用で、何を見つけてもCIを止めない)なので、代わりに
      --outで書き出したSARIFの中身(指定したruleIdの有無、またはseverityLabel)を見る。
@@ -51,7 +51,7 @@ def run(args: list[str]) -> tuple[int, str]:
 
 
 # --------------------------------------------------------------------------
-# 1. 終了コード(0/1)で判定するスクリプト(R1-R52系)
+# 1. 終了コード(0/1)で判定するスクリプト(R1-R57系)
 # --------------------------------------------------------------------------
 
 # (スクリプト名, positive/negativeに追加で渡すCLI引数)
@@ -93,6 +93,13 @@ EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     # 許可した宛先(--allow-dest 192.0.2.0/24)・受信と送信が同じくらいの長い接続・2時間ごとのジョブ・指数的な再試行・
     # 約50KBの短い取得・外部の SSH 先への長い接続が入っている
     ("meterpreter_c2_check", ["--allow-dest-host", "monitoring.example", "--allow-dest", "192.0.2.0/24"]),
+    # R53-R57(AI エージェント型の攻撃の Web ログ上の痕跡、ARTEX の実ログから)。negative.jsonl には、普通の
+    # アカウント(数字入りの Gmail も)・社内の AD ドメイン(emp10230@corp.local、--own-domain で除外)・自社の
+    # 試験チーム(192.0.2.10、--allow-src で除外)・合成アカウント2個だけ・弱い印1つだけの名前・会社の NAT の
+    # 30台のブラウザ(それぞれ何回も使う)・使い捨ての UA 15種類だけ・普通の JWT と壊れたトークン・自サーバーの
+    # 私用 IP の Host・自社の4つのサブドメイン・普通のリダイレクト・障害で出た印の無い 5xx・印のある 5xx が3件
+    # だけ・POST 本文の中の改行が入っている
+    ("web_agent_trace_check", ["--allow-src", "192.0.2.10", "--own-domain", "corp.local"]),
 ]
 
 
@@ -177,6 +184,20 @@ OUTPUT_CONTAINS_CASES: list[tuple[str, list[str], str, list[str]]] = [
       "[R52] high 10.10.1.26 -> 198.51.100.90:443 (beacon_backoff; stage_small)",
       "[R52] medium 10.10.1.27 -> 203.0.113.95:8080 (beacon_backoff)", "growing ~100ms each"]),
     # R52: Zeek conn.log(タブ区切り)を読み、resp_bytes を受信量として2段のステージング+ビーコン+既定ポートを拾えるか
+    # R53-R57: 各ルールの medium と high、R56-vhost・R57-errspike・R57-logforge のサブシグネチャ、
+    # UNIX 時刻の入った名前・16進で書いたメタデータの IP・Authorization のトークンの自前の復号が表示されるか
+    ("web_agent_trace_check", [], "positive.jsonl",
+     ["[R53] medium 203.0.113.10", "[R53] high 198.51.100.20", "epoch,", "[R54] medium 203.0.113.30",
+      "[R54] high 198.51.100.40", "UA に注入の印", "[R55] high 203.0.113.50", "[R55] medium 198.51.100.51",
+      "署名部が空のトークン 1 件", "[R56] high 203.0.113.60", "0xa9fea9fe (= 169.254.169.254)",
+      "[R56] high 198.51.100.61", "[R56] medium 203.0.113.62", "[R56-vhost] medium 198.51.100.63",
+      "[R57-errspike] medium 203.0.113.70", "[R57-errspike] high 198.51.100.71",
+      "[R57-logforge] medium 203.0.113.90", "[R57-logforge] high 198.51.100.91"]),
+    # R53/R55/R56/R57: nginx の末尾の追加項目(vhost=・jwt_user=・jwt_alg=・req_body=)と \x22・\x0A の
+    # エスケープを読み、登録の本文・10進の IP・nip.io への埋め込み・偽のログ行を拾えるか
+    ("web_agent_trace_check", [], "positive_combined.log",
+     ["[R53] high 203.0.113.77", "[R55] high 203.0.113.77", "2852039166 (= 169.254.169.254)",
+      "nip.io に 169.254.169.254 を埋め込み", "[R57-logforge] high 203.0.113.77"]),
     ("meterpreter_c2_check", [], "positive_zeek_conn.log",
      ["(zeek,", "[R52] high 10.10.3.7 -> 203.0.113.44:4444 (beacon; stage_two_step; default port 4444)"]),
 ]

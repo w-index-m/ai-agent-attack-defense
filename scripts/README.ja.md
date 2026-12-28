@@ -35,6 +35,7 @@ English: [`README.md`](README.md)
 | | `cms_attack_check.py` | Webアクセスログ(WAF/プロキシも)から、WordPress の xmlrpc.php の総当たり・pingback の悪用・ユーザー列挙と、WordPress のプラグイン・Drupal・Joomla・Magento・Movable Type の既知の悪用の形のリクエストを探す | R42–R50 | なし |
 | | `web_fuzz_burst_check.py` | Webアクセスログ(WAFも)から、1つの送信元が1分ほどの間に、たくさんのパラメータへインジェクションを試す値(SQLi・XSS・パストラバーサル・コマンド)を撒く形(Web 脆弱性スキャナのファジング)を探す | R51 | なし |
 | | `meterpreter_c2_check.py` | ファイアウォール/フローのログ(Zeek conn.log も)から、サーバが外の同じ相手と「小さな通信→大きな受信」の2段の取得をする形、大きく受信した接続が居座る形、一定間隔で呼び戻す形(Meterpreter 型の C2・ステージング)を探す | R52 | なし |
+| | `web_agent_trace_check.py` | Web・WAF・API ゲートウェイのログから、AI ペンテストエージェント(ARTEX 型)が残す5つの痕跡を探す: 1つの送信元の使い捨てアカウントの量産、User-Agent の使い分け、署名なしの JWT(alg:none)、Host ヘッダのメタデータ・OAST 宛て(SSRF の試み)、注入のあとの 5xx の急増とログの偽装 | R53–R57 | なし |
 | | `cloud_audit_check.py` | クラウド/GitHubの監査ログから、乗っ取りや痕跡消しの兆候を探す(**下書き・未検証**) | —(独自ID) | なし |
 | B. 版・CVEの確認 | `bind_version_check.py` | BIND 9 の版が 2026-10-21 の4件のCVEの対象か | R22 | 自ホスト(`--query` 時のみ能動) |
 | | `f5_bigip_apm_check.py` | BIG-IP APM の CVE-2026-94127 の対象か・侵害の兆候があるか(実機の bash で実行) | R23 | 自ホスト |
@@ -198,6 +199,12 @@ F・G は個別に書きます。
 - **入力**: JSON Lines(`ts`・`src_ip`・`dst_ip`・`dst_port`・`dst_host`・`bytes_in`・`bytes_out`・`duration`・`src_network_zone`。Zeek の JSON の欄名も可。プロセス実行の行は `command_line`・`host_ip`)、または Zeek の conn.log(タブ区切り)。
 - **例**: `python3 scripts/meterpreter_c2_check.py --log-path conn.log --allow-dest-host monitoring.example`
 - **詳しい説明**: [meterpreter-c2-check-notes.md](../security-scan/meterpreter-c2-check-notes.md)
+
+### `web_agent_trace_check.py`
+- **何をするか**: AI エージェント型の攻撃(ARTEX のような自律型ペンテスト AI)が Web ログに残す5つの痕跡を、送信元ごとに報告します。R53 は既定24時間に合成したような名前のアカウント(artex…・redteam+時刻・ssrf525・coupon523@test.lab など)が3つ以上、R54 は既定5分に User-Agent が20種類以上でそのうち10種類以上が1〜2回しか出ない形、R55 は署名なし(alg:none)の JWT(受け入れられたら high)、R56 は Host ヘッダ・パラメータのメタデータ・OAST 宛て(high)とループバック(medium)、珍しい Host を既定10分に5種類以上試す vhost の総当たり(R56-vhost)、R57 は注入の印のある要求への 5xx の急増(R57-errspike)と、改行を入れて偽のログ行を作る形(R57-logforge)。既定値と印の一覧は `security-scan/web-agent-trace-indicators.json`(R57-errspike の注入の印は R51 の `web-fuzz-payload-markers.json` を借ります)。`--rules R53,R55` のように選べます。自社の試験は `--allow-src`、自サイトの Host は `--own-host`、社内で本当に使う内部ドメインは `--own-domain` で除外します。
+- **入力**: Apache/Nginx の combined ログ(行の末尾の `vhost="…"`・`auth="…"`・`jwt_user="…"`・`jwt_alg="…"`・`req_body="…"` も読む)、または JSON Lines(`src_ip`・`ts`・`method`・`host`・`path`・`query`・`status`・`user_agent`・`referer`・`jwt_user`/`user`・`jwt_alg`・`authorization`・`cookie`・`request_body`)。
+- **例**: `python3 scripts/web_agent_trace_check.py --log-path access.log --allow-src 192.0.2.10 --own-host www.example.co.jp`
+- **詳しい説明**: [web-agent-trace-check-notes.md](../security-scan/web-agent-trace-check-notes.md)
 
 ### `cloud_audit_check.py` (**下書き・未検証**)
 - **何をするか**: 新しいアクセスキー・キーペアの作成、全員公開(allUsers)、owner/editor の付与、AI 系 API の有効化、クオータの引き上げ、ワークフロー実行の削除、同じIDの短時間の大量操作やドライランの連発を探します。表示の ID は `CLOUD-AWS-1` などの独自のもので、R 番号はまだありません。

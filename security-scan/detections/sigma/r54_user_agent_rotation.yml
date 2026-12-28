@@ -1,0 +1,147 @@
+title: Any web request with a User-Agent (event rule for the R54 User-Agent rotation correlation below)
+id: 120037fb-4ac8-42dc-9dbc-49f60bdd6ff9
+name: r54_web_request_user_agent
+status: experimental
+description: >
+  R54 looks for one source rotating through many User-Agent strings in a
+  short time. AI pentest agents run several tools in parallel and many of
+  them (nuclei templates, sqlmap --random-agent, fake-useragent libraries)
+  send a different, often browser-like, User-Agent per request: in the
+  ARTEX lab logs one address used about 900 different User-Agents within
+  five minutes. This document only feeds the correlation below.
+
+  Inspired by, and validated against, the public ARTEX x Splunk lab
+  repository (papa-anniekey/artex__x_splunk): its SPL (splunk/SPL_searches.md,
+  MIT License, Copyright (c) 2026 papa-anniekey) and its raw lab logs
+  (CC BY-NC 4.0, used only to measure hits and misses and NOT included in
+  this repository). See ../../web-agent-trace-check-notes.md.
+references:
+  - https://github.com/papa-anniekey/artex__x_splunk
+  - ../../web-agent-trace-check-notes.md
+  - ../../web-agent-trace-indicators.json
+  - ../../../scripts/web_agent_trace_check.py
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|exists: true
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: selection and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-user-agent
+falsepositives:
+  - Every request matches; this document is informational and only feeds the correlation.
+level: informational
+tags:
+  - attack.defense_evasion
+  - attack.t1036
+---
+title: One source using 20 or more different User-Agents within 5 minutes (R54)
+id: fdbffb7d-8dcf-4723-b2d0-ffdef444d5f2
+name: r54_user_agent_rotation
+status: experimental
+description: >
+  The R54 alert. Users behind a company or carrier NAT also show many
+  User-Agents from one address, but each of them uses the same one again
+  and again (a page load is dozens of requests). The script therefore also
+  requires 10 or more of those User-Agents to appear only once or twice in
+  the window ("one-shot" User-Agents); Sigma cannot count that, so this
+  correlation is noisier than the script in front of large NATs. Tune the
+  count to your baseline, or raise it for addresses you know are NATs.
+  The script reports high at 50 or more User-Agents, or when one of them
+  carries an injection marker (see the next document).
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: value_count
+  rules:
+    - r54_web_request_user_agent
+  group-by:
+    - src_ip
+  timespan: 5m
+  condition:
+    field: cs-user-agent
+    gte: 20
+falsepositives:
+  - Large NATs, carrier-grade NAT and forward proxies (the script's one-shot condition removes most of them).
+  - Your own synthetic monitoring that labels each check with its own User-Agent (allowlist it).
+level: medium
+tags:
+  - attack.defense_evasion
+  - attack.t1036
+  - attack.reconnaissance
+  - attack.t1595
+---
+title: Injection marker inside the User-Agent header (R54 confidence booster)
+id: 075673f1-306e-4403-a45a-e532e9fd8ce2
+name: r54_user_agent_payload
+status: experimental
+description: >
+  A Shellshock function definition, a JNDI lookup, a script tag or a SQL
+  time-based test inside the User-Agent. Real browsers never send these.
+  Scanners and agents that rotate User-Agents often include a few of them.
+  In scripts/web_agent_trace_check.py it raises an R54 window to high.
+author: ai-agent-attack-defense
+date: 2026-12-28
+logsource:
+  category: webserver
+detection:
+  selection_payload:
+    cs-user-agent|re|i:
+        - '\(\)\s*\{\s*:\s*;\s*\}'
+        - '\$\{jndi:'
+        - '<\s*script\b'
+        - '[''\"]\s*(?:or|and)\s+\S*\s*(?:sleep|benchmark)\s*\('
+        - '\b(?:sleep|pg_sleep)\s*\(\s*\d'
+        - '\bunion\s+select\b'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with the addresses of your
+    # own QA / pentest / monitoring sources. Do not allowlist by name or
+    # User-Agent: both are trivial to copy.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: selection_payload and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-user-agent
+  - cs-uri-stem
+  - sc-status
+falsepositives:
+  - Your own authorized scanners.
+level: medium
+tags:
+  - attack.initial_access
+  - attack.t1190
+---
+title: User-Agent rotation together with an injection marker in the User-Agent (R54, high)
+id: 48c4c1d3-325a-4e0d-b3d7-5fe46f80dc2e
+status: experimental
+description: >
+  The rotation above plus a User-Agent carrying an injection marker from the
+  same source within 5 minutes. Same meaning as level high in the script.
+author: ai-agent-attack-defense
+date: 2026-12-28
+correlation:
+  type: temporal
+  rules:
+    - r54_user_agent_rotation
+    - r54_user_agent_payload
+  group-by:
+    - src_ip
+  timespan: 5m
+falsepositives:
+  - Your own authorized scanner if it was not allowlisted.
+level: high
+tags:
+  - attack.defense_evasion
+  - attack.t1036
+  - attack.initial_access
+  - attack.t1190
