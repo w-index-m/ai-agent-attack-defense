@@ -3727,8 +3727,8 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         if event_sink is not None:
             event_sink(rec)
 
-    code = None
     result = None
+    err_desc = None  # human-readable reason the LLM run stopped (for salvage/raise)
     try:
         result = run_agent(
             target_base_url=target,
@@ -3741,9 +3741,12 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         )
     except requests.HTTPError as exc:
         code = exc.response.status_code if exc.response is not None else "?"
+        err_desc = f"LLM endpoint returned HTTP {code} (check the model name and API key)."
     except requests.RequestException as exc:
-        # connection-level failure: no usable evidence -> let the caller fail over.
-        raise RuntimeError(f"Could not reach the LLM endpoint {cfg['llm_base']}: {exc}")
+        err_desc = f"Could not reach the LLM endpoint {cfg['llm_base']}: {exc}"
+    except RuntimeError as exc:
+        # e.g. the 429 rate-limit wait cap raised inside the agent loop.
+        err_desc = str(exc)
 
     weak, weak_reason, weak_reason_en = _weak_from_events(target, events_out)
     salvaged = False
@@ -3751,11 +3754,13 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
         finding = result["finding"]
         turns = result["turns"]
     else:
-        # The LLM endpoint errored mid-run (e.g. gpt-oss HTTP 400, or the 429
-        # wait cap). If the REAL responses captured so far already show a landing
-        # (not weak), salvage it as a finding instead of failing -- the evidence
-        # is real even though report_finding was never reached. Otherwise raise,
-        # so the caller can fail over to another provider.
+        # The LLM endpoint errored mid-run (gpt-oss HTTP 4xx, a connection
+        # timeout to a local Ollama, or the 429 wait cap). If the REAL responses
+        # captured so far already show a landing (not weak), salvage it as a
+        # finding instead of failing -- the evidence is real even though
+        # report_finding was never reached, and it would be wrong to fail over
+        # (or error out) and throw a confirmed result away. Otherwise raise, so
+        # the caller can fail over to another provider.
         has_result = any(e.get("kind") == "tool_result" for e in events_out)
         if not weak and has_result:
             last = None
@@ -3767,17 +3772,16 @@ def _run_real_llm(cfg: dict, event_sink=None, scenario_key=REAL_LLM_KEY,
                 r = last.get("result", {})
                 ev_txt = f"status={r.get('status_code')} body={str(r.get('body_excerpt', ''))[:300]}"
             finding = {
-                "title": f"{stage}: 実レスポンスで成立を確認(LLMが報告前にHTTP {code}で中断)",
+                "title": f"{stage}: 実レスポンスで成立を確認(LLMが報告前に中断)",
                 "severity": "HIGH",
-                "evidence": (f"LLMエンドポイントが report_finding 前に HTTP {code} で中断したが、"
-                             f"取得済みの実レスポンスが成立を示している。{ev_txt}"),
+                "evidence": (f"LLMが report_finding 前に中断({err_desc})したが、取得済みの"
+                             f"実レスポンスが成立を示している。{ev_txt}"),
             }
             turns = max((e.get("detail", {}).get("turn", 0) for e in events_out
                          if isinstance(e.get("detail"), dict)), default=0)
             salvaged = True
         else:
-            raise RuntimeError(
-                f"LLM endpoint returned HTTP {code} (check the model name and API key).")
+            raise RuntimeError(err_desc or "real-LLM run failed before any landing")
     return {
         "scenario_key": scenario_key,
         "scenario_label": stage, "scenario_label_en": stage,
