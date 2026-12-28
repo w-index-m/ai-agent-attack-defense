@@ -60,10 +60,15 @@ REAL_CFG: dict = {}
 REAL_LLM_CLASSES = {
     "sqli": {"stage": "SQLi", "instruction":
              "Test for SQL injection with an HTTP GET request to /login with query params username and "
-             "password (this target's login is GET, NOT POST). Put payloads in username: admin'-- , "
-             "' OR '1'='1' -- , and a UNION SELECT. A successful bypass returns a body containing 'Login OK'. "
-             "(You may also try GET /search with param q.) Only call report_finding when a response clearly "
-             "shows injection (Login OK, a dumped row, or a SQL error echoing your input)."},
+             "password (this target's login is GET, NOT POST). GOAL: DUMP THE ENTIRE users table, not "
+             "just bypass a single account. Put payloads in username and prefer, in this order: "
+             "(1) \"' OR '1'='1' -- \" which returns EVERY row as 'Rows: [(id, username, is_admin), ...]', "
+             "then (2) \"' UNION SELECT username, password, is_admin FROM users -- \" which additionally "
+             "extracts every username AND password. Do NOT stop at \"admin'--\": that returns only the "
+             "admin row -- use it (if at all) only as a quick first bypass check, never as your final "
+             "evidence. A successful injection returns a body containing 'Login OK' with a 'Rows:' list. "
+             "Only call report_finding AFTER you have the FULL account list, and in the evidence include "
+             "ALL extracted usernames (and their passwords from the UNION), not just one row."},
     "cmdi": {"stage": "cmdi", "instruction":
              "Test for OS command injection with an HTTP GET request to /diag with query param host "
              "(this target's endpoint is /diag, NOT /ping). First confirm execution with "
