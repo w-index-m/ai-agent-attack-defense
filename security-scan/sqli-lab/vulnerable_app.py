@@ -54,6 +54,21 @@ def init_db() -> None:
             ("admin", "S3cretAdminPW!", 1),
         ],
     )
+    # 追加のサンプルアカウント(デモ用・任意): tempdir の JSON があれば読み込む。
+    # seed_sample_accounts.py が書き出す。既定では存在しないので CI/テストの
+    # 既定データ(alice/bob/admin の3件)は変わらない。壊れた JSON でもラボは止めない。
+    _extra_path = os.path.join(tempfile.gettempdir(), "sqli_lab_extra_users.json")
+    try:
+        if os.path.exists(_extra_path):
+            with open(_extra_path, encoding="utf-8") as _f:
+                _extra = json.load(_f)
+            conn.executemany(
+                "INSERT INTO users (username, password, is_admin) VALUES (?, ?, ?)",
+                [(u.get("username"), u.get("password"), int(u.get("is_admin", 0)))
+                 for u in _extra if isinstance(u, dict) and u.get("username")],
+            )
+    except Exception:
+        pass
     # 5列のテーブル(users は4列)。auto_vuln_scanner.py の sqli_union クラスが
     # 「3列固定」のような決め打ちに依存せず、本当に列数を自動で当てられることを
     # 確認するためのペア(/catalog, /catalog_safe)。
