@@ -222,6 +222,14 @@ IPA「中小企業の情報セキュリティ対策ガイドライン」<https:/
 出典:IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書(2025年5月)、
 IPA プレスリリース「2024年度中小企業等実態調査結果」速報版(2025-02-14)<https://www.ipa.go.jp/pressrelease/2024/press20250214.html> を基に作成。
 
+**次の一歩:SECURITY ACTION で取り組みを形にする**
+
+6か条と「5分でできる!情報セキュリティ自社診断」で点検したら、IPA の SECURITY ACTION で取り組みを自己宣言できます。
+中小企業が自ら情報セキュリティ対策に取り組むことを宣言する制度で、「一つ星」と「二つ星」があります。宣言するとロゴマークが使え、
+埼玉県の補助金の審査で加点になるなど、補助金や融資の条件に使われる例もあります(各星の条件は IPA のページを参照)。
+
+出典:IPA「SECURITY ACTION」<https://www.ipa.go.jp/security/security-action/> を基に作成。
+
 ## 12. まとめ
 
 1. **手口は同じ、速さと規模が変わった** — 公開直後の脆弱性を、相手を選ばず狙われる前提で。
@@ -244,6 +252,7 @@ IPA プレスリリース「2024年度中小企業等実態調査結果」速報
 | IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」 | 8章(6か条・自社診断) | <https://www.ipa.go.jp/security/guide/sme/about.html> |
 | IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書(2025年5月) | 11章(48.0%・5.8日など) | IPA 公式サイト参照 |
 | IPA プレスリリース「2024年度中小企業等実態調査結果」速報版(2025-02-14) | 11章(同上) | <https://www.ipa.go.jp/pressrelease/2024/press20250214.html> |
+| IPA「SECURITY ACTION」(中小企業の自己宣言制度) | 11章(次の一歩) | <https://www.ipa.go.jp/security/security-action/> |
 | OWASP Top 10:2025 | 9章 | <https://owasp.org/Top10/2025/> |
 | OWASP Top 10 for LLM Applications 2025 | 9章 | <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/> |
 | ISC2「CISSP Certification Exam Outline」(2024-04-15 から) | 10章(8分野) | <https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline> |

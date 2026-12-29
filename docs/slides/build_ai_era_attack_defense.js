@@ -562,21 +562,23 @@ async function icon(name, color, size = 256) {
   ];
   wk.forEach(([k, h, b], i) => {
     const colN = i % 3, rowN = Math.floor(i / 3);
-    const x = 0.5 + colN * 3.08, y = 1.1 + rowN * 1.65;
-    card(s, x, y, 2.84, 1.52, C.background2, "week step " + (i + 1));
+    const x = 0.5 + colN * 3.08, y = 1.05 + rowN * 1.53;
+    card(s, x, y, 2.84, 1.42, C.background2, "week step " + (i + 1));
     num(s, i + 1, x + 0.18, y + 0.18, 0.45, C.accent3, 14);
     circleIcon(s, k, x + 2.2, y + 0.16, 0.45, C.accent4);
-    txt(s, h, { x: x + 0.18, y: y + 0.62, w: 2.5, h: 0.35, fontSize: 13.5, bold: true, color: C.text2, valign: "middle" });
-    txt(s, b, { x: x + 0.18, y: y + 0.97, w: 2.5, h: 0.5, fontSize: 10.5, color: C.text1 });
+    txt(s, h, { x: x + 0.18, y: y + 0.58, w: 2.5, h: 0.35, fontSize: 13.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: x + 0.18, y: y + 0.9, w: 2.5, h: 0.48, fontSize: 10.5, color: C.text1 });
   });
-  card(s, 0.5, 4.38, 9.0, 0.56, C.text2, "sme stats");
+  card(s, 0.5, 4.13, 9.0, 0.52, C.text2, "sme stats");
   [["48.0%", "不正アクセスを受けた中小企業のうち、脆弱性（パッチの未適用など）を突かれた割合。いちばん多い手口"], ["平均5.8日", "被害から復旧までの日数。被害額は平均73万円、取引先に影響が出た企業は約7割"]].forEach(([big, lab], i) => {
     const x = 0.62 + i * 4.5;
-    txt(s, big, { x, y: 4.4, w: 1.15, h: 0.52, fontSize: 15, bold: true, color: C.accent2, valign: "middle" });
-    txt(s, lab, { x: x + 1.15, y: 4.4, w: 3.2, h: 0.52, fontSize: 9, color: C.background1, valign: "middle" });
+    txt(s, big, { x, y: 4.13, w: 1.15, h: 0.52, fontSize: 15, bold: true, color: C.accent2, valign: "middle" });
+    txt(s, lab, { x: x + 1.15, y: 4.13, w: 3.2, h: 0.52, fontSize: 9, color: C.background1, valign: "middle" });
   });
-  txt(s, "出典：IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）・プレスリリース https://www.ipa.go.jp/pressrelease/2024/press20250214.html を基に作成", { x: 0.5, y: 4.96, w: 9.0, h: 0.24, fontSize: 7.5, color: C.accent5 });
-  s.addNotes("防御プレイブックの、最初の1週間でやることの優先順です。露出の確認と秘密情報の棚卸しから始め、サーバー系からの外向き通信と IAM を絞り、検知はアラートだけで入れ、最後に実際に復旧できるかを試します。プレイブックのこの節では、検知は足場を取られた後に効く R1・R4・R2 を先に挙げています。今日お話しした R35 と R3 は、7項目の5番として、外から届く面のログを持っている会社なら並行して入れられます。 下の2つの数字は、IPA が全国の中小企業4191社に聞いた2024年度の実態調査からです。不正アクセスを受けた企業の約半分が、パッチを当てていない脆弱性を突かれていました。復旧には平均で5.8日かかり、取引先に影響が出た企業は約7割です。2番目の「早く直す」と、6番目の「戻せるか試す」が、数字の上でも効くところだと言えます。");
+  txt(s, "出典：IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）・プレスリリース https://www.ipa.go.jp/pressrelease/2024/press20250214.html、IPA「SECURITY ACTION」https://www.ipa.go.jp/security/security-action/ を基に作成", { x: 0.5, y: 5.0, w: 9.0, h: 0.22, fontSize: 7, color: C.accent5 });
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.5, y: 4.71, w: 9.0, h: 0.27, fill: { color: C.background1 }, line: { color: C.accent3, width: 1 }, rectRadius: 0.06, objectName: "security action" });
+  txt(s, [{ text: "次の一歩　", options: { bold: true, color: C.accent3 } }, { text: "6か条と「5分でできる！自社診断」で点検し、IPA の SECURITY ACTION（一つ星・二つ星）で自己宣言。補助金で加点の例も", options: { color: C.text2 } }], { x: 0.62, y: 4.71, w: 8.8, h: 0.27, fontSize: 8.5, valign: "middle" });
+  s.addNotes("防御プレイブックの、最初の1週間でやることの優先順です。露出の確認と秘密情報の棚卸しから始め、サーバー系からの外向き通信と IAM を絞り、検知はアラートだけで入れ、最後に実際に復旧できるかを試します。プレイブックのこの節では、検知は足場を取られた後に効く R1・R4・R2 を先に挙げています。今日お話しした R35 と R3 は、7項目の5番として、外から届く面のログを持っている会社なら並行して入れられます。 下の2つの数字は、IPA が全国の中小企業4191社に聞いた2024年度の実態調査からです。不正アクセスを受けた企業の約半分が、パッチを当てていない脆弱性を突かれていました。復旧には平均で5.8日かかり、取引先に影響が出た企業は約7割です。2番目の「早く直す」と、6番目の「戻せるか試す」が、数字の上でも効くところだと言えます。 その先の一歩として、IPA の SECURITY ACTION があります。中小企業が自分で情報セキュリティ対策に取り組むことを宣言する制度で、一つ星と二つ星があります。6か条と5分でできる自社診断で点検してから宣言すると、ロゴマークが使えます。埼玉県の補助金のように、審査で加点になる例もあります。");
 
   // ===== 19 Summary + limits (dark) =====
   s = pres.addSlide({ sectionTitle: SEC.end });
@@ -607,9 +609,9 @@ async function icon(name, color, size = 256) {
 
   // ===== 20 References =====
   s = content(SEC.end, "出典一覧");
-  const refRows = [["資料", "この資料で使った所", "URL"], ["IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）", "15枚目（順位・3位の中身）", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」", "15枚目（6か条・自社診断）", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）", "18枚目（48.0%・5.8日など）", "IPA 公式サイト参照"], ["IPA プレスリリース「2024年度中小企業等実態調査結果」速報版（2025-02-14）", "18枚目（同上）", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["OWASP Top 10:2025", "16枚目", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "16枚目", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2「CISSP Certification Exam Outline」（2024-04-15 から）", "17枚目（8分野）", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート", "3〜11枚目（各スライドに出典名）", "リポジトリの調査メモ（security-scan/）に URL"], ["ai-agent-attack-defense リポジトリ（防御プレイブック・検知ルール R35 ほか）", "全体", "github.com/w-index-m/ai-agent-attack-defense"]];
-  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 8, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.05, w: 9.0, colW: [4.25, 1.65, 3.1], rowH: 0.33, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
-  txt(s, "引用は要約・意訳で、原文のままではない（各資料を基に作成）。対応づけ（どの項目に当たるか）はこの資料の判断", { x: 0.5, y: 4.95, w: 9.0, h: 0.25, fontSize: 8.5, color: C.accent5 });
+  const refRows = [["資料", "この資料で使った所", "URL"], ["IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）", "15枚目（順位・3位の中身）", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」", "15枚目（6か条・自社診断）", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）", "18枚目（48.0%・5.8日など）", "IPA 公式サイト参照"], ["IPA プレスリリース「2024年度中小企業等実態調査結果」速報版（2025-02-14）", "18枚目（同上）", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["IPA「SECURITY ACTION」（中小企業の自己宣言制度）", "18枚目（次の一歩）", "https://www.ipa.go.jp/security/security-action/"], ["OWASP Top 10:2025", "16枚目", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "16枚目", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2「CISSP Certification Exam Outline」（2024-04-15 から）", "17枚目（8分野）", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート", "3〜11枚目（各スライドに出典名）", "リポジトリの調査メモ（security-scan/）に URL"], ["ai-agent-attack-defense リポジトリ（防御プレイブック・検知ルール R35 ほか）", "全体", "github.com/w-index-m/ai-agent-attack-defense"]];
+  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 8, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.05, w: 9.0, colW: [4.25, 1.65, 3.1], rowH: 0.31, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
+  txt(s, "引用は要約・意訳で、原文のままではない（各資料を基に作成）。対応づけ（どの項目に当たるか）はこの資料の判断", { x: 0.5, y: 5.03, w: 9.0, h: 0.2, fontSize: 8, color: C.accent5 });
   s.addNotes("この資料で使った出典の一覧です。IPA の資料は、要約や意訳をしているので「を基に作成」としています。OWASP と CISSP は分類と名前だけを使い、どの項目に当たるかは私の判断です。背景のレポートの URL は、リポジトリの security-scan フォルダの調査メモに載せています。");
 
   await pres.writeFile({ fileName: OUT });

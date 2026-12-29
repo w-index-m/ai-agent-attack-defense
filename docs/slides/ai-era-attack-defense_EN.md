@@ -222,6 +222,14 @@ Source: ISC2 CISSP Certification Exam Outline <https://www.isc2.org/Certificatio
 Based on IPA "2024 survey of information security measures at SMEs" report (May 2025) and
 IPA press release on the preliminary results (2025-02-14) <https://www.ipa.go.jp/pressrelease/2024/press20250214.html> (summarized and translated by us).
 
+**Next step: make it visible with SECURITY ACTION**
+
+After checking yourself with the basic rules and the "5-minute self-check", you can self-declare your efforts through IPA's SECURITY ACTION.
+It is a scheme in which small and medium businesses declare on their own that they are working on information security, with two levels: one star and two stars.
+Declaring lets you use the logo, and some subsidies and loan programs use it, for example as extra points in a Saitama Prefecture subsidy review (see IPA's page for each level's conditions).
+
+Based on IPA "SECURITY ACTION" <https://www.ipa.go.jp/security/security-action/> (summarized and translated by us).
+
 ## 12. Summary
 
 1. **Same techniques, new speed and scale** — assume new flaws get targeted, whoever you are.
@@ -244,6 +252,7 @@ IPA press release on the preliminary results (2025-02-14) <https://www.ipa.go.jp
 | IPA "Information Security Guidelines for SMEs", v4.0 | Section 8 (basic rules, self-check) | <https://www.ipa.go.jp/security/guide/sme/about.html> |
 | IPA "2024 survey of information security measures at SMEs" report (May 2025) | Section 11 (48.0%, 5.8 days, etc.) | See IPA's official site |
 | IPA press release on the 2024 SME survey, preliminary results (2025-02-14) | Section 11 (same) | <https://www.ipa.go.jp/pressrelease/2024/press20250214.html> |
+| IPA "SECURITY ACTION" (SME self-declaration scheme) | Section 11 (next step) | <https://www.ipa.go.jp/security/security-action/> |
 | OWASP Top 10:2025 | Section 9 | <https://owasp.org/Top10/2025/> |
 | OWASP Top 10 for LLM Applications 2025 | Section 9 | <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/> |
 | ISC2 "CISSP Certification Exam Outline" (effective 2024-04-15) | Section 10 (eight domains) | <https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline> |

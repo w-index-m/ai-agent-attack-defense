@@ -118,7 +118,7 @@ Strix・Cairn・CAI・PentestGPT・hackingBuddyGPTの5ツールについて、`s
 防御プレイブックの「民間企業がまず注意すること」7項目(`security-scan/defense-playbook.ja.md`)と、
 ポートスキャン検知 R35(`security-scan/detections/sigma/r35_port_scan_burst.yml`)を軸にしている。
 
-- 構成: 背景(何が変わったか・攻撃者が最初に見るもの・防御側から見えるもの)6枚 / 7項目 5枚 / R35 3枚 / IPA・OWASP・CISSP との対応 3枚(IPA 10大脅威 2026 と中小企業ガイドライン 第4.0版 / OWASP Top 10:2025 と Top 10 for LLM 2025 / 参考: CISSP の8分野) / 最初の1週間(IPA の中小企業実態調査の数字つき)・まとめ・出典一覧 3枚。
+- 構成: 背景(何が変わったか・攻撃者が最初に見るもの・防御側から見えるもの)6枚 / 7項目 5枚 / R35 3枚 / IPA・OWASP・CISSP との対応 3枚(IPA 10大脅威 2026 と中小企業ガイドライン 第4.0版 / OWASP Top 10:2025 と Top 10 for LLM 2025 / 参考: CISSP の8分野) / 最初の1週間(IPA の中小企業実態調査の数字と SECURITY ACTION つき)・まとめ・出典一覧 3枚。
 - Markdown 版: `ai-era-attack-defense.md`(日本語)・`ai-era-attack-defense_EN.md`(英語)。スライドと同じ内容・同じ出典。
 - 対応づけ(どの項目に当たるか)はこの資料の判断で、IPA・OWASP・ISC2 の公式の対応表ではない。IPA の資料は要約・意訳(各資料を基に作成)。
 - 根拠: `security-scan/` の defense-playbook.ja.md、ai-assessment-rules.ja.md、detections/README.md、
