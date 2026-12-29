@@ -505,7 +505,7 @@ async function icon(name, color, size = 256) {
   card(s, 0.5, 1.05, 9.0, 0.38, C.background2, "owasp definition");
   s.addShape(pres.shapes.RECTANGLE, { x: 0.5, y: 1.05, w: 0.06, h: 0.38, fill: { color: C.accent1 }, line: { color: C.accent1 }, objectName: "owasp definition bar" });
   txt(s, [{ text: "OWASP とは　", options: { bold: true, color: C.accent1 } }, { text: "ソフトウェア（特に Web やアプリ）のセキュリティを良くするための非営利の国際コミュニティ（Open Worldwide Application Security Project、旧称 Open Web Application Security Project）。成果は誰でも無料で使え、代表的な弱点をまとめた「Top 10」が広く使われている", options: { color: C.text2 } }], { x: 0.66, y: 1.05, w: 8.8, h: 0.38, fontSize: 8.5, valign: "middle" });
-  card(s, 0.5, 1.5, 5.2, 3.18, C.background2, "owasp web card");
+  card(s, 0.5, 1.5, 5.2, 2.66, C.background2, "owasp web card");
   txt(s, "OWASP Top 10:2025（Web アプリ）", { x: 0.68, y: 1.54, w: 4.9, h: 0.34, fontSize: 12, bold: true, color: C.text2, valign: "middle" });
   const web = [
     ["A01", "アクセス制御の不備", "公開 API の認可・管理画面（項目3）"],
@@ -517,13 +517,13 @@ async function icon(name, color, size = 256) {
     ["A09", "ログとアラートの失敗", "偵察に気づけない → R35・R3（項目5）"],
   ];
   web.forEach(([id, h, b], i) => {
-    const y = 1.92 + i * 0.385;
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fill: { color: C.accent1 }, line: { color: C.accent1 }, rectRadius: 0.08, objectName: "owasp id " + id });
-    txt(s, id, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
-    txt(s, h, { x: 1.42, y, w: 1.55, h: 0.38, fontSize: 10.5, bold: true, color: C.text2, valign: "middle" });
-    txt(s, b, { x: 2.95, y, w: 2.68, h: 0.38, fontSize: 9, color: C.text1, valign: "middle" });
+    const y = 1.86 + i * 0.32;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.68, y: y + 0.03, w: 0.62, h: 0.26, fill: { color: C.accent1 }, line: { color: C.accent1 }, rectRadius: 0.08, objectName: "owasp id " + id });
+    txt(s, id, { x: 0.68, y: y + 0.03, w: 0.62, h: 0.26, fontSize: 10, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, h, { x: 1.42, y, w: 1.55, h: 0.32, fontSize: 10, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: 2.95, y, w: 2.68, h: 0.32, fontSize: 8.5, color: C.text1, valign: "middle" });
   });
-  card(s, 5.9, 1.5, 3.6, 3.18, C.text2, "owasp llm card");
+  card(s, 5.9, 1.5, 3.6, 2.66, C.text2, "owasp llm card");
   txt(s, "OWASP Top 10 for LLM 2025（AI）", { x: 6.08, y: 1.54, w: 3.3, h: 0.34, fontSize: 12, bold: true, color: C.accent6, valign: "middle" });
   const llm = [
     ["LLM06", "過剰な権限", "エージェントに渡す権限 G1〜G6（項目6）"],
@@ -532,14 +532,20 @@ async function icon(name, color, size = 256) {
     ["LLM01", "プロンプトインジェクション", "参考：自社の AI を外に出すなら最初に確かめる"],
   ];
   llm.forEach(([id, h, b], i) => {
-    const y = 1.95 + i * 0.67;
+    const y = 1.88 + i * 0.56;
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fill: { color: "4F7CAC" }, line: { color: "4F7CAC" }, rectRadius: 0.08, objectName: "owasp id " + id });
     txt(s, id, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
-    txt(s, h, { x: 6.98, y, w: 2.4, h: 0.36, fontSize: 11, bold: true, color: C.background1, valign: "middle" });
-    txt(s, b, { x: 6.08, y: y + 0.36, w: 3.3, h: 0.32, fontSize: 9.5, color: C.background2, valign: "middle" });
+    txt(s, h, { x: 6.98, y, w: 2.4, h: 0.32, fontSize: 10.5, bold: true, color: C.background1, valign: "middle" });
+    txt(s, b, { x: 6.08, y: y + 0.32, w: 3.3, h: 0.22, fontSize: 8.5, color: C.background2, valign: "middle" });
   });
-  txt(s, "出典：OWASP（https://owasp.org）、OWASP Top 10（https://owasp.org/www-project-top-ten/）、OWASP Top 10 for LLM Applications 2025。番号と名前は公式、日本語は意訳。対応づけはこの資料の判断。2021 年版と番号が違うものがある（例：インジェクション A03 → A05）", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
-  s.addNotes("最初に OWASP とは何かを一言で言うと、ソフトウェアのセキュリティを良くするための非営利の国際コミュニティです。成果は誰でも無料で使えて、その代表が今日使う Top 10 です。Web アプリの弱点の代表的な一覧が OWASP Top 10 で、2025年版が最新です。開発会社や診断会社とも通じる共通の言葉なので、今日の話がこの一覧のどれに当たるかを並べました。公開 API の認可は A01、設定ファイルの露出や版の表示は A02、パッチの遅れは古い部品を使い続けることなので A03、ワンタイムパスワードの平文保存は A04、SQL インジェクションの試行は A05、多要素認証の回避は A07、偵察に気づけないことは A09 です。右は、AI を使うアプリ向けの OWASP Top 10 for LLM です。6番の自社の AI 利用は、権限の渡しすぎの LLM06 と、メモリの汚染の LLM04 に、7番の AI 診断のうのみは誤った情報の LLM09 に当たります。プロンプトインジェクションの LLM01 は今日の7項目には入っていませんが、自社の AI を社外の人に使わせるなら最初に確かめる項目なので参考に載せました。設定ファイルの平文の API キーは、AI 特有というより設定の不備なので、Web 側の A02 の話として扱っています。日本語の名前は私の意訳で、対応づけも公式のものではありません。2021年版とは番号が変わったものがある点にも注意してください。");
+  txt(s, "似ているが別物：どちらも「データのつもりの入力が命令として扱われる」インジェクションの仲間", { x: 0.5, y: 4.19, w: 9.0, h: 0.2, fontSize: 8.5, bold: true, color: C.text2, valign: "middle" });
+  [["OS コマンドインジェクション（A05・CWE-78）", "入力がサーバーの OS コマンドに混ざり、サーバー上で命令が動く。相手は機械なので、入力と命令を分けて扱えば確実に防げる"], ["プロンプトインジェクション（LLM01）", "入力や、AI が読んだ Web ページ・資料の文章が AI への指示に混ざる。指示と文章が同じ言葉の中にあるので完全には防ぎにくい。AI が読みに行った先に仕込まれることもある"]].forEach(([h, b], i) => {
+    const x = 0.5 + i * 4.55;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 4.41, w: 4.45, h: 0.5, fill: { color: C.background1 }, line: { color: i === 0 ? C.accent1 : "4F7CAC", width: 1 }, rectRadius: 0.06, objectName: "injection compare " + (i + 1) });
+    txt(s, [{ text: h + "  ", options: { bold: true, color: i === 0 ? C.accent1 : "4F7CAC" } }, { text: b, options: { color: C.text1 } }], { x: x + 0.1, y: 4.41, w: 4.27, h: 0.5, fontSize: 8, valign: "middle" });
+  });
+  txt(s, "出典：OWASP（https://owasp.org）、OWASP Top 10（https://owasp.org/www-project-top-ten/）、OWASP Top 10 for LLM Applications 2025。番号と名前は公式、日本語は意訳。対応づけはこの資料の判断。2021 年版と番号が違うものがある（例：インジェクション A03 → A05）", { x: 0.5, y: 4.94, w: 9.0, h: 0.28, fontSize: 7, color: C.accent5 });
+  s.addNotes("最初に OWASP とは何かを一言で言うと、ソフトウェアのセキュリティを良くするための非営利の国際コミュニティです。成果は誰でも無料で使えて、その代表が今日使う Top 10 です。Web アプリの弱点の代表的な一覧が OWASP Top 10 で、2025年版が最新です。開発会社や診断会社とも通じる共通の言葉なので、今日の話がこの一覧のどれに当たるかを並べました。公開 API の認可は A01、設定ファイルの露出や版の表示は A02、パッチの遅れは古い部品を使い続けることなので A03、ワンタイムパスワードの平文保存は A04、SQL インジェクションの試行は A05、多要素認証の回避は A07、偵察に気づけないことは A09 です。右は、AI を使うアプリ向けの OWASP Top 10 for LLM です。6番の自社の AI 利用は、権限の渡しすぎの LLM06 と、メモリの汚染の LLM04 に、7番の AI 診断のうのみは誤った情報の LLM09 に当たります。プロンプトインジェクションの LLM01 は今日の7項目には入っていませんが、自社の AI を社外の人に使わせるなら最初に確かめる項目なので参考に載せました。設定ファイルの平文の API キーは、AI 特有というより設定の不備なので、Web 側の A02 の話として扱っています。日本語の名前は私の意訳で、対応づけも公式のものではありません。2021年版とは番号が変わったものがある点にも注意してください。 最後に、プロンプトインジェクションと OS コマンドインジェクションの違いです。どちらも、データのつもりの入力が命令として扱われるインジェクションの仲間ですが、別物として扱います。OS コマンドインジェクションは、相手がサーバーのシェルという機械なので、入力と命令を分けて扱えば確実に防げます。プロンプトインジェクションは、相手が AI で、指示と文章が同じ言葉の中に混ざるため、きれいに分ける仕組みがなく、完全には防ぎにくいものです。しかも、利用者が直接入力しなくても、AI が読みに行った Web ページや資料に仕込まれて成立することがあります。だからこの資料では、A05 と LLM01 を別の項目として扱っています。");
 
   // ===== 18 CISSP (8 domains, reference) =====
   s = content(SEC.fw, "参考：CISSP の8分野で見ると（セキュリティ担当向け）");

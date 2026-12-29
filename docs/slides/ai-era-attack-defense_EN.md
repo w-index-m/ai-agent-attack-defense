@@ -206,6 +206,18 @@ A shared vocabulary with development and testing vendors. IDs and names are OWAS
 Some IDs differ from the 2021 edition (e.g. Injection moved from A03 to A05; outdated components, A06 in 2021, grew into A03).
 Plaintext API keys in config files are a misconfiguration rather than an AI-specific issue, so they are treated under A02.
 
+### Similar but different: prompt injection and OS command injection
+
+Both belong to the injection family, where input meant as data ends up treated as a command. They differ in what they target and how you defend.
+
+| | OS command injection (A05, CWE-78) | Prompt injection (LLM01) |
+|---|---|---|
+| What happens | Input gets mixed into a server OS command and runs on the server | Input, or text the AI reads (web pages, documents), gets mixed into its instructions, and the AI does what the attacker says |
+| Can it be prevented | The target is a machine (the shell), so keeping input separate from commands reliably prevents it | Instructions and text share the same language, so there is no clean way to separate them and it is hard to stop fully |
+| How it gets in | Usually through an input field | It can succeed without anyone typing it, hidden in content the AI fetches |
+
+Calling it "the AI version of OS command injection" helps intuition, but this deck treats A05 and LLM01 as separate items.
+
 Sources: OWASP <https://owasp.org>, OWASP Top 10 <https://owasp.org/www-project-top-ten/>, OWASP Top 10:2025 <https://owasp.org/Top10/2025/>, OWASP Top 10 for LLM Applications 2025 <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/>
 
 ## 10. For reference: the eight CISSP domains (for security teams)
