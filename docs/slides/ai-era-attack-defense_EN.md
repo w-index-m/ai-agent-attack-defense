@@ -2,7 +2,7 @@
 
 Seven things to watch and R35 port scan detection, with mappings to IPA, OWASP and CISSP
 
-This is the Markdown edition of the talk [`ai-era-attack-defense_EN.pptx`](ai-era-attack-defense_EN.pptx) (21 slides).
+This is the Markdown edition of the talk [`ai-era-attack-defense_EN.pptx`](ai-era-attack-defense_EN.pptx) (22 slides).
 Japanese edition: [`ai-era-attack-defense.md`](ai-era-attack-defense.md). The material comes from this repository's
 research notes (`security-scan/defense-playbook.en.md` and others). No attack procedures are covered.
 
@@ -60,6 +60,21 @@ Four layers: perimeter / server and app config / monitoring / operations (patchi
 | Your own agents | Agents used in-house | Approval and scope, execution logs, permissions and sub-agents | G1 to G6 |
 
 LLM traffic from the attacker's infrastructure is invisible to you. So the first place to look is the logs of what is reachable from outside (R3, R35).
+
+### Detection rules at a glance (R1–R7)
+
+These are the detection rules that appear in this deck. The R numbers are the rule numbers in this repository.
+
+| Rule | What it notices | Log to watch | Stage |
+|---|---|---|---|
+| R1 | Server hosts contacting an external LLM API | Proxy logs | After a foothold |
+| R2 | A privileged, raw-socket or host-network container starting | Host audit log (auditd) | After a foothold |
+| R3 | Probing admin-style paths (one source, over 30 responses of 401/403/404 in a minute) | Web and WAF access logs | Incoming |
+| R4 | Server hosts contacting a messaging API (Telegram, Discord, Slack, Signal): possible remote control | Proxy logs | After a foothold |
+| R5 | A new cron or systemd persistence entry | File change logs | After a foothold |
+| R7 | One parent process launching attack tools in quick succession (5 or more kinds in 5 minutes) | Process start logs | After a foothold |
+
+There is no R6. R32 (writes to an agent's persistent memory) is covered in section 6, and R35 (port scans) in section 7. The repository has rules up to R57; only the ones that appear in this deck are listed here. Tune the thresholds to your own logs. The rules themselves are in [`security-scan/detections/sigma/`](../../security-scan/detections/sigma/).
 
 ## 6. Seven things a company should watch
 
