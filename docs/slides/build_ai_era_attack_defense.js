@@ -502,8 +502,11 @@ async function icon(name, color, size = 256) {
 
   // ===== 17 OWASP (Web + LLM) =====
   s = content(SEC.fw, "OWASP の観点で見ると：Web と AI の Top 10");
-  card(s, 0.5, 1.12, 5.2, 3.55, C.background2, "owasp web card");
-  txt(s, "OWASP Top 10:2025（Web アプリ）", { x: 0.68, y: 1.2, w: 4.9, h: 0.38, fontSize: 12.5, bold: true, color: C.text2, valign: "middle" });
+  card(s, 0.5, 1.05, 9.0, 0.38, C.background2, "owasp definition");
+  s.addShape(pres.shapes.RECTANGLE, { x: 0.5, y: 1.05, w: 0.06, h: 0.38, fill: { color: C.accent1 }, line: { color: C.accent1 }, objectName: "owasp definition bar" });
+  txt(s, [{ text: "OWASP とは　", options: { bold: true, color: C.accent1 } }, { text: "ソフトウェア（特に Web やアプリ）のセキュリティを良くするための非営利の国際コミュニティ（Open Worldwide Application Security Project、旧称 Open Web Application Security Project）。成果は誰でも無料で使え、代表的な弱点をまとめた「Top 10」が広く使われている", options: { color: C.text2 } }], { x: 0.66, y: 1.05, w: 8.8, h: 0.38, fontSize: 8.5, valign: "middle" });
+  card(s, 0.5, 1.5, 5.2, 3.18, C.background2, "owasp web card");
+  txt(s, "OWASP Top 10:2025（Web アプリ）", { x: 0.68, y: 1.54, w: 4.9, h: 0.34, fontSize: 12, bold: true, color: C.text2, valign: "middle" });
   const web = [
     ["A01", "アクセス制御の不備", "公開 API の認可・管理画面（項目3）"],
     ["A02", "設定の不備", "版の表示・.env・平文の鍵（項目4・6）"],
@@ -514,14 +517,14 @@ async function icon(name, color, size = 256) {
     ["A09", "ログとアラートの失敗", "偵察に気づけない → R35・R3（項目5）"],
   ];
   web.forEach(([id, h, b], i) => {
-    const y = 1.65 + i * 0.42;
+    const y = 1.92 + i * 0.385;
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fill: { color: C.accent1 }, line: { color: C.accent1 }, rectRadius: 0.08, objectName: "owasp id " + id });
     txt(s, id, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
     txt(s, h, { x: 1.42, y, w: 1.55, h: 0.38, fontSize: 10.5, bold: true, color: C.text2, valign: "middle" });
     txt(s, b, { x: 2.95, y, w: 2.68, h: 0.38, fontSize: 9, color: C.text1, valign: "middle" });
   });
-  card(s, 5.9, 1.12, 3.6, 3.55, C.text2, "owasp llm card");
-  txt(s, "OWASP Top 10 for LLM 2025（AI）", { x: 6.08, y: 1.2, w: 3.3, h: 0.38, fontSize: 12.5, bold: true, color: C.accent6, valign: "middle" });
+  card(s, 5.9, 1.5, 3.6, 3.18, C.text2, "owasp llm card");
+  txt(s, "OWASP Top 10 for LLM 2025（AI）", { x: 6.08, y: 1.54, w: 3.3, h: 0.34, fontSize: 12, bold: true, color: C.accent6, valign: "middle" });
   const llm = [
     ["LLM06", "過剰な権限", "エージェントに渡す権限 G1〜G6（項目6）"],
     ["LLM04", "データとモデルの汚染", "永続メモリへの書き込み R32（項目6）"],
@@ -529,14 +532,14 @@ async function icon(name, color, size = 256) {
     ["LLM01", "プロンプトインジェクション", "参考：自社の AI を外に出すなら最初に確かめる"],
   ];
   llm.forEach(([id, h, b], i) => {
-    const y = 1.68 + i * 0.73;
+    const y = 1.95 + i * 0.67;
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fill: { color: "4F7CAC" }, line: { color: "4F7CAC" }, rectRadius: 0.08, objectName: "owasp id " + id });
     txt(s, id, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
     txt(s, h, { x: 6.98, y, w: 2.4, h: 0.36, fontSize: 11, bold: true, color: C.background1, valign: "middle" });
     txt(s, b, { x: 6.08, y: y + 0.36, w: 3.3, h: 0.32, fontSize: 9.5, color: C.background2, valign: "middle" });
   });
-  txt(s, "出典：OWASP Top 10:2025、OWASP Top 10 for LLM Applications 2025（番号と名前は公式の分類、日本語は意訳）。どの項目に当たるかはこの資料での対応づけ。2021 年版とは番号が違うものがある（例：インジェクションは A03 → A05）", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
-  s.addNotes("Web アプリの弱点の代表的な一覧が OWASP Top 10 で、2025年版が最新です。開発会社や診断会社とも通じる共通の言葉なので、今日の話がこの一覧のどれに当たるかを並べました。公開 API の認可は A01、設定ファイルの露出や版の表示は A02、パッチの遅れは古い部品を使い続けることなので A03、ワンタイムパスワードの平文保存は A04、SQL インジェクションの試行は A05、多要素認証の回避は A07、偵察に気づけないことは A09 です。右は、AI を使うアプリ向けの OWASP Top 10 for LLM です。6番の自社の AI 利用は、権限の渡しすぎの LLM06 と、メモリの汚染の LLM04 に、7番の AI 診断のうのみは誤った情報の LLM09 に当たります。プロンプトインジェクションの LLM01 は今日の7項目には入っていませんが、自社の AI を社外の人に使わせるなら最初に確かめる項目なので参考に載せました。設定ファイルの平文の API キーは、AI 特有というより設定の不備なので、Web 側の A02 の話として扱っています。日本語の名前は私の意訳で、対応づけも公式のものではありません。2021年版とは番号が変わったものがある点にも注意してください。");
+  txt(s, "出典：OWASP（https://owasp.org）、OWASP Top 10（https://owasp.org/www-project-top-ten/）、OWASP Top 10 for LLM Applications 2025。番号と名前は公式、日本語は意訳。対応づけはこの資料の判断。2021 年版と番号が違うものがある（例：インジェクション A03 → A05）", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
+  s.addNotes("最初に OWASP とは何かを一言で言うと、ソフトウェアのセキュリティを良くするための非営利の国際コミュニティです。成果は誰でも無料で使えて、その代表が今日使う Top 10 です。Web アプリの弱点の代表的な一覧が OWASP Top 10 で、2025年版が最新です。開発会社や診断会社とも通じる共通の言葉なので、今日の話がこの一覧のどれに当たるかを並べました。公開 API の認可は A01、設定ファイルの露出や版の表示は A02、パッチの遅れは古い部品を使い続けることなので A03、ワンタイムパスワードの平文保存は A04、SQL インジェクションの試行は A05、多要素認証の回避は A07、偵察に気づけないことは A09 です。右は、AI を使うアプリ向けの OWASP Top 10 for LLM です。6番の自社の AI 利用は、権限の渡しすぎの LLM06 と、メモリの汚染の LLM04 に、7番の AI 診断のうのみは誤った情報の LLM09 に当たります。プロンプトインジェクションの LLM01 は今日の7項目には入っていませんが、自社の AI を社外の人に使わせるなら最初に確かめる項目なので参考に載せました。設定ファイルの平文の API キーは、AI 特有というより設定の不備なので、Web 側の A02 の話として扱っています。日本語の名前は私の意訳で、対応づけも公式のものではありません。2021年版とは番号が変わったものがある点にも注意してください。");
 
   // ===== 18 CISSP (8 domains, reference) =====
   s = content(SEC.fw, "参考：CISSP の8分野で見ると（セキュリティ担当向け）");
@@ -628,8 +631,8 @@ async function icon(name, color, size = 256) {
 
   // ===== 21 References =====
   s = content(SEC.end, "出典一覧");
-  const refRows = [["資料", "この資料で使った所", "URL"], ["IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）", "15枚目（順位・3位の中身）", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」", "15枚目（6か条・自社診断）", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA「サプライチェーン強化に向けたセキュリティ対策評価制度（SCS評価制度）」", "16枚目（★3・★4）", "https://www.ipa.go.jp/security/scs/details.html"], ["IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）", "19枚目（48.0%・5.8日など）", "IPA 公式サイト参照"], ["IPA プレスリリース「2024年度中小企業等実態調査結果」速報版（2025-02-14）", "19枚目（同上）", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["IPA「SECURITY ACTION」（中小企業の自己宣言制度）", "19枚目（次の一歩）", "https://www.ipa.go.jp/security/security-action/"], ["OWASP Top 10:2025", "17枚目", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "17枚目", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2「CISSP Certification Exam Outline」（2024-04-15 から）", "18枚目（8分野）", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート", "3〜11枚目（各スライドに出典名）", "リポジトリの調査メモ（security-scan/）に URL"], ["ai-agent-attack-defense リポジトリ（防御プレイブック・検知ルール R35 ほか）", "全体", "github.com/w-index-m/ai-agent-attack-defense"]];
-  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 7.5, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.0, w: 9.0, colW: [4.55, 1.5, 2.95], rowH: 0.27, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
+  const refRows = [["資料", "この資料で使った所", "URL"], ["IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）", "15枚目（順位・3位の中身）", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」", "15枚目（6か条・自社診断）", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA「サプライチェーン強化に向けたセキュリティ対策評価制度（SCS評価制度）」", "16枚目（★3・★4）", "https://www.ipa.go.jp/security/scs/details.html"], ["IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）", "19枚目（48.0%・5.8日など）", "IPA 公式サイト参照"], ["IPA プレスリリース「2024年度中小企業等実態調査結果」速報版（2025-02-14）", "19枚目（同上）", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["IPA「SECURITY ACTION」（中小企業の自己宣言制度）", "19枚目（次の一歩）", "https://www.ipa.go.jp/security/security-action/"], ["OWASP（団体）と OWASP Top 10:2025", "17枚目", "https://owasp.org ／ https://owasp.org/www-project-top-ten/ ／ https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "17枚目", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2「CISSP Certification Exam Outline」（2024-04-15 から）", "18枚目（8分野）", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート", "3〜11枚目（各スライドに出典名）", "リポジトリの調査メモ（security-scan/）に URL"], ["ai-agent-attack-defense リポジトリ（防御プレイブック・検知ルール R35 ほか）", "全体", "github.com/w-index-m/ai-agent-attack-defense"]];
+  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 7.5, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.0, w: 9.0, colW: [4.25, 1.75, 3.0], rowH: 0.27, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
   txt(s, "引用は要約・意訳で、原文のままではない（各資料を基に作成）。対応づけ（どの項目に当たるか）はこの資料の判断", { x: 0.5, y: 5.06, w: 9.0, h: 0.18, fontSize: 7.5, color: C.accent5 });
   s.addNotes("この資料で使った出典の一覧です。IPA の資料は、要約や意訳をしているので「を基に作成」としています。OWASP と CISSP は分類と名前だけを使い、どの項目に当たるかは私の判断です。背景のレポートの URL は、リポジトリの security-scan フォルダの調査メモに載せています。");
 

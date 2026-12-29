@@ -176,6 +176,10 @@ IPA「中小企業の情報セキュリティ対策ガイドライン」<https:/
 
 ## 9. OWASP の観点で見ると:Web と AI の Top 10
 
+**OWASP とは:** ソフトウェア(特に Web やアプリ)のセキュリティを良くするための非営利の国際コミュニティ
+(Open Worldwide Application Security Project、旧称 Open Web Application Security Project)。成果は誰でも無料で使え、
+代表的な弱点をまとめた「Top 10」が広く使われています。
+
 開発会社や診断会社とも通じる共通の言葉です。番号と名前は OWASP の公式の分類(日本語は意訳)、どの項目に当たるかはこの資料での対応づけです。
 
 **OWASP Top 10:2025(Web アプリ)**
@@ -202,7 +206,7 @@ IPA「中小企業の情報セキュリティ対策ガイドライン」<https:/
 2021 年版とは番号が違うものがある(例:インジェクションは A03 → A05、古い部品は A06 → A03 に広がった)。
 設定ファイルの平文の API キーは、AI 特有というより設定の不備なので A02 として扱った。
 
-出典:OWASP Top 10:2025 <https://owasp.org/Top10/2025/>、OWASP Top 10 for LLM Applications 2025 <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/>
+出典:OWASP <https://owasp.org>、OWASP Top 10 <https://owasp.org/www-project-top-ten/>、OWASP Top 10:2025 <https://owasp.org/Top10/2025/>、OWASP Top 10 for LLM Applications 2025 <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/>
 
 ## 10. 参考:CISSP の8分野で見ると(セキュリティ担当向け)
 
@@ -273,7 +277,7 @@ IPA プレスリリース「2024年度中小企業等実態調査結果」速報
 | IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書(2025年5月) | 11章(48.0%・5.8日など) | IPA 公式サイト参照 |
 | IPA プレスリリース「2024年度中小企業等実態調査結果」速報版(2025-02-14) | 11章(同上) | <https://www.ipa.go.jp/pressrelease/2024/press20250214.html> |
 | IPA「SECURITY ACTION」(中小企業の自己宣言制度) | 11章(次の一歩) | <https://www.ipa.go.jp/security/security-action/> |
-| OWASP Top 10:2025 | 9章 | <https://owasp.org/Top10/2025/> |
+| OWASP(団体)と OWASP Top 10:2025 | 9章 | <https://owasp.org>、<https://owasp.org/www-project-top-ten/>、<https://owasp.org/Top10/2025/> |
 | OWASP Top 10 for LLM Applications 2025 | 9章 | <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/> |
 | ISC2「CISSP Certification Exam Outline」(2024-04-15 から) | 10章(8分野) | <https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline> |
 | Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート | 2〜6章(本文に出典名) | リポジトリの調査メモ(`security-scan/`)に URL |
