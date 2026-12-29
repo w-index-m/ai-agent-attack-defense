@@ -2,7 +2,7 @@
 
 Seven things to watch and R35 port scan detection, with mappings to IPA, OWASP and CISSP
 
-This is the Markdown edition of the talk [`ai-era-attack-defense_EN.pptx`](ai-era-attack-defense_EN.pptx) (20 slides).
+This is the Markdown edition of the talk [`ai-era-attack-defense_EN.pptx`](ai-era-attack-defense_EN.pptx) (21 slides).
 Japanese edition: [`ai-era-attack-defense.md`](ai-era-attack-defense.md). The material comes from this repository's
 research notes (`security-scan/defense-playbook.en.md` and others). No attack procedures are covered.
 
@@ -155,6 +155,25 @@ and vulnerabilities in AI itself, among others. These match items 6 and 7.
 Based on IPA "Information Security 10 Major Threats 2026" (incl. the organizations explainer) <https://www.ipa.go.jp/security/10threats/10threats2026.html>
 and IPA "Information Security Guidelines for SMEs" <https://www.ipa.go.jp/security/guide/sme/about.html> (summarized and translated by us).
 
+### #2 Supply chain: Japan's SCS evaluation scheme (★3, ★4)
+
+A buyer shows a supplier the level (stars) it needs, encourages the measures and checks how they are done. Suppliers no longer answer a
+different checklist for every customer, and the scheme is expected to help small and medium businesses most. If customers ask you for security measures, ★3 is the floor.
+
+| | ★3 | ★4 |
+|---|---|---|
+| Attacks assumed | Common attacks on widely known flaws | Attacks whose supply stoppage would hit partners hard |
+| Positioning | The minimum for every company | The standard to aim for |
+| Requirements | 26 | 43 |
+| Valid for | 1 year | 3 years |
+| How assessed | Self-assessment checked by an expert | Third-party (on-site audit, vulnerability testing) |
+
+- The seven categories (governance, supplier management, risk identification, protection, detection, incident response, incident recovery) map to the six NIST CSF functions (govern, identify, protect, detect, respond, recover).
+- Applications for ★3 and ★4 are planned to open in March 2027. ★5 is under consideration. Higher levels include lower ones, but ★3 is not a prerequisite for ★4.
+- The SCS security experts who check ★3 and assess ★4 must hold a credential such as CISSP.
+
+Based on IPA "Supply chain security evaluation scheme (SCS evaluation scheme)" <https://www.ipa.go.jp/security/scs/details.html> (summarized and translated by us).
+
 ## 9. Through the OWASP lens: the Web and AI Top 10s
 
 A shared vocabulary with development and testing vendors. IDs and names are OWASP's official categories; which item each one matches is this deck's own mapping.
@@ -250,6 +269,7 @@ Based on IPA "SECURITY ACTION" <https://www.ipa.go.jp/security/security-action/>
 |---|---|---|
 | IPA "Information Security 10 Major Threats 2026" (incl. the organizations explainer) | Section 8 (ranking, #3 contents) | <https://www.ipa.go.jp/security/10threats/10threats2026.html> |
 | IPA "Information Security Guidelines for SMEs", v4.0 | Section 8 (basic rules, self-check) | <https://www.ipa.go.jp/security/guide/sme/about.html> |
+| IPA "Supply chain security evaluation scheme (SCS evaluation scheme)" | Section 8 (★3, ★4) | <https://www.ipa.go.jp/security/scs/details.html> |
 | IPA "2024 survey of information security measures at SMEs" report (May 2025) | Section 11 (48.0%, 5.8 days, etc.) | See IPA's official site |
 | IPA press release on the 2024 SME survey, preliminary results (2025-02-14) | Section 11 (same) | <https://www.ipa.go.jp/pressrelease/2024/press20250214.html> |
 | IPA "SECURITY ACTION" (SME self-declaration scheme) | Section 11 (next step) | <https://www.ipa.go.jp/security/security-action/> |

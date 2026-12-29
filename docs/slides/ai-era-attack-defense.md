@@ -2,7 +2,7 @@
 
 民間企業が注意する7項目と、ポートスキャン検知 R35 ／ IPA・OWASP・CISSP との対応つき
 
-発表用スライド [`ai-era-attack-defense.pptx`](ai-era-attack-defense.pptx)(20枚)の Markdown 版です。英語版は
+発表用スライド [`ai-era-attack-defense.pptx`](ai-era-attack-defense.pptx)(21枚)の Markdown 版です。英語版は
 [`ai-era-attack-defense_EN.md`](ai-era-attack-defense_EN.md)。材料はこのリポジトリの調査記録
 (`security-scan/defense-playbook.ja.md` ほか)で、攻撃の手順は扱いません。
 
@@ -155,6 +155,25 @@ flowchart LR
 出典:IPA「情報セキュリティ10大脅威 2026」(組織編 解説書を含む)<https://www.ipa.go.jp/security/10threats/10threats2026.html>、
 IPA「中小企業の情報セキュリティ対策ガイドライン」<https://www.ipa.go.jp/security/guide/sme/about.html> を基に作成。
 
+### 2位 サプライチェーン:国の SCS評価制度(★3・★4)
+
+委託元が委託先に、満たしてほしい段階(★)を示し、対策を促して実施状況を確かめる制度です。委託先は取引先ごとにばらばらな要求に
+応える負担が減り、中小企業ほど効果が大きいと想定されています。取引先から対策を求められる立場なら、★3 が最低ラインです。
+
+| | ★3 | ★4 |
+|---|---|---|
+| 想定する攻撃 | 広く知られた脆弱性を突く一般的な攻撃 | 供給停止などで取引先に大きな影響が出る攻撃 |
+| 位置づけ | 全ての企業が最低限そなえる | 標準的に目指す |
+| 要求事項 | 26件 | 43件 |
+| 有効期間 | 1年 | 3年 |
+| 評価のしかた | 自己評価を専門家が確認 | 第三者評価(実地審査・脆弱性検査) |
+
+- 7つの大分類(ガバナンスの整備・取引先管理・リスクの特定・攻撃等の防御・攻撃等の検知・インシデントへの対応・インシデントからの復旧)は、NIST CSF の6つの機能(統治・識別・防御・検知・対応・復旧)に対応する。
+- ★3・★4 の受付は 2027年3月に始まる予定。★5 は検討中。上位は下位を含むが、★3 を持っていなくても ★4 を取れる。
+- ★3 を確認し ★4 を評価する SCSセキュリティ専門家の資格要件に、CISSP などが挙がっている。
+
+出典:IPA「サプライチェーン強化に向けたセキュリティ対策評価制度(SCS評価制度)」<https://www.ipa.go.jp/security/scs/details.html> を基に作成。
+
 ## 9. OWASP の観点で見ると:Web と AI の Top 10
 
 開発会社や診断会社とも通じる共通の言葉です。番号と名前は OWASP の公式の分類(日本語は意訳)、どの項目に当たるかはこの資料での対応づけです。
@@ -250,6 +269,7 @@ IPA プレスリリース「2024年度中小企業等実態調査結果」速報
 |---|---|---|
 | IPA「情報セキュリティ10大脅威 2026」(組織編 解説書を含む) | 8章(順位・3位の中身) | <https://www.ipa.go.jp/security/10threats/10threats2026.html> |
 | IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」 | 8章(6か条・自社診断) | <https://www.ipa.go.jp/security/guide/sme/about.html> |
+| IPA「サプライチェーン強化に向けたセキュリティ対策評価制度(SCS評価制度)」 | 8章(★3・★4) | <https://www.ipa.go.jp/security/scs/details.html> |
 | IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書(2025年5月) | 11章(48.0%・5.8日など) | IPA 公式サイト参照 |
 | IPA プレスリリース「2024年度中小企業等実態調査結果」速報版(2025-02-14) | 11章(同上) | <https://www.ipa.go.jp/pressrelease/2024/press20250214.html> |
 | IPA「SECURITY ACTION」(中小企業の自己宣言制度) | 11章(次の一歩) | <https://www.ipa.go.jp/security/security-action/> |

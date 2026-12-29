@@ -481,7 +481,26 @@ async function icon(name, color, size = 256) {
   txt(s, "出典：IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）https://www.ipa.go.jp/security/10threats/10threats2026.html、IPA「中小企業の情報セキュリティ対策ガイドライン」https://www.ipa.go.jp/security/guide/sme/about.html を基に作成。「—」はこの資料で扱っていない脅威。項目との対応はこの資料の判断。IPA は、順位は対策の優先順位ではないとしている", { x: 0.5, y: 4.72, w: 9.0, h: 0.45, fontSize: 8, color: C.accent5 });
   s.addNotes("国内の企業にいちばん通じやすいのは、IPA が毎年出している情報セキュリティ10大脅威です。2026年の組織向けの順位に、この資料の7項目を並べました。注目は3位で、AI の利用をめぐるサイバーリスクが今年初めて選ばれました。これは、自社の AI 利用を見直す6番と、AI 診断をうのみにしない7番に当たります。1位のランサム攻撃は、外から見える面を閉じ、パッチを早く当て、偵察に気づくことで入口を減らせます。ただし地政学的リスク、内部不正、DDoS、ビジネスメール詐欺は、この資料では扱っていないので、「—」としています。右下は、IPA の中小企業向けガイドラインの第4.0版です。6か条に「バックアップを取ろう」が加わり、5分でできる自社診断には、外部から内部への不要な通信の遮断と、ウェブサイトの安全な運用が加わりました。どちらもこの資料の内容と同じ方向です。なお IPA は、順位は対策の優先順位ではなく、自社の環境に照らして決めるよう書いています。解説書では3位の中身として、許可のない AI の業務利用、つまりシャドーAI、生成結果を確かめずに使うこと、AI そのものの脆弱性を挙げています。順位と脅威の名前は IPA の資料から、対応づけは私の判断です。");
 
-  // ===== 16 OWASP (Web + LLM) =====
+  // ===== 16 SCS evaluation scheme =====
+  s = content(SEC.fw, "2位 サプライチェーン：国の SCS評価制度（★3・★4）");
+  card(s, 0.5, 1.08, 3.0, 2.55, C.background2, "scs what card");
+  txt(s, "どんな制度か", { x: 0.66, y: 1.14, w: 2.7, h: 0.32, fontSize: 12, bold: true, color: C.text2, valign: "middle" });
+  txt(s, bl(["委託元が委託先に段階（★）を示し、対策を促して実施状況を確かめる", "委託先は、取引先ごとにばらばらな要求に応える負担が減る", "中小企業ほど効果が大きいと想定されている", "取引先から対策を求められる立場なら、★3 が最低ライン"]), { x: 0.66, y: 1.5, w: 2.75, h: 2.05, fontSize: 10, paraSpaceAfter: 4 });
+  const scsRows = [["", "★3", "★4"], ["想定する攻撃", "広く知られた脆弱性を突く一般的な攻撃", "供給停止などで取引先に大きな影響が出る攻撃"], ["位置づけ", "全ての企業が最低限そなえる", "標準的に目指す"], ["要求事項", "26件", "43件"], ["有効期間", "1年", "3年"], ["評価のしかた", "自己評価を専門家が確認", "第三者評価（実地審査・脆弱性検査）"]];
+  s.addTable(scsRows.map((r, i) => r.map((t, j) => i === 0 ? th(t) : (i % 2 ? td : tdz)(t, { fontSize: 9.5, bold: j === 0, color: C.text2, align: j > 0 && i >= 3 && i <= 4 ? "center" : "left" }))), { x: 3.7, y: 1.08, w: 5.8, colW: [1.3, 2.25, 2.25], rowH: 0.42, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "scs table" });
+  txt(s, "7つの大分類（NIST CSF の6機能に対応）", { x: 0.5, y: 3.74, w: 6.2, h: 0.28, fontSize: 10.5, bold: true, color: C.text2, valign: "middle" });
+  ["ガバナンスの整備", "取引先管理", "リスクの特定", "攻撃等の防御", "攻撃等の検知", "インシデントへの対応", "インシデントからの復旧"].forEach((t, i) => {
+    const x = 0.5 + i * 0.89;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 4.06, w: 0.84, h: 0.46, fill: { color: C.accent3 }, line: { color: C.accent3 }, rectRadius: 0.06, objectName: "scs category" });
+    txt(s, t, { x, y: 4.06, w: 0.84, h: 0.46, fontSize: 8, bold: true, color: C.background1, align: "center", valign: "middle" });
+  });
+  card(s, 6.85, 3.74, 2.65, 0.78, C.text2, "scs schedule");
+  txt(s, "2027年3月\n★3・★4 受付開始", { x: 6.95, y: 3.76, w: 2.45, h: 0.74, fontSize: 12, bold: true, color: C.accent2, align: "center", valign: "middle" });
+  txt(s, "★5 は検討中。上位は下位を含むが、★3 を持っていなくても ★4 を取れる。★3 を確認し ★4 を評価する専門家の資格要件に CISSP などがある", { x: 0.5, y: 4.58, w: 9.0, h: 0.3, fontSize: 9, color: C.text1 });
+  txt(s, "出典：IPA「サプライチェーン強化に向けたセキュリティ対策評価制度（SCS評価制度）」https://www.ipa.go.jp/security/scs/details.html を基に作成", { x: 0.5, y: 4.92, w: 9.0, h: 0.25, fontSize: 8, color: C.accent5 });
+  s.addNotes("10大脅威の2位、サプライチェーンや委託先を狙った攻撃に対して、国が用意しているのが SCS評価制度です。委託元が委託先に、満たしてほしい段階を星の数で示し、対策を促して実施状況を確かめる、という使い方を想定しています。委託先にとっては、取引先ごとにばらばらだった要求が一つの物差しにそろうので、負担が減ります。星3つは、広く知られた脆弱性を突く一般的な攻撃を想定した、全ての企業が最低限そなえる段階で、要求事項は26件、有効期間は1年、評価は自己評価を専門家が確認する形です。星4つは、止まると取引先に大きな影響が出る企業が標準的に目指す段階で、要求事項は43件、有効期間は3年、実地審査と脆弱性検査を含む第三者評価です。星5つは検討中です。7つの大分類は NIST のサイバーセキュリティフレームワークの6つの機能に対応しています。受付は2027年3月に始まる予定です。なお、星3つを確認し星4つを評価する専門家の資格要件には、CISSP なども挙がっています。内容は IPA のページを基に、私が要約しています。");
+
+  // ===== 17 OWASP (Web + LLM) =====
   s = content(SEC.fw, "OWASP の観点で見ると：Web と AI の Top 10");
   card(s, 0.5, 1.12, 5.2, 3.55, C.background2, "owasp web card");
   txt(s, "OWASP Top 10:2025（Web アプリ）", { x: 0.68, y: 1.2, w: 4.9, h: 0.38, fontSize: 12.5, bold: true, color: C.text2, valign: "middle" });
@@ -519,7 +538,7 @@ async function icon(name, color, size = 256) {
   txt(s, "出典：OWASP Top 10:2025、OWASP Top 10 for LLM Applications 2025（番号と名前は公式の分類、日本語は意訳）。どの項目に当たるかはこの資料での対応づけ。2021 年版とは番号が違うものがある（例：インジェクションは A03 → A05）", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
   s.addNotes("Web アプリの弱点の代表的な一覧が OWASP Top 10 で、2025年版が最新です。開発会社や診断会社とも通じる共通の言葉なので、今日の話がこの一覧のどれに当たるかを並べました。公開 API の認可は A01、設定ファイルの露出や版の表示は A02、パッチの遅れは古い部品を使い続けることなので A03、ワンタイムパスワードの平文保存は A04、SQL インジェクションの試行は A05、多要素認証の回避は A07、偵察に気づけないことは A09 です。右は、AI を使うアプリ向けの OWASP Top 10 for LLM です。6番の自社の AI 利用は、権限の渡しすぎの LLM06 と、メモリの汚染の LLM04 に、7番の AI 診断のうのみは誤った情報の LLM09 に当たります。プロンプトインジェクションの LLM01 は今日の7項目には入っていませんが、自社の AI を社外の人に使わせるなら最初に確かめる項目なので参考に載せました。設定ファイルの平文の API キーは、AI 特有というより設定の不備なので、Web 側の A02 の話として扱っています。日本語の名前は私の意訳で、対応づけも公式のものではありません。2021年版とは番号が変わったものがある点にも注意してください。");
 
-  // ===== 17 CISSP (8 domains, reference) =====
+  // ===== 18 CISSP (8 domains, reference) =====
   s = content(SEC.fw, "参考：CISSP の8分野で見ると（セキュリティ担当向け）");
   const IC = { 1: C.accent1, 2: C.accent1, 3: C.accent2, 4: C.accent2, 5: C.accent3, 6: "4F7CAC", 7: "4F7CAC", R35: C.text2 };
   const doms = [
@@ -549,7 +568,7 @@ async function icon(name, color, size = 256) {
   txt(s, "出典：ISC2「CISSP Certification Exam Outline」（2024-04-15 から、分野名は意訳）。白い丸の数字は CISSP の8分野、色の札は7項目と R35 の番号。1つの対策が複数の分野にまたがる。対応づけはこの資料での整理で、公式の対応表ではない", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
   s.addNotes("これは参考の1枚で、主にセキュリティ担当や CISO の方向けです。セキュリティの資格 CISSP では、守りを8つの分野に分けて考えます。今日の7項目と R35 がどの分野の守りかを並べました。たとえば、パッチを早く当てる2番は、どの順で直すかを決めるリスク管理と、日々のセキュリティ運用の両方に入ります。管理画面の隔離と多要素認証の3番は、ネットワークと、ID とアクセス管理にまたがります。AI 診断をうのみにしない7番は、評価とテストの話です。8分野のどこかが空いていないかを見ると、抜けている対策に気づけます。この対応づけは私の整理で、ISC2 の公式の対応表ではありません。");
 
-  // ===== 18 First week =====
+  // ===== 19 First week =====
   pres.addSection({ title: SEC.end });
   s = content(SEC.end, "最初の1週間でやること");
   const wk = [
@@ -580,7 +599,7 @@ async function icon(name, color, size = 256) {
   txt(s, [{ text: "次の一歩　", options: { bold: true, color: C.accent3 } }, { text: "6か条と「5分でできる！自社診断」で点検し、IPA の SECURITY ACTION（一つ星・二つ星）で自己宣言。補助金で加点の例も", options: { color: C.text2 } }], { x: 0.62, y: 4.71, w: 8.8, h: 0.27, fontSize: 8.5, valign: "middle" });
   s.addNotes("防御プレイブックの、最初の1週間でやることの優先順です。露出の確認と秘密情報の棚卸しから始め、サーバー系からの外向き通信と IAM を絞り、検知はアラートだけで入れ、最後に実際に復旧できるかを試します。プレイブックのこの節では、検知は足場を取られた後に効く R1・R4・R2 を先に挙げています。今日お話しした R35 と R3 は、7項目の5番として、外から届く面のログを持っている会社なら並行して入れられます。 下の2つの数字は、IPA が全国の中小企業4191社に聞いた2024年度の実態調査からです。不正アクセスを受けた企業の約半分が、パッチを当てていない脆弱性を突かれていました。復旧には平均で5.8日かかり、取引先に影響が出た企業は約7割です。2番目の「早く直す」と、6番目の「戻せるか試す」が、数字の上でも効くところだと言えます。 その先の一歩として、IPA の SECURITY ACTION があります。中小企業が自分で情報セキュリティ対策に取り組むことを宣言する制度で、一つ星と二つ星があります。6か条と5分でできる自社診断で点検してから宣言すると、ロゴマークが使えます。埼玉県の補助金のように、審査で加点になる例もあります。");
 
-  // ===== 19 Summary + limits (dark) =====
+  // ===== 20 Summary + limits (dark) =====
   s = pres.addSlide({ sectionTitle: SEC.end });
   s.background = { color: HEX.dk2 };
   txt(s, "まとめ", { x: 0.5, y: 0.35, w: 9.0, h: 0.6, fontSize: 26, bold: true, color: C.background1, valign: "middle" });
@@ -607,11 +626,11 @@ async function icon(name, color, size = 256) {
   txt(s, "資料の元: github.com/w-index-m/ai-agent-attack-defense（security-scan/defense-playbook.ja.md ほか）", { x: 0.5, y: 4.9, w: 9.0, h: 0.35, fontSize: 10, color: C.background2 });
   s.addNotes("まとめです。手口は同じで、速さと規模が変わった。だから外から見える面を減らし、境界の機器から早く直し、偵察に気づく。そして自社の AI も守る対象で、その判定は人が確かめる。右は、この資料の限界です。優先順位の付け方には推測が入っていること、レポートの数字は独立に確かめていないこと、R35 は実機のログではまだ試していないこと、IPA の10大脅威や OWASP、CISSP との対応づけは私の整理で公式の対応表ではないこと、を明記しておきます。");
 
-  // ===== 20 References =====
+  // ===== 21 References =====
   s = content(SEC.end, "出典一覧");
-  const refRows = [["資料", "この資料で使った所", "URL"], ["IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）", "15枚目（順位・3位の中身）", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」", "15枚目（6か条・自社診断）", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）", "18枚目（48.0%・5.8日など）", "IPA 公式サイト参照"], ["IPA プレスリリース「2024年度中小企業等実態調査結果」速報版（2025-02-14）", "18枚目（同上）", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["IPA「SECURITY ACTION」（中小企業の自己宣言制度）", "18枚目（次の一歩）", "https://www.ipa.go.jp/security/security-action/"], ["OWASP Top 10:2025", "16枚目", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "16枚目", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2「CISSP Certification Exam Outline」（2024-04-15 から）", "17枚目（8分野）", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート", "3〜11枚目（各スライドに出典名）", "リポジトリの調査メモ（security-scan/）に URL"], ["ai-agent-attack-defense リポジトリ（防御プレイブック・検知ルール R35 ほか）", "全体", "github.com/w-index-m/ai-agent-attack-defense"]];
-  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 8, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.05, w: 9.0, colW: [4.25, 1.65, 3.1], rowH: 0.31, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
-  txt(s, "引用は要約・意訳で、原文のままではない（各資料を基に作成）。対応づけ（どの項目に当たるか）はこの資料の判断", { x: 0.5, y: 5.03, w: 9.0, h: 0.2, fontSize: 8, color: C.accent5 });
+  const refRows = [["資料", "この資料で使った所", "URL"], ["IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）", "15枚目（順位・3位の中身）", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」", "15枚目（6か条・自社診断）", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA「サプライチェーン強化に向けたセキュリティ対策評価制度（SCS評価制度）」", "16枚目（★3・★4）", "https://www.ipa.go.jp/security/scs/details.html"], ["IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）", "19枚目（48.0%・5.8日など）", "IPA 公式サイト参照"], ["IPA プレスリリース「2024年度中小企業等実態調査結果」速報版（2025-02-14）", "19枚目（同上）", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["IPA「SECURITY ACTION」（中小企業の自己宣言制度）", "19枚目（次の一歩）", "https://www.ipa.go.jp/security/security-action/"], ["OWASP Top 10:2025", "17枚目", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "17枚目", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2「CISSP Certification Exam Outline」（2024-04-15 から）", "18枚目（8分野）", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート", "3〜11枚目（各スライドに出典名）", "リポジトリの調査メモ（security-scan/）に URL"], ["ai-agent-attack-defense リポジトリ（防御プレイブック・検知ルール R35 ほか）", "全体", "github.com/w-index-m/ai-agent-attack-defense"]];
+  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 7.5, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.0, w: 9.0, colW: [4.55, 1.5, 2.95], rowH: 0.27, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
+  txt(s, "引用は要約・意訳で、原文のままではない（各資料を基に作成）。対応づけ（どの項目に当たるか）はこの資料の判断", { x: 0.5, y: 5.06, w: 9.0, h: 0.18, fontSize: 7.5, color: C.accent5 });
   s.addNotes("この資料で使った出典の一覧です。IPA の資料は、要約や意訳をしているので「を基に作成」としています。OWASP と CISSP は分類と名前だけを使い、どの項目に当たるかは私の判断です。背景のレポートの URL は、リポジトリの security-scan フォルダの調査メモに載せています。");
 
   await pres.writeFile({ fileName: OUT });
