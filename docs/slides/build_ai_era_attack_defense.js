@@ -88,7 +88,7 @@ async function icon(name, color, size = 256) {
   const th = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 }, fontSize: 11, valign: "middle" } });
   const td = (t, o = {}) => ({ text: t, options: Object.assign({ fontSize: 10.5, color: C.text1, fill: { color: C.background1 }, valign: "middle" }, o) });
   const tdz = (t, o = {}) => td(t, Object.assign({ fill: { color: C.background2 } }, o));
-  const SEC = { bg: "背景：何が変わったか", seven: "民間企業が注意する7項目", r35: "R35：ポートスキャン検知", end: "まとめ" };
+  const SEC = { bg: "背景：何が変わったか", seven: "民間企業が注意する7項目", r35: "R35：ポートスキャン検知", fw: "IPA・OWASP・CISSP との対応", end: "まとめ" };
 
   // ===== 1 Title =====
   pres.addSection({ title: SEC.bg });
@@ -438,7 +438,118 @@ async function icon(name, color, size = 256) {
   });
   s.addNotes("入れるときの注意です。自社の定期スキャナや監視ツール、NAT ゲートウェイやロードバランサーのように、正当に多くのポートへつなぐ送信元は同じ形になるので、許可リストか閾値の調整が必要です。いきなり自動遮断にすると自社のサービスを止めかねないので、アラートだけから始めます。確かめた範囲も正直に言うと、検証は合成ログまでで、実機のファイアウォールのログではまだ試していません。送信元を分散したゆっくりしたスキャンが見えにくいという点は、ルールの作りからの推測です。");
 
-  // ===== 15 First week =====
+  // ===== 15 IPA 10 threats 2026 =====
+  pres.addSection({ title: SEC.fw });
+  s = content(SEC.fw, "IPA「10大脅威 2026」と、この資料の7項目");
+  const IPC = { 1: C.accent1, 2: C.accent1, 3: C.accent2, 4: C.accent2, 5: C.accent3, 6: "4F7CAC", 7: "4F7CAC" };
+  card(s, 0.5, 1.08, 5.75, 3.6, C.background2, "ipa list card");
+  txt(s, "情報セキュリティ10大脅威 2026［組織］", { x: 0.66, y: 1.13, w: 4.4, h: 0.32, fontSize: 11.5, bold: true, color: C.text2, valign: "middle" });
+  txt(s, "関係する項目", { x: 5.0, y: 1.13, w: 1.15, h: 0.32, fontSize: 9.5, bold: true, color: C.accent5, valign: "middle", align: "center" });
+  const ipa = [
+    [1, "ランサム攻撃による被害", [1, 2, 5]],
+    [2, "サプライチェーンや委託先を狙った攻撃", [2]],
+    [3, "AIの利用をめぐるサイバーリスク（初選出）", [6, 7]],
+    [4, "システムの脆弱性を悪用した攻撃", [1, 2]],
+    [5, "機密情報を狙った標的型攻撃", [4, 5]],
+    [6, "地政学的リスクに起因するサイバー攻撃", []],
+    [7, "内部不正による情報漏えい等", []],
+    [8, "リモートワーク等の環境や仕組みを狙った攻撃", [2, 3]],
+    [9, "DDoS攻撃（分散型サービス妨害攻撃）", []],
+    [10, "ビジネスメール詐欺", []],
+  ];
+  ipa.forEach(([n, t, items], i) => {
+    const y = 1.5 + i * 0.315;
+    const hl = n === 3;
+    if (hl) s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: y - 0.01, w: 5.55, h: 0.31, fill: { color: C.background1 }, line: { color: C.accent2, width: 1.25 }, rectRadius: 0.05, objectName: "ipa highlight" });
+    s.addShape(pres.shapes.OVAL, { x: 0.68, y: y + 0.02, w: 0.26, h: 0.26, fill: { color: C.text2 }, line: { color: C.text2 }, objectName: "ipa rank" });
+    txt(s, String(n), { x: 0.68, y: y + 0.02, w: 0.26, h: 0.26, fontSize: 9, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, t, { x: 1.04, y, w: 3.95, h: 0.3, fontSize: 10, bold: hl, color: C.text2, valign: "middle" });
+    if (!items.length) txt(s, "—", { x: 5.0, y, w: 1.15, h: 0.3, fontSize: 10, color: C.accent5, align: "center", valign: "middle" });
+    items.forEach((it, j) => {
+      const cx = 5.05 + j * 0.36;
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: cx, y: y + 0.04, w: 0.3, h: 0.23, fill: { color: IPC[it] }, line: { color: IPC[it] }, rectRadius: 0.06, objectName: "item chip" });
+      txt(s, String(it), { x: cx, y: y + 0.04, w: 0.3, h: 0.23, fontSize: 9, bold: true, color: it === 5 ? C.text2 : C.background1, align: "center", valign: "middle" });
+    });
+  });
+  card(s, 6.45, 1.08, 3.05, 1.68, C.text2, "ipa ai callout");
+  circleIcon(s, "brain", 6.6, 1.2, 0.45, C.accent2);
+  txt(s, "3位に AI が初めて入った", { x: 7.15, y: 1.17, w: 2.25, h: 0.5, fontSize: 12, bold: true, color: C.background1, valign: "middle" });
+  txt(s, "この資料の6・7に当たる。IPA は、許可のない AI の業務利用（シャドーAI）、生成結果のうのみ（ハルシネーション）、AI 自体の脆弱性を挙げている", { x: 6.6, y: 1.72, w: 2.8, h: 0.98, fontSize: 10, color: C.accent6 });
+  card(s, 6.45, 2.9, 3.05, 1.78, C.background2, "ipa sme card");
+  txt(s, "中小企業ガイドライン 第4.0版", { x: 6.6, y: 2.96, w: 2.8, h: 0.34, fontSize: 11.5, bold: true, color: C.text2, valign: "middle" });
+  txt(s, "6か条に「バックアップを取ろう!」→ 最初の1週間の6（復旧を確かめる）。自社診断に「外部から内部への不要な通信の遮断」「ウェブサイトの安全な運用」→ 項目1・2", { x: 6.6, y: 3.32, w: 2.8, h: 1.3, fontSize: 9.5, color: C.text1 });
+  txt(s, "出典：IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）https://www.ipa.go.jp/security/10threats/10threats2026.html、IPA「中小企業の情報セキュリティ対策ガイドライン」https://www.ipa.go.jp/security/guide/sme/about.html を基に作成。「—」はこの資料で扱っていない脅威。項目との対応はこの資料の判断。IPA は、順位は対策の優先順位ではないとしている", { x: 0.5, y: 4.72, w: 9.0, h: 0.45, fontSize: 8, color: C.accent5 });
+  s.addNotes("国内の企業にいちばん通じやすいのは、IPA が毎年出している情報セキュリティ10大脅威です。2026年の組織向けの順位に、この資料の7項目を並べました。注目は3位で、AI の利用をめぐるサイバーリスクが今年初めて選ばれました。これは、自社の AI 利用を見直す6番と、AI 診断をうのみにしない7番に当たります。1位のランサム攻撃は、外から見える面を閉じ、パッチを早く当て、偵察に気づくことで入口を減らせます。ただし地政学的リスク、内部不正、DDoS、ビジネスメール詐欺は、この資料では扱っていないので、「—」としています。右下は、IPA の中小企業向けガイドラインの第4.0版です。6か条に「バックアップを取ろう」が加わり、5分でできる自社診断には、外部から内部への不要な通信の遮断と、ウェブサイトの安全な運用が加わりました。どちらもこの資料の内容と同じ方向です。なお IPA は、順位は対策の優先順位ではなく、自社の環境に照らして決めるよう書いています。解説書では3位の中身として、許可のない AI の業務利用、つまりシャドーAI、生成結果を確かめずに使うこと、AI そのものの脆弱性を挙げています。順位と脅威の名前は IPA の資料から、対応づけは私の判断です。");
+
+  // ===== 16 OWASP (Web + LLM) =====
+  s = content(SEC.fw, "OWASP の観点で見ると：Web と AI の Top 10");
+  card(s, 0.5, 1.12, 5.2, 3.55, C.background2, "owasp web card");
+  txt(s, "OWASP Top 10:2025（Web アプリ）", { x: 0.68, y: 1.2, w: 4.9, h: 0.38, fontSize: 12.5, bold: true, color: C.text2, valign: "middle" });
+  const web = [
+    ["A01", "アクセス制御の不備", "公開 API の認可・管理画面（項目3）"],
+    ["A02", "設定の不備", "版の表示・.env・平文の鍵（項目4・6）"],
+    ["A03", "供給網の失敗", "古い部品のまま＝パッチの遅れ（項目2）"],
+    ["A04", "暗号の失敗", "使い捨てパスワードの平文保存（項目3）"],
+    ["A05", "インジェクション", "SQL インジェクションの試行（4枚目）"],
+    ["A07", "認証の失敗", "多要素認証を回避される（項目3）"],
+    ["A09", "ログとアラートの失敗", "偵察に気づけない → R35・R3（項目5）"],
+  ];
+  web.forEach(([id, h, b], i) => {
+    const y = 1.65 + i * 0.42;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fill: { color: C.accent1 }, line: { color: C.accent1 }, rectRadius: 0.08, objectName: "owasp id " + id });
+    txt(s, id, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, h, { x: 1.42, y, w: 1.55, h: 0.38, fontSize: 10.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: 2.95, y, w: 2.68, h: 0.38, fontSize: 9, color: C.text1, valign: "middle" });
+  });
+  card(s, 5.9, 1.12, 3.6, 3.55, C.text2, "owasp llm card");
+  txt(s, "OWASP Top 10 for LLM 2025（AI）", { x: 6.08, y: 1.2, w: 3.3, h: 0.38, fontSize: 12.5, bold: true, color: C.accent6, valign: "middle" });
+  const llm = [
+    ["LLM06", "過剰な権限", "エージェントに渡す権限 G1〜G6（項目6）"],
+    ["LLM04", "データとモデルの汚染", "永続メモリへの書き込み R32（項目6）"],
+    ["LLM09", "誤った情報", "AI 診断の「問題なし」をうのみにする（項目7）"],
+    ["LLM01", "プロンプトインジェクション", "参考：自社の AI を外に出すなら最初に確かめる"],
+  ];
+  llm.forEach(([id, h, b], i) => {
+    const y = 1.68 + i * 0.73;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fill: { color: "4F7CAC" }, line: { color: "4F7CAC" }, rectRadius: 0.08, objectName: "owasp id " + id });
+    txt(s, id, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, h, { x: 6.98, y, w: 2.4, h: 0.36, fontSize: 11, bold: true, color: C.background1, valign: "middle" });
+    txt(s, b, { x: 6.08, y: y + 0.36, w: 3.3, h: 0.32, fontSize: 9.5, color: C.background2, valign: "middle" });
+  });
+  txt(s, "出典：OWASP Top 10:2025、OWASP Top 10 for LLM Applications 2025（番号と名前は公式の分類、日本語は意訳）。どの項目に当たるかはこの資料での対応づけ。2021 年版とは番号が違うものがある（例：インジェクションは A03 → A05）", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
+  s.addNotes("Web アプリの弱点の代表的な一覧が OWASP Top 10 で、2025年版が最新です。開発会社や診断会社とも通じる共通の言葉なので、今日の話がこの一覧のどれに当たるかを並べました。公開 API の認可は A01、設定ファイルの露出や版の表示は A02、パッチの遅れは古い部品を使い続けることなので A03、ワンタイムパスワードの平文保存は A04、SQL インジェクションの試行は A05、多要素認証の回避は A07、偵察に気づけないことは A09 です。右は、AI を使うアプリ向けの OWASP Top 10 for LLM です。6番の自社の AI 利用は、権限の渡しすぎの LLM06 と、メモリの汚染の LLM04 に、7番の AI 診断のうのみは誤った情報の LLM09 に当たります。プロンプトインジェクションの LLM01 は今日の7項目には入っていませんが、自社の AI を社外の人に使わせるなら最初に確かめる項目なので参考に載せました。設定ファイルの平文の API キーは、AI 特有というより設定の不備なので、Web 側の A02 の話として扱っています。日本語の名前は私の意訳で、対応づけも公式のものではありません。2021年版とは番号が変わったものがある点にも注意してください。");
+
+  // ===== 17 CISSP (8 domains, reference) =====
+  s = content(SEC.fw, "参考：CISSP の8分野で見ると（セキュリティ担当向け）");
+  const IC = { 1: C.accent1, 2: C.accent1, 3: C.accent2, 4: C.accent2, 5: C.accent3, 6: "4F7CAC", 7: "4F7CAC", R35: C.text2 };
+  const doms = [
+    [1, "セキュリティと\nリスク管理", "何から守り、どの順で直すかを決める", [2, 7]],
+    [2, "資産の\nセキュリティ", "何を持ち、どこに置いたかを知る", [1, 4]],
+    [3, "アーキテクチャと\nエンジニアリング", "守りやすい形に作る（隔離・AI の組み込み方）", [3, 6]],
+    [4, "通信と\nネットワーク", "外から届く経路を絞り、ログを取る", [1, 3, "R35"]],
+    [5, "ID と\nアクセス管理", "誰が何をできるか（多要素認証・最小権限）", [3, 6]],
+    [6, "評価と\nテスト", "点検し、結果を人が確かめる", [1, 7, "R35"]],
+    [7, "セキュリティ\n運用", "パッチ・監視・異常への対応", [2, 5, "R35"]],
+    [8, "ソフトウェア\n開発", "コードと設定に秘密や穴を残さない", [4, 6]],
+  ];
+  doms.forEach(([n, h, b, items], i) => {
+    const colN = i % 4, rowN = Math.floor(i / 4);
+    const x = 0.5 + colN * 2.3, y = 1.12 + rowN * 1.78;
+    card(s, x, y, 2.1, 1.62, C.background2, "cissp domain " + n);
+    s.addShape(pres.shapes.OVAL, { x: x + 0.14, y: y + 0.14, w: 0.42, h: 0.42, fill: { color: C.background1 }, line: { color: C.text2, width: 1.25 }, objectName: "domain circle" });
+    txt(s, String(n), { x: x + 0.14, y: y + 0.14, w: 0.42, h: 0.42, fontSize: 13, bold: true, color: C.text2, align: "center", valign: "middle" });
+    txt(s, h, { x: x + 0.64, y: y + 0.08, w: 1.42, h: 0.54, fontSize: 10.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: x + 0.14, y: y + 0.66, w: 1.84, h: 0.5, fontSize: 9.5, color: C.text1 });
+    items.forEach((it, j) => {
+      const w = it === "R35" ? 0.52 : 0.36, cx = x + 0.14 + j * 0.44 + (j > 0 && items[j - 1] === "R35" ? 0.16 : 0);
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: cx, y: y + 1.2, w, h: 0.3, fill: { color: IC[it] }, line: { color: IC[it] }, rectRadius: 0.1, objectName: "item chip" });
+      txt(s, String(it), { x: cx, y: y + 1.2, w, h: 0.3, fontSize: 10, bold: true, color: it === 5 ? C.text2 : C.background1, align: "center", valign: "middle" });
+    });
+  });
+  txt(s, "出典：ISC2「CISSP Certification Exam Outline」（2024-04-15 から、分野名は意訳）。白い丸の数字は CISSP の8分野、色の札は7項目と R35 の番号。1つの対策が複数の分野にまたがる。対応づけはこの資料での整理で、公式の対応表ではない", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
+  s.addNotes("これは参考の1枚で、主にセキュリティ担当や CISO の方向けです。セキュリティの資格 CISSP では、守りを8つの分野に分けて考えます。今日の7項目と R35 がどの分野の守りかを並べました。たとえば、パッチを早く当てる2番は、どの順で直すかを決めるリスク管理と、日々のセキュリティ運用の両方に入ります。管理画面の隔離と多要素認証の3番は、ネットワークと、ID とアクセス管理にまたがります。AI 診断をうのみにしない7番は、評価とテストの話です。8分野のどこかが空いていないかを見ると、抜けている対策に気づけます。この対応づけは私の整理で、ISC2 の公式の対応表ではありません。");
+
+  // ===== 18 First week =====
   pres.addSection({ title: SEC.end });
   s = content(SEC.end, "最初の1週間でやること");
   const wk = [
@@ -451,16 +562,23 @@ async function icon(name, color, size = 256) {
   ];
   wk.forEach(([k, h, b], i) => {
     const colN = i % 3, rowN = Math.floor(i / 3);
-    const x = 0.5 + colN * 3.08, y = 1.15 + rowN * 1.95;
-    card(s, x, y, 2.84, 1.75, C.background2, "week step " + (i + 1));
+    const x = 0.5 + colN * 3.08, y = 1.1 + rowN * 1.65;
+    card(s, x, y, 2.84, 1.52, C.background2, "week step " + (i + 1));
     num(s, i + 1, x + 0.18, y + 0.18, 0.45, C.accent3, 14);
     circleIcon(s, k, x + 2.2, y + 0.16, 0.45, C.accent4);
-    txt(s, h, { x: x + 0.18, y: y + 0.72, w: 2.5, h: 0.35, fontSize: 13.5, bold: true, color: C.text2, valign: "middle" });
-    txt(s, b, { x: x + 0.18, y: y + 1.08, w: 2.5, h: 0.6, fontSize: 11, color: C.text1 });
+    txt(s, h, { x: x + 0.18, y: y + 0.62, w: 2.5, h: 0.35, fontSize: 13.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: x + 0.18, y: y + 0.97, w: 2.5, h: 0.5, fontSize: 10.5, color: C.text1 });
   });
-  s.addNotes("防御プレイブックの、最初の1週間でやることの優先順です。露出の確認と秘密情報の棚卸しから始め、サーバー系からの外向き通信と IAM を絞り、検知はアラートだけで入れ、最後に実際に復旧できるかを試します。プレイブックのこの節では、検知は足場を取られた後に効く R1・R4・R2 を先に挙げています。今日お話しした R35 と R3 は、7項目の5番として、外から届く面のログを持っている会社なら並行して入れられます。");
+  card(s, 0.5, 4.38, 9.0, 0.56, C.text2, "sme stats");
+  [["48.0%", "不正アクセスを受けた中小企業のうち、脆弱性（パッチの未適用など）を突かれた割合。いちばん多い手口"], ["平均5.8日", "被害から復旧までの日数。被害額は平均73万円、取引先に影響が出た企業は約7割"]].forEach(([big, lab], i) => {
+    const x = 0.62 + i * 4.5;
+    txt(s, big, { x, y: 4.4, w: 1.15, h: 0.52, fontSize: 15, bold: true, color: C.accent2, valign: "middle" });
+    txt(s, lab, { x: x + 1.15, y: 4.4, w: 3.2, h: 0.52, fontSize: 9, color: C.background1, valign: "middle" });
+  });
+  txt(s, "出典：IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）・プレスリリース https://www.ipa.go.jp/pressrelease/2024/press20250214.html を基に作成", { x: 0.5, y: 4.96, w: 9.0, h: 0.24, fontSize: 7.5, color: C.accent5 });
+  s.addNotes("防御プレイブックの、最初の1週間でやることの優先順です。露出の確認と秘密情報の棚卸しから始め、サーバー系からの外向き通信と IAM を絞り、検知はアラートだけで入れ、最後に実際に復旧できるかを試します。プレイブックのこの節では、検知は足場を取られた後に効く R1・R4・R2 を先に挙げています。今日お話しした R35 と R3 は、7項目の5番として、外から届く面のログを持っている会社なら並行して入れられます。 下の2つの数字は、IPA が全国の中小企業4191社に聞いた2024年度の実態調査からです。不正アクセスを受けた企業の約半分が、パッチを当てていない脆弱性を突かれていました。復旧には平均で5.8日かかり、取引先に影響が出た企業は約7割です。2番目の「早く直す」と、6番目の「戻せるか試す」が、数字の上でも効くところだと言えます。");
 
-  // ===== 16 Summary + limits (dark) =====
+  // ===== 19 Summary + limits (dark) =====
   s = pres.addSlide({ sectionTitle: SEC.end });
   s.background = { color: HEX.dk2 };
   txt(s, "まとめ", { x: 0.5, y: 0.35, w: 9.0, h: 0.6, fontSize: 26, bold: true, color: C.background1, valign: "middle" });
@@ -481,10 +599,18 @@ async function icon(name, color, size = 256) {
     "7項目の優先順位は推測を含む",
     "レポートの数字はリポジトリでの転記で、独立には確かめていない",
     "R35 の検証は合成ログまで。実機のログでは未確認",
+    "IPA・OWASP・CISSP との対応づけはこの資料での整理",
     "攻撃の手順は扱っていない",
-  ]), { x: 6.08, y: 1.8, w: 3.2, h: 2.8, fontSize: 11.5, color: C.background1, paraSpaceAfter: 6 });
+  ]), { x: 6.08, y: 1.8, w: 3.2, h: 2.8, fontSize: 11, color: C.background1, paraSpaceAfter: 6 });
   txt(s, "資料の元: github.com/w-index-m/ai-agent-attack-defense（security-scan/defense-playbook.ja.md ほか）", { x: 0.5, y: 4.9, w: 9.0, h: 0.35, fontSize: 10, color: C.background2 });
-  s.addNotes("まとめです。手口は同じで、速さと規模が変わった。だから外から見える面を減らし、境界の機器から早く直し、偵察に気づく。そして自社の AI も守る対象で、その判定は人が確かめる。右は、この資料の限界です。優先順位の付け方には推測が入っていること、レポートの数字は独立に確かめていないこと、R35 は実機のログではまだ試していないこと、を明記しておきます。");
+  s.addNotes("まとめです。手口は同じで、速さと規模が変わった。だから外から見える面を減らし、境界の機器から早く直し、偵察に気づく。そして自社の AI も守る対象で、その判定は人が確かめる。右は、この資料の限界です。優先順位の付け方には推測が入っていること、レポートの数字は独立に確かめていないこと、R35 は実機のログではまだ試していないこと、IPA の10大脅威や OWASP、CISSP との対応づけは私の整理で公式の対応表ではないこと、を明記しておきます。");
+
+  // ===== 20 References =====
+  s = content(SEC.end, "出典一覧");
+  const refRows = [["資料", "この資料で使った所", "URL"], ["IPA「情報セキュリティ10大脅威 2026」（組織編 解説書を含む）", "15枚目（順位・3位の中身）", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA「中小企業の情報セキュリティ対策ガイドライン 第4.0版」", "15枚目（6か条・自社診断）", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA「2024年度 中小企業における情報セキュリティ対策に関する実態調査」報告書（2025年5月）", "18枚目（48.0%・5.8日など）", "IPA 公式サイト参照"], ["IPA プレスリリース「2024年度中小企業等実態調査結果」速報版（2025-02-14）", "18枚目（同上）", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["OWASP Top 10:2025", "16枚目", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "16枚目", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2「CISSP Certification Exam Outline」（2024-04-15 から）", "17枚目（8分野）", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Unit 42・GTIG/Mandiant・JPCERT/CC・Macnica・Scutum・NISC の各レポート", "3〜11枚目（各スライドに出典名）", "リポジトリの調査メモ（security-scan/）に URL"], ["ai-agent-attack-defense リポジトリ（防御プレイブック・検知ルール R35 ほか）", "全体", "github.com/w-index-m/ai-agent-attack-defense"]];
+  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 8, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.05, w: 9.0, colW: [4.25, 1.65, 3.1], rowH: 0.33, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
+  txt(s, "引用は要約・意訳で、原文のままではない（各資料を基に作成）。対応づけ（どの項目に当たるか）はこの資料の判断", { x: 0.5, y: 4.95, w: 9.0, h: 0.25, fontSize: 8.5, color: C.accent5 });
+  s.addNotes("この資料で使った出典の一覧です。IPA の資料は、要約や意訳をしているので「を基に作成」としています。OWASP と CISSP は分類と名前だけを使い、どの項目に当たるかは私の判断です。背景のレポートの URL は、リポジトリの security-scan フォルダの調査メモに載せています。");
 
   await pres.writeFile({ fileName: OUT });
   if (applyTheme) await applyTheme(OUT, THEME);

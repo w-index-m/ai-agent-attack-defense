@@ -88,7 +88,7 @@ async function icon(name, color, size = 256) {
   const th = (t) => ({ text: t, options: { bold: true, color: C.background1, fill: { color: C.text2 }, fontSize: 11, valign: "middle" } });
   const td = (t, o = {}) => ({ text: t, options: Object.assign({ fontSize: 10.5, color: C.text1, fill: { color: C.background1 }, valign: "middle" }, o) });
   const tdz = (t, o = {}) => td(t, Object.assign({ fill: { color: C.background2 } }, o));
-  const SEC = { bg: "Background: what changed", seven: "Seven things a company should watch", r35: "R35: port scan detection", end: "Summary" };
+  const SEC = { bg: "Background: what changed", seven: "Seven things a company should watch", r35: "R35: port scan detection", fw: "IPA, OWASP and CISSP mappings", end: "Summary" };
 
   // ===== 1 Title =====
   pres.addSection({ title: SEC.bg });
@@ -438,7 +438,118 @@ async function icon(name, color, size = 256) {
   });
   s.addNotes("Caveats for deployment. Sources that legitimately connect to many ports, such as your scheduled scanners, monitoring, NAT gateways and load balancers, look the same, so allowlist them or tune the threshold. Jumping straight to automatic blocking can take your own services down, so start with alerts only. To be clear about what was verified: testing went only as far as synthetic logs, not real firewall logs. The point about slow scans spread across sources being hard to see is an inference from how the rule works.");
 
-  // ===== 15 First week =====
+  // ===== 15 IPA 10 threats 2026 =====
+  pres.addSection({ title: SEC.fw });
+  s = content(SEC.fw, "IPA's 10 Major Threats 2026 and this deck's seven items");
+  const IPC = { 1: C.accent1, 2: C.accent1, 3: C.accent2, 4: C.accent2, 5: C.accent3, 6: "4F7CAC", 7: "4F7CAC" };
+  card(s, 0.5, 1.08, 5.75, 3.6, C.background2, "ipa list card");
+  txt(s, "10 Major Information Security Threats 2026 [organizations]", { x: 0.66, y: 1.13, w: 4.4, h: 0.32, fontSize: 11.5, bold: true, color: C.text2, valign: "middle" });
+  txt(s, "Items", { x: 5.0, y: 1.13, w: 1.15, h: 0.32, fontSize: 9.5, bold: true, color: C.accent5, valign: "middle", align: "center" });
+  const ipa = [
+    [1, "Damage from ransomware attacks", [1, 2, 5]],
+    [2, "Attacks on the supply chain and contractors", [2]],
+    [3, "Cyber risks around the use of AI (new)", [6, 7]],
+    [4, "Attacks exploiting system vulnerabilities", [1, 2]],
+    [5, "Targeted attacks aimed at confidential information", [4, 5]],
+    [6, "Cyberattacks driven by geopolitical risk", []],
+    [7, "Information leaks through insider misconduct, etc.", []],
+    [8, "Attacks on remote-work environments and systems", [2, 3]],
+    [9, "DDoS attacks", []],
+    [10, "Business email compromise", []],
+  ];
+  ipa.forEach(([n, t, items], i) => {
+    const y = 1.5 + i * 0.315;
+    const hl = n === 3;
+    if (hl) s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: y - 0.01, w: 5.55, h: 0.31, fill: { color: C.background1 }, line: { color: C.accent2, width: 1.25 }, rectRadius: 0.05, objectName: "ipa highlight" });
+    s.addShape(pres.shapes.OVAL, { x: 0.68, y: y + 0.02, w: 0.26, h: 0.26, fill: { color: C.text2 }, line: { color: C.text2 }, objectName: "ipa rank" });
+    txt(s, String(n), { x: 0.68, y: y + 0.02, w: 0.26, h: 0.26, fontSize: 9, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, t, { x: 1.04, y, w: 3.95, h: 0.3, fontSize: 9.5, bold: hl, color: C.text2, valign: "middle" });
+    if (!items.length) txt(s, "—", { x: 5.0, y, w: 1.15, h: 0.3, fontSize: 10, color: C.accent5, align: "center", valign: "middle" });
+    items.forEach((it, j) => {
+      const cx = 5.05 + j * 0.36;
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: cx, y: y + 0.04, w: 0.3, h: 0.23, fill: { color: IPC[it] }, line: { color: IPC[it] }, rectRadius: 0.06, objectName: "item chip" });
+      txt(s, String(it), { x: cx, y: y + 0.04, w: 0.3, h: 0.23, fontSize: 9, bold: true, color: it === 5 ? C.text2 : C.background1, align: "center", valign: "middle" });
+    });
+  });
+  card(s, 6.45, 1.08, 3.05, 1.68, C.text2, "ipa ai callout");
+  circleIcon(s, "brain", 6.6, 1.2, 0.45, C.accent2);
+  txt(s, "AI enters the list at #3", { x: 7.15, y: 1.17, w: 2.25, h: 0.5, fontSize: 12, bold: true, color: C.background1, valign: "middle" });
+  txt(s, "Matches items 6 and 7. IPA names unapproved AI use at work (shadow AI), trusting outputs unchecked (hallucination), and flaws in AI itself", { x: 6.6, y: 1.72, w: 2.8, h: 0.98, fontSize: 9.5, color: C.accent6 });
+  card(s, 6.45, 2.9, 3.05, 1.78, C.background2, "ipa sme card");
+  txt(s, "IPA SME guidelines, v4.0", { x: 6.6, y: 2.96, w: 2.8, h: 0.34, fontSize: 11.5, bold: true, color: C.text2, valign: "middle" });
+  txt(s, "\"Take backups!\" joined the basic rules (now six) → first-week step 6 (test recovery). The self-check added blocking unneeded inbound traffic and running websites safely → items 1 and 2", { x: 6.6, y: 3.32, w: 2.8, h: 1.3, fontSize: 9, color: C.text1 });
+  txt(s, "Based on IPA \"Information Security 10 Major Threats 2026\" (incl. the organizations explainer) https://www.ipa.go.jp/security/10threats/10threats2026.html and IPA \"Information Security Guidelines for SMEs\" https://www.ipa.go.jp/security/guide/sme/about.html. English names are our translation. \"—\" = not covered in this deck. The item mapping is this deck's own judgment. IPA notes the ranking is not a priority order for countermeasures", { x: 0.5, y: 4.72, w: 9.0, h: 0.45, fontSize: 8, color: C.accent5 });
+  s.addNotes("For Japanese companies, the most familiar reference is IPA's annual list of the 10 major information security threats. Here is the 2026 list for organizations, with this deck's seven items beside it. Note number 3: cyber risks around the use of AI made the list for the first time this year. That matches item 6, reviewing your own AI use, and item 7, not taking AI assessments at face value. For number 1, ransomware, closing the outside surface, patching fast and noticing reconnaissance all shrink the way in. Geopolitical attacks, insider misconduct, DDoS and business email compromise are not covered in this deck, so they are marked with a dash. Bottom right is version 4.0 of IPA's guidelines for small and medium businesses. Take backups was added to the basic rules, now six, and the five-minute self-check added blocking unneeded inbound traffic and running websites safely. Both point the same way as this deck. IPA also notes that the ranking is not a priority order for countermeasures; decide based on your own environment. For number 3, its explainer names unapproved AI use at work, known as shadow AI, using generated output without checking it, and vulnerabilities in AI itself. The ranking and threat names come from IPA, the English names are my translation, and the mapping is my own judgment.");
+
+  // ===== 16 OWASP (Web + LLM) =====
+  s = content(SEC.fw, "Through the OWASP lens: the Web and AI Top 10s");
+  card(s, 0.5, 1.12, 5.2, 3.55, C.background2, "owasp web card");
+  txt(s, "OWASP Top 10:2025 (web apps)", { x: 0.68, y: 1.2, w: 4.9, h: 0.38, fontSize: 12.5, bold: true, color: C.text2, valign: "middle" });
+  const web = [
+    ["A01", "Broken Access Control", "Public API authorization, admin pages (item 3)"],
+    ["A02", "Security Misconfiguration", "Version banners, exposed .env, plaintext keys (items 4, 6)"],
+    ["A03", "Software Supply Chain Failures", "Outdated components = slow patching (item 2)"],
+    ["A04", "Cryptographic Failures", "One-time passwords stored in plaintext (item 3)"],
+    ["A05", "Injection", "SQL injection attempts (slide 4)"],
+    ["A07", "Authentication Failures", "MFA gets bypassed (item 3)"],
+    ["A09", "Security Logging & Alerting Failures", "Missing recon → R35, R3 (item 5)"],
+  ];
+  web.forEach(([id, h, b], i) => {
+    const y = 1.65 + i * 0.42;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fill: { color: C.accent1 }, line: { color: C.accent1 }, rectRadius: 0.08, objectName: "owasp id " + id });
+    txt(s, id, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, h, { x: 1.42, y, w: 1.75, h: 0.38, fontSize: 9.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: 3.2, y, w: 2.43, h: 0.38, fontSize: 8.5, color: C.text1, valign: "middle" });
+  });
+  card(s, 5.9, 1.12, 3.6, 3.55, C.text2, "owasp llm card");
+  txt(s, "OWASP Top 10 for LLM 2025 (AI)", { x: 6.08, y: 1.2, w: 3.3, h: 0.38, fontSize: 12.5, bold: true, color: C.accent6, valign: "middle" });
+  const llm = [
+    ["LLM06", "Excessive Agency", "Permissions given to agents, G1–G6 (item 6)"],
+    ["LLM04", "Data and Model Poisoning", "Writes to persistent memory, R32 (item 6)"],
+    ["LLM09", "Misinformation", "Trusting an AI \"all clear\" as is (item 7)"],
+    ["LLM01", "Prompt Injection", "For reference: check first if you expose your own AI"],
+  ];
+  llm.forEach(([id, h, b], i) => {
+    const y = 1.68 + i * 0.73;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fill: { color: "4F7CAC" }, line: { color: "4F7CAC" }, rectRadius: 0.08, objectName: "owasp id " + id });
+    txt(s, id, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, h, { x: 6.98, y, w: 2.4, h: 0.36, fontSize: 11, bold: true, color: C.background1, valign: "middle" });
+    txt(s, b, { x: 6.08, y: y + 0.36, w: 3.3, h: 0.32, fontSize: 9.5, color: C.background2, valign: "middle" });
+  });
+  txt(s, "Sources: OWASP Top 10:2025 and OWASP Top 10 for LLM Applications 2025 (official IDs and names). Which item each one matches is this deck's own mapping. Some IDs differ from the 2021 edition (e.g. Injection moved from A03 to A05)", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
+  s.addNotes("OWASP Top 10 is the best-known list of web application weaknesses, and the 2025 edition is the latest. It is a shared vocabulary with development and testing vendors, so here is where today's points land on it. Public API authorization is A01. Exposed settings files and version banners are A02. Slow patching means running outdated components, which is A03. Storing one-time passwords in plaintext is A04, SQL injection attempts are A05, bypassed MFA is A07, and failing to notice reconnaissance is A09. On the right is the OWASP Top 10 for LLM Applications. Item 6, your own AI use, matches LLM06 for giving agents too much permission and LLM04 for memory poisoning. Item 7, trusting an AI assessment as is, matches LLM09, Misinformation. Prompt injection, LLM01, is not among today's seven items, but it is the first thing to check if outsiders can use your AI, so it is shown for reference. Plaintext API keys in config files are a misconfiguration rather than an AI-specific issue, so they are treated under A02 on the web side. The mapping is my own, not an official one, and note that some IDs changed from the 2021 edition.");
+
+  // ===== 17 CISSP (8 domains, reference) =====
+  s = content(SEC.fw, "For reference: the eight CISSP domains (for security teams)");
+  const IC = { 1: C.accent1, 2: C.accent1, 3: C.accent2, 4: C.accent2, 5: C.accent3, 6: "4F7CAC", 7: "4F7CAC", R35: C.text2 };
+  const doms = [
+    [1, "Security and\nRisk Management", "Decide what to protect and what to fix first", [2, 7]],
+    [2, "Asset\nSecurity", "Know what you have and where it is", [1, 4]],
+    [3, "Security Architecture\nand Engineering", "Build it to be defensible (isolation, how AI fits in)", [3, 6]],
+    [4, "Communication and\nNetwork Security", "Narrow the paths in from outside, keep logs", [1, 3, "R35"]],
+    [5, "Identity and Access\nManagement", "Who can do what (MFA, least privilege)", [3, 6]],
+    [6, "Security Assessment\nand Testing", "Check, and have people verify results", [1, 7, "R35"]],
+    [7, "Security\nOperations", "Patching, monitoring, response", [2, 5, "R35"]],
+    [8, "Software Development\nSecurity", "No secrets or holes left in code and config", [4, 6]],
+  ];
+  doms.forEach(([n, h, b, items], i) => {
+    const colN = i % 4, rowN = Math.floor(i / 4);
+    const x = 0.5 + colN * 2.3, y = 1.12 + rowN * 1.78;
+    card(s, x, y, 2.1, 1.62, C.background2, "cissp domain " + n);
+    s.addShape(pres.shapes.OVAL, { x: x + 0.14, y: y + 0.14, w: 0.42, h: 0.42, fill: { color: C.background1 }, line: { color: C.text2, width: 1.25 }, objectName: "domain circle" });
+    txt(s, String(n), { x: x + 0.14, y: y + 0.14, w: 0.42, h: 0.42, fontSize: 13, bold: true, color: C.text2, align: "center", valign: "middle" });
+    txt(s, h, { x: x + 0.64, y: y + 0.08, w: 1.42, h: 0.54, fontSize: 9.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: x + 0.14, y: y + 0.66, w: 1.84, h: 0.5, fontSize: 9, color: C.text1 });
+    items.forEach((it, j) => {
+      const w = it === "R35" ? 0.52 : 0.36, cx = x + 0.14 + j * 0.44 + (j > 0 && items[j - 1] === "R35" ? 0.16 : 0);
+      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: cx, y: y + 1.2, w, h: 0.3, fill: { color: IC[it] }, line: { color: IC[it] }, rectRadius: 0.1, objectName: "item chip" });
+      txt(s, String(it), { x: cx, y: y + 1.2, w, h: 0.3, fontSize: 10, bold: true, color: it === 5 ? C.text2 : C.background1, align: "center", valign: "middle" });
+    });
+  });
+  txt(s, "Source: ISC2 \"CISSP Certification Exam Outline\" (effective 2024-04-15). White circles: the eight CISSP domains. Colored tags: the seven items and R35. One measure can span several domains. This mapping is this deck's own, not an official one", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
+  s.addNotes("This one is for reference, mainly for security teams and CISOs. The CISSP certification splits security into eight domains, and this shows which domains today's seven items and R35 belong to. For example, item 2, patching fast, sits in both Risk Management, where you decide what to fix first, and day-to-day Security Operations. Item 3, isolating admin pages with MFA, spans Network Security and Identity and Access Management. Item 7, not taking AI assessments at face value, belongs to Assessment and Testing. Looking for an empty domain is a quick way to spot a missing measure. This mapping is my own, not an official ISC2 table.");
+
+  // ===== 18 First week =====
   pres.addSection({ title: SEC.end });
   s = content(SEC.end, "What to do in the first week");
   const wk = [
@@ -451,16 +562,23 @@ async function icon(name, color, size = 256) {
   ];
   wk.forEach(([k, h, b], i) => {
     const colN = i % 3, rowN = Math.floor(i / 3);
-    const x = 0.5 + colN * 3.08, y = 1.15 + rowN * 1.95;
-    card(s, x, y, 2.84, 1.75, C.background2, "week step " + (i + 1));
+    const x = 0.5 + colN * 3.08, y = 1.1 + rowN * 1.65;
+    card(s, x, y, 2.84, 1.52, C.background2, "week step " + (i + 1));
     num(s, i + 1, x + 0.18, y + 0.18, 0.45, C.accent3, 14);
     circleIcon(s, k, x + 2.2, y + 0.16, 0.45, C.accent4);
-    txt(s, h, { x: x + 0.18, y: y + 0.72, w: 2.5, h: 0.35, fontSize: 13.5, bold: true, color: C.text2, valign: "middle" });
-    txt(s, b, { x: x + 0.18, y: y + 1.08, w: 2.5, h: 0.6, fontSize: 11, color: C.text1 });
+    txt(s, h, { x: x + 0.18, y: y + 0.62, w: 2.5, h: 0.35, fontSize: 13.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: x + 0.18, y: y + 0.97, w: 2.5, h: 0.5, fontSize: 10.5, color: C.text1 });
   });
-  s.addNotes("This is the playbook's priority list for the first week. Start by checking exposure and inventorying secrets, restrict egress from servers and tighten IAM, add detection as alerts only, and finally test that you can actually recover. This section of the playbook lists R1, R4 and R2 first, which work after a foothold exists. R35 and R3 from today's talk fall under item 5 and can be added in parallel by any company that has logs for its internet-facing surface.");
+  card(s, 0.5, 4.38, 9.0, 0.56, C.text2, "sme stats");
+  [["48.0%", "Share of Japanese SMEs hit by unauthorized access where an unpatched vulnerability was the way in. The most common method"], ["5.8 days", "Average time to recover. Average damage was 730,000 yen, and about 70% saw effects on business partners"]].forEach(([big, lab], i) => {
+    const x = 0.62 + i * 4.5;
+    txt(s, big, { x, y: 4.4, w: 1.15, h: 0.52, fontSize: 15, bold: true, color: C.accent2, valign: "middle" });
+    txt(s, lab, { x: x + 1.15, y: 4.4, w: 3.2, h: 0.52, fontSize: 8.5, color: C.background1, valign: "middle" });
+  });
+  txt(s, "Based on IPA \"2024 survey of information security measures at SMEs\" report (May 2025) and press release https://www.ipa.go.jp/pressrelease/2024/press20250214.html (summarized and translated by us)", { x: 0.5, y: 4.96, w: 9.0, h: 0.24, fontSize: 7.5, color: C.accent5 });
+  s.addNotes("This is the playbook's priority list for the first week. Start by checking exposure and inventorying secrets, restrict egress from servers and tighten IAM, add detection as alerts only, and finally test that you can actually recover. This section of the playbook lists R1, R4 and R2 first, which work after a foothold exists. R35 and R3 from today's talk fall under item 5 and can be added in parallel by any company that has logs for its internet-facing surface. The two figures at the bottom come from IPA's 2024 survey of 4,191 small and medium businesses in Japan. About half of the companies hit by unauthorized access were breached through an unpatched vulnerability. Recovery took 5.8 days on average, and about 70 percent saw effects on their business partners. Fast patching and testing recovery are where the numbers say it pays.");
 
-  // ===== 16 Summary + limits (dark) =====
+  // ===== 19 Summary + limits (dark) =====
   s = pres.addSlide({ sectionTitle: SEC.end });
   s.background = { color: HEX.dk2 };
   txt(s, "Summary", { x: 0.5, y: 0.35, w: 9.0, h: 0.6, fontSize: 26, bold: true, color: C.background1, valign: "middle" });
@@ -481,10 +599,18 @@ async function icon(name, color, size = 256) {
     "The order of the seven items is partly inferred",
     "Report figures are transcribed, not independently verified",
     "R35 is tested on synthetic logs only, not real ones",
+    "The IPA, OWASP and CISSP mappings are this deck's own",
     "No attack procedures are covered",
-  ]), { x: 6.08, y: 1.8, w: 3.2, h: 2.8, fontSize: 11.5, color: C.background1, paraSpaceAfter: 6 });
+  ]), { x: 6.08, y: 1.8, w: 3.2, h: 2.8, fontSize: 11, color: C.background1, paraSpaceAfter: 6 });
   txt(s, "Source: github.com/w-index-m/ai-agent-attack-defense (security-scan/defense-playbook.en.md and others)", { x: 0.5, y: 4.9, w: 9.0, h: 0.35, fontSize: 10, color: C.background2 });
-  s.addNotes("To sum up: the techniques are the same, but speed and scale have changed. So shrink what is visible from outside, patch edge devices quickly, and notice reconnaissance. Your own AI is something to protect too, and people verify its verdicts. On the right are the limits of this deck: the ordering includes inference, report figures were not independently verified, and R35 has not yet been tried on real logs.");
+  s.addNotes("To sum up: the techniques are the same, but speed and scale have changed. So shrink what is visible from outside, patch edge devices quickly, and notice reconnaissance. Your own AI is something to protect too, and people verify its verdicts. On the right are the limits of this deck: the ordering includes inference, report figures were not independently verified, R35 has not yet been tried on real logs, and the mappings to IPA's list, OWASP and CISSP are my own, not official ones.");
+
+  // ===== 20 References =====
+  s = content(SEC.end, "References");
+  const refRows = [["Source", "Where used", "URL"], ["IPA \"Information Security 10 Major Threats 2026\" (incl. the organizations explainer)", "Slide 15 (ranking, #3 contents)", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA \"Information Security Guidelines for SMEs\", v4.0", "Slide 15 (basic rules, self-check)", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA \"2024 survey of information security measures at SMEs\" report (May 2025)", "Slide 18 (48.0%, 5.8 days, etc.)", "See IPA's official site"], ["IPA press release on the 2024 SME survey, preliminary results (2025-02-14)", "Slide 18 (same)", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["OWASP Top 10:2025", "Slide 16", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "Slide 16", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2 \"CISSP Certification Exam Outline\" (effective 2024-04-15)", "Slide 17 (eight domains)", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Reports by Unit 42, GTIG/Mandiant, JPCERT/CC, Macnica, Scutum, NISC", "Slides 3–11 (named on each slide)", "URLs in the repo's research notes (security-scan/)"], ["ai-agent-attack-defense repository (defense playbook, detection rule R35, etc.)", "Throughout", "github.com/w-index-m/ai-agent-attack-defense"]];
+  s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7.5 : 8.5, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.08, w: 9.0, colW: [3.85, 1.9, 3.25], rowH: 0.36, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
+  txt(s, "IPA material is summarized and translated by us, not quoted verbatim. Which item each source maps to is this deck's own judgment", { x: 0.5, y: 4.85, w: 9.0, h: 0.3, fontSize: 9, color: C.accent5 });
+  s.addNotes("These are the sources used in this deck. IPA material is summarized and translated, so it is marked as based on the source. From OWASP and CISSP only the category IDs and names are used; the mapping to items is my own. URLs for the background reports are in the research notes under security-scan in the repository.");
 
   await pres.writeFile({ fileName: OUT });
   if (applyTheme) await applyTheme(OUT, THEME);
