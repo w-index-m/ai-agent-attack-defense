@@ -176,6 +176,10 @@ Based on IPA "Supply chain security evaluation scheme (SCS evaluation scheme)" <
 
 ## 9. Through the OWASP lens: the Web and AI Top 10s
 
+**What is OWASP:** a nonprofit, worldwide community working to improve software security, especially web and app security
+(Open Worldwide Application Security Project, formerly Open Web Application Security Project). Its work is free for anyone, and its
+"Top 10" lists of common weaknesses are widely used.
+
 A shared vocabulary with development and testing vendors. IDs and names are OWASP's official categories; which item each one matches is this deck's own mapping.
 
 **OWASP Top 10:2025 (web apps)**
@@ -202,7 +206,19 @@ A shared vocabulary with development and testing vendors. IDs and names are OWAS
 Some IDs differ from the 2021 edition (e.g. Injection moved from A03 to A05; outdated components, A06 in 2021, grew into A03).
 Plaintext API keys in config files are a misconfiguration rather than an AI-specific issue, so they are treated under A02.
 
-Sources: OWASP Top 10:2025 <https://owasp.org/Top10/2025/>, OWASP Top 10 for LLM Applications 2025 <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/>
+### Similar but different: prompt injection and OS command injection
+
+Both belong to the injection family, where input meant as data ends up treated as a command. They differ in what they target and how you defend.
+
+| | OS command injection (A05, CWE-78) | Prompt injection (LLM01) |
+|---|---|---|
+| What happens | Input gets mixed into a server OS command and runs on the server | Input, or text the AI reads (web pages, documents), gets mixed into its instructions, and the AI does what the attacker says |
+| Can it be prevented | The target is a machine (the shell), so keeping input separate from commands reliably prevents it | Instructions and text share the same language, so there is no clean way to separate them and it is hard to stop fully |
+| How it gets in | Usually through an input field | It can succeed without anyone typing it, hidden in content the AI fetches |
+
+Calling it "the AI version of OS command injection" helps intuition, but this deck treats A05 and LLM01 as separate items.
+
+Sources: OWASP <https://owasp.org>, OWASP Top 10 <https://owasp.org/www-project-top-ten/>, OWASP Top 10:2025 <https://owasp.org/Top10/2025/>, OWASP Top 10 for LLM Applications 2025 <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/>
 
 ## 10. For reference: the eight CISSP domains (for security teams)
 
@@ -273,7 +289,7 @@ Based on IPA "SECURITY ACTION" <https://www.ipa.go.jp/security/security-action/>
 | IPA "2024 survey of information security measures at SMEs" report (May 2025) | Section 11 (48.0%, 5.8 days, etc.) | See IPA's official site |
 | IPA press release on the 2024 SME survey, preliminary results (2025-02-14) | Section 11 (same) | <https://www.ipa.go.jp/pressrelease/2024/press20250214.html> |
 | IPA "SECURITY ACTION" (SME self-declaration scheme) | Section 11 (next step) | <https://www.ipa.go.jp/security/security-action/> |
-| OWASP Top 10:2025 | Section 9 | <https://owasp.org/Top10/2025/> |
+| OWASP (the organization) and OWASP Top 10:2025 | Section 9 | <https://owasp.org>, <https://owasp.org/www-project-top-ten/>, <https://owasp.org/Top10/2025/> |
 | OWASP Top 10 for LLM Applications 2025 | Section 9 | <https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/> |
 | ISC2 "CISSP Certification Exam Outline" (effective 2024-04-15) | Section 10 (eight domains) | <https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline> |
 | Reports by Unit 42, GTIG/Mandiant, JPCERT/CC, Macnica, Scutum, NISC | Sections 2–6 (named in the text) | URLs in the repo's research notes (`security-scan/`) |

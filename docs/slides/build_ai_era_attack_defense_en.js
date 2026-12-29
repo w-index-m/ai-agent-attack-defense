@@ -502,8 +502,11 @@ async function icon(name, color, size = 256) {
 
   // ===== 17 OWASP (Web + LLM) =====
   s = content(SEC.fw, "Through the OWASP lens: the Web and AI Top 10s");
-  card(s, 0.5, 1.12, 5.2, 3.55, C.background2, "owasp web card");
-  txt(s, "OWASP Top 10:2025 (web apps)", { x: 0.68, y: 1.2, w: 4.9, h: 0.38, fontSize: 12.5, bold: true, color: C.text2, valign: "middle" });
+  card(s, 0.5, 1.05, 9.0, 0.38, C.background2, "owasp definition");
+  s.addShape(pres.shapes.RECTANGLE, { x: 0.5, y: 1.05, w: 0.06, h: 0.38, fill: { color: C.accent1 }, line: { color: C.accent1 }, objectName: "owasp definition bar" });
+  txt(s, [{ text: "What is OWASP  ", options: { bold: true, color: C.accent1 } }, { text: "A nonprofit, worldwide community working to improve software security, especially web and app security (Open Worldwide Application Security Project, formerly Open Web Application Security Project). Its work is free for anyone, and its \"Top 10\" lists of common weaknesses are widely used", options: { color: C.text2 } }], { x: 0.66, y: 1.05, w: 8.8, h: 0.38, fontSize: 8, valign: "middle" });
+  card(s, 0.5, 1.5, 5.2, 2.66, C.background2, "owasp web card");
+  txt(s, "OWASP Top 10:2025 (web apps)", { x: 0.68, y: 1.54, w: 4.9, h: 0.34, fontSize: 12, bold: true, color: C.text2, valign: "middle" });
   const web = [
     ["A01", "Broken Access Control", "Public API authorization, admin pages (item 3)"],
     ["A02", "Security Misconfiguration", "Version banners, exposed .env, plaintext keys (items 4, 6)"],
@@ -514,14 +517,14 @@ async function icon(name, color, size = 256) {
     ["A09", "Security Logging & Alerting Failures", "Missing recon → R35, R3 (item 5)"],
   ];
   web.forEach(([id, h, b], i) => {
-    const y = 1.65 + i * 0.42;
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fill: { color: C.accent1 }, line: { color: C.accent1 }, rectRadius: 0.08, objectName: "owasp id " + id });
-    txt(s, id, { x: 0.68, y: y + 0.04, w: 0.62, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
-    txt(s, h, { x: 1.42, y, w: 1.75, h: 0.38, fontSize: 9.5, bold: true, color: C.text2, valign: "middle" });
-    txt(s, b, { x: 3.2, y, w: 2.43, h: 0.38, fontSize: 8.5, color: C.text1, valign: "middle" });
+    const y = 1.86 + i * 0.32;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.68, y: y + 0.03, w: 0.62, h: 0.26, fill: { color: C.accent1 }, line: { color: C.accent1 }, rectRadius: 0.08, objectName: "owasp id " + id });
+    txt(s, id, { x: 0.68, y: y + 0.03, w: 0.62, h: 0.26, fontSize: 10, bold: true, color: C.background1, align: "center", valign: "middle" });
+    txt(s, h, { x: 1.42, y, w: 1.75, h: 0.32, fontSize: 8.5, bold: true, color: C.text2, valign: "middle" });
+    txt(s, b, { x: 3.2, y, w: 2.43, h: 0.32, fontSize: 8, color: C.text1, valign: "middle" });
   });
-  card(s, 5.9, 1.12, 3.6, 3.55, C.text2, "owasp llm card");
-  txt(s, "OWASP Top 10 for LLM 2025 (AI)", { x: 6.08, y: 1.2, w: 3.3, h: 0.38, fontSize: 12.5, bold: true, color: C.accent6, valign: "middle" });
+  card(s, 5.9, 1.5, 3.6, 2.66, C.text2, "owasp llm card");
+  txt(s, "OWASP Top 10 for LLM 2025 (AI)", { x: 6.08, y: 1.54, w: 3.3, h: 0.34, fontSize: 12, bold: true, color: C.accent6, valign: "middle" });
   const llm = [
     ["LLM06", "Excessive Agency", "Permissions given to agents, G1–G6 (item 6)"],
     ["LLM04", "Data and Model Poisoning", "Writes to persistent memory, R32 (item 6)"],
@@ -529,14 +532,20 @@ async function icon(name, color, size = 256) {
     ["LLM01", "Prompt Injection", "For reference: check first if you expose your own AI"],
   ];
   llm.forEach(([id, h, b], i) => {
-    const y = 1.68 + i * 0.73;
+    const y = 1.88 + i * 0.56;
     s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fill: { color: "4F7CAC" }, line: { color: "4F7CAC" }, rectRadius: 0.08, objectName: "owasp id " + id });
     txt(s, id, { x: 6.08, y: y + 0.03, w: 0.78, h: 0.3, fontSize: 10.5, bold: true, color: C.background1, align: "center", valign: "middle" });
-    txt(s, h, { x: 6.98, y, w: 2.4, h: 0.36, fontSize: 11, bold: true, color: C.background1, valign: "middle" });
-    txt(s, b, { x: 6.08, y: y + 0.36, w: 3.3, h: 0.32, fontSize: 9.5, color: C.background2, valign: "middle" });
+    txt(s, h, { x: 6.98, y, w: 2.4, h: 0.32, fontSize: 10.5, bold: true, color: C.background1, valign: "middle" });
+    txt(s, b, { x: 6.08, y: y + 0.32, w: 3.3, h: 0.22, fontSize: 8.5, color: C.background2, valign: "middle" });
   });
-  txt(s, "Sources: OWASP Top 10:2025 and OWASP Top 10 for LLM Applications 2025 (official IDs and names). Which item each one matches is this deck's own mapping. Some IDs differ from the 2021 edition (e.g. Injection moved from A03 to A05)", { x: 0.5, y: 4.72, w: 9.0, h: 0.4, fontSize: 10, color: C.accent5 });
-  s.addNotes("OWASP Top 10 is the best-known list of web application weaknesses, and the 2025 edition is the latest. It is a shared vocabulary with development and testing vendors, so here is where today's points land on it. Public API authorization is A01. Exposed settings files and version banners are A02. Slow patching means running outdated components, which is A03. Storing one-time passwords in plaintext is A04, SQL injection attempts are A05, bypassed MFA is A07, and failing to notice reconnaissance is A09. On the right is the OWASP Top 10 for LLM Applications. Item 6, your own AI use, matches LLM06 for giving agents too much permission and LLM04 for memory poisoning. Item 7, trusting an AI assessment as is, matches LLM09, Misinformation. Prompt injection, LLM01, is not among today's seven items, but it is the first thing to check if outsiders can use your AI, so it is shown for reference. Plaintext API keys in config files are a misconfiguration rather than an AI-specific issue, so they are treated under A02 on the web side. The mapping is my own, not an official one, and note that some IDs changed from the 2021 edition.");
+  txt(s, "Similar but different: both are injection, where input meant as data is treated as a command", { x: 0.5, y: 4.19, w: 9.0, h: 0.2, fontSize: 8.0, bold: true, color: C.text2, valign: "middle" });
+  [["OS command injection (A05, CWE-78)", "Input gets mixed into a server OS command and runs on the server. The target is a machine, so keeping input separate from commands reliably prevents it"], ["Prompt injection (LLM01)", "Input, or text the AI reads (web pages, documents), gets mixed into its instructions. Instructions and text share the same language, so it is hard to stop fully, and it can hide in content the AI fetches"]].forEach(([h, b], i) => {
+    const x = 0.5 + i * 4.55;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 4.41, w: 4.45, h: 0.5, fill: { color: C.background1 }, line: { color: i === 0 ? C.accent1 : "4F7CAC", width: 1 }, rectRadius: 0.06, objectName: "injection compare " + (i + 1) });
+    txt(s, [{ text: h + "  ", options: { bold: true, color: i === 0 ? C.accent1 : "4F7CAC" } }, { text: b, options: { color: C.text1 } }], { x: x + 0.1, y: 4.41, w: 4.27, h: 0.5, fontSize: 7.5, valign: "middle" });
+  });
+  txt(s, "Sources: OWASP https://owasp.org, OWASP Top 10 https://owasp.org/www-project-top-ten/, OWASP Top 10 for LLM Applications 2025 (official IDs and names). Which item each one matches is this deck's own mapping. Some IDs differ from the 2021 edition (e.g. Injection moved from A03 to A05)", { x: 0.5, y: 4.94, w: 9.0, h: 0.28, fontSize: 7, color: C.accent5 });
+  s.addNotes("First, what OWASP is, in one line: a nonprofit, worldwide community working to improve software security. Its work is free for anyone to use, and the best known is the Top 10 used here. OWASP Top 10 is the best-known list of web application weaknesses, and the 2025 edition is the latest. It is a shared vocabulary with development and testing vendors, so here is where today's points land on it. Public API authorization is A01. Exposed settings files and version banners are A02. Slow patching means running outdated components, which is A03. Storing one-time passwords in plaintext is A04, SQL injection attempts are A05, bypassed MFA is A07, and failing to notice reconnaissance is A09. On the right is the OWASP Top 10 for LLM Applications. Item 6, your own AI use, matches LLM06 for giving agents too much permission and LLM04 for memory poisoning. Item 7, trusting an AI assessment as is, matches LLM09, Misinformation. Prompt injection, LLM01, is not among today's seven items, but it is the first thing to check if outsiders can use your AI, so it is shown for reference. Plaintext API keys in config files are a misconfiguration rather than an AI-specific issue, so they are treated under A02 on the web side. The mapping is my own, not an official one, and note that some IDs changed from the 2021 edition. Finally, how prompt injection differs from OS command injection. Both belong to the injection family, where input meant as data is treated as a command, but treat them as different things. OS command injection targets a machine, the server shell, so keeping input separate from commands reliably prevents it. Prompt injection targets the AI, and since instructions and text are mixed in the same language, there is no clean way to separate them, so it is hard to stop fully. It can also succeed without anyone typing it in, hidden in a web page or document the AI reads. That is why this deck treats A05 and LLM01 as separate items.");
 
   // ===== 18 CISSP (8 domains, reference) =====
   s = content(SEC.fw, "For reference: the eight CISSP domains (for security teams)");
@@ -628,7 +637,7 @@ async function icon(name, color, size = 256) {
 
   // ===== 21 References =====
   s = content(SEC.end, "References");
-  const refRows = [["Source", "Where used", "URL"], ["IPA \"Information Security 10 Major Threats 2026\" (incl. the organizations explainer)", "Slide 15 (ranking, #3 contents)", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA \"Information Security Guidelines for SMEs\", v4.0", "Slide 15 (basic rules, self-check)", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA \"Supply chain security evaluation scheme (SCS evaluation scheme)\"", "Slide 16 (★3, ★4)", "https://www.ipa.go.jp/security/scs/details.html"], ["IPA \"2024 survey of information security measures at SMEs\" report (May 2025)", "Slide 19 (48.0%, 5.8 days, etc.)", "See IPA's official site"], ["IPA press release on the 2024 SME survey, preliminary results (2025-02-14)", "Slide 19 (same)", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["IPA \"SECURITY ACTION\" (SME self-declaration scheme)", "Slide 19 (next step)", "https://www.ipa.go.jp/security/security-action/"], ["OWASP Top 10:2025", "Slide 17", "https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "Slide 17", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2 \"CISSP Certification Exam Outline\" (effective 2024-04-15)", "Slide 18 (eight domains)", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Reports by Unit 42, GTIG/Mandiant, JPCERT/CC, Macnica, Scutum, NISC", "Slides 3–11 (named on each slide)", "URLs in the repo's research notes (security-scan/)"], ["ai-agent-attack-defense repository (defense playbook, detection rule R35, etc.)", "Throughout", "github.com/w-index-m/ai-agent-attack-defense"]];
+  const refRows = [["Source", "Where used", "URL"], ["IPA \"Information Security 10 Major Threats 2026\" (incl. the organizations explainer)", "Slide 15 (ranking, #3 contents)", "https://www.ipa.go.jp/security/10threats/10threats2026.html"], ["IPA \"Information Security Guidelines for SMEs\", v4.0", "Slide 15 (basic rules, self-check)", "https://www.ipa.go.jp/security/guide/sme/about.html"], ["IPA \"Supply chain security evaluation scheme (SCS evaluation scheme)\"", "Slide 16 (★3, ★4)", "https://www.ipa.go.jp/security/scs/details.html"], ["IPA \"2024 survey of information security measures at SMEs\" report (May 2025)", "Slide 19 (48.0%, 5.8 days, etc.)", "See IPA's official site"], ["IPA press release on the 2024 SME survey, preliminary results (2025-02-14)", "Slide 19 (same)", "https://www.ipa.go.jp/pressrelease/2024/press20250214.html"], ["IPA \"SECURITY ACTION\" (SME self-declaration scheme)", "Slide 19 (next step)", "https://www.ipa.go.jp/security/security-action/"], ["OWASP (the organization) and OWASP Top 10:2025", "Slide 17", "https://owasp.org / https://owasp.org/www-project-top-ten/ / https://owasp.org/Top10/2025/"], ["OWASP Top 10 for LLM Applications 2025", "Slide 17", "https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/"], ["ISC2 \"CISSP Certification Exam Outline\" (effective 2024-04-15)", "Slide 18 (eight domains)", "https://www.isc2.org/Certifications/cissp/Certification-Exam-Outline"], ["Reports by Unit 42, GTIG/Mandiant, JPCERT/CC, Macnica, Scutum, NISC", "Slides 3–11 (named on each slide)", "URLs in the repo's research notes (security-scan/)"], ["ai-agent-attack-defense repository (defense playbook, detection rule R35, etc.)", "Throughout", "github.com/w-index-m/ai-agent-attack-defense"]];
   s.addTable(refRows.map((r, i) => i === 0 ? r.map((t) => th(t)) : r.map((t, j) => (i % 2 ? td : tdz)(t, { fontSize: j === 2 ? 7 : 7.5, bold: j === 0, color: C.text2 }))), { x: 0.5, y: 1.0, w: 9.0, colW: [4.3, 1.75, 2.95], rowH: 0.27, border: { type: "solid", pt: 0.5, color: "D5DCE6" }, objectName: "references table" });
   txt(s, "IPA material is summarized and translated by us, not quoted verbatim. Which item each source maps to is this deck's own judgment", { x: 0.5, y: 5.06, w: 9.0, h: 0.18, fontSize: 7.5, color: C.accent5 });
   s.addNotes("These are the sources used in this deck. IPA material is summarized and translated, so it is marked as based on the source. From OWASP and CISSP only the category IDs and names are used; the mapping to items is my own. URLs for the background reports are in the research notes under security-scan in the repository.");
