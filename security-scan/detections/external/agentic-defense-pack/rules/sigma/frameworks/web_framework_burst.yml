@@ -1,0 +1,36 @@
+title: Burst of AI agent framework requests from one source
+id: 41fce852-91ab-544f-9cab-71bd533cabf1
+status: experimental
+description: 'Correlation: one client address sends 20 or more requests carrying an AI agent framework marker within 5 minutes.'
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+correlation:
+  type: event_count
+  rules:
+  - 6d6fe8f3-ef9c-5447-b0c8-7728691899fa
+  - 621119d7-9ad8-585c-8be7-949d00428775
+  - 25fe8d29-d4e7-546d-b9cb-0adf11a91c29
+  - ceb323a6-3e17-5880-a106-30123f9bd276
+  - 633a32d5-39c8-56c0-b656-568faed5123d
+  - 92fa03fa-a9ab-5769-be11-45e1f75b5b91
+  - e1d934c9-084a-5094-9778-6ba60768037b
+  - e02242c8-cbbc-5f05-a850-22eeca5180b9
+  - e1b2ce95-0889-51e6-8318-6667c9755c57
+  - e86e3f51-5472-5b72-9d94-00efe0b0099e
+  - b24b32d3-3efa-51bb-a41f-1cd7ae8a8b61
+  - 4e54ca91-95fd-5c56-95de-1f421209bf5c
+  group-by:
+  - c-ip
+  timespan: 5m
+  condition:
+    gte: 20
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: high

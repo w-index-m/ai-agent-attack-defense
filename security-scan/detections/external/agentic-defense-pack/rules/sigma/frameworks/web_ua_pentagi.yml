@@ -1,0 +1,22 @@
+title: PentAGI framework marker in HTTP User-Agent
+id: 25fe8d29-d4e7-546d-b9cb-0adf11a91c29
+status: experimental
+description: Web request whose User-Agent contains a name used by the PentAGI AI agent attack framework. Tune for legitimate tools that share
+  the name.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|contains:
+    - pentagi
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium

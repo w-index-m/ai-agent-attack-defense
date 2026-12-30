@@ -1,0 +1,23 @@
+title: CyberStrikeAI framework marker in HTTP User-Agent
+id: 633a32d5-39c8-56c0-b656-568faed5123d
+status: experimental
+description: Web request whose User-Agent contains a name used by the CyberStrikeAI AI agent attack framework. Tune for legitimate tools that
+  share the name.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|contains:
+    - cyberstrikeai
+    - cyberstrike-ai
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium

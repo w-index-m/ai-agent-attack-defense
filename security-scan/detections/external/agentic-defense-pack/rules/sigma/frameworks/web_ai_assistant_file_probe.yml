@@ -1,0 +1,28 @@
+title: Probe for AI assistant, MCP or agent configuration files
+id: 6c467701-8369-59eb-a1eb-845f73e88ac2
+status: experimental
+description: Web request for AI assistant or agent configuration files such as MCP server configuration, assistant instruction files or agent
+  settings, which automated agent tooling enumerates.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595.003
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-uri|contains:
+    - /.cursor/
+    - /.claude/
+    - /mcp.json
+    - /.mcp/
+    - /agents.md
+    - /.agent/
+    - /claude_desktop_config.json
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium

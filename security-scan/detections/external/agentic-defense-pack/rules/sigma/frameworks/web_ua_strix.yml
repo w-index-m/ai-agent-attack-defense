@@ -1,0 +1,23 @@
+title: Strix framework marker in HTTP User-Agent
+id: 92fa03fa-a9ab-5769-be11-45e1f75b5b91
+status: experimental
+description: Web request whose User-Agent contains a name used by the Strix AI agent attack framework. Tune for legitimate tools that share the
+  name.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|contains:
+    - strix-agent
+    - usestrix
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium

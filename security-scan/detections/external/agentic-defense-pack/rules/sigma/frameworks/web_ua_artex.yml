@@ -1,0 +1,24 @@
+title: ARTEX framework marker in HTTP User-Agent
+id: 6d6fe8f3-ef9c-5447-b0c8-7728691899fa
+status: experimental
+description: Web request whose User-Agent contains a name used by the ARTEX AI agent attack framework. Tune for legitimate tools that share the
+  name.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|contains:
+    - artex
+    - artex-agent
+    - artex/
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium

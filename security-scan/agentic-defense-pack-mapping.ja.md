@@ -62,13 +62,23 @@ PoCが生成する攻撃と、このパックで“守る側”が拾える痕�
 
 ---
 
-## 4. 取り込みの段階（本メモは①）
+## 4. 取り込みの段階
 
-1. **①対応表（本メモ）** — 中身と自repo資産・PoCとの対応整理（再配布なし・参照のみ）。← いまここ
-2. **②検証ループ** — PoC/各OSSの痕跡（UA/プロセス/Webパス）に対し、pack の Sigma/Suricata が
-   発火するかサンドボックスで突き合わせ、自repo R検知の抜けを洗い出す。
-3. **③ルール取り込み(vendor)** — 検証済みフレーム(Strix/HexStrike/CyberStrikeAI/RedAmon/
-   Pentest Swarm AI 等)の Sigma/YARA 等を **LICENSE＋出典つき** で `detections/` 配下へ。MITなので可。
+1. **①対応表（本メモ）** — 中身と自repo資産・PoCとの対応整理（再配布なし・参照のみ）。✅ 完了
+2. **②検証ループ** — ✅ 完了。pack の Sigma(frameworks) をサンプル再生で検証（TP37/miss0/FP0）し、
+   OSSフレーム通信↔自作PoC通信を突き合わせ。→ 結果は
+   [`detections/external/agentic-defense-pack/PROVENANCE.md`](detections/external/agentic-defense-pack/PROVENANCE.md)、
+   再現は同ディレクトリの `verify_pack.py`。
+3. **③ルール取り込み(vendor)** — ✅ 完了。検証済みフレーム中心の Sigma/YARA/Suricata/Zeek を
+   **LICENSE＋出典(PROVENANCE)つき**で
+   [`detections/external/agentic-defense-pack/`](detections/external/agentic-defense-pack/) に取り込み（MIT）。
+   KQL/Splunk/Elastic一式・STIX・クラウド検知/デコイは未取り込み（必要時に上流から追加）。
+
+### ②の主要な発見
+- 既製OSSフレーム（Strix/HexStrike/RedAmon…）は**固有UA/プロセス名**で pack の名前ベース検知に拾われる。
+- 自作 claude-agent-poc は既定 `python-requests` UA でフレーム名を名乗らず**名前ベースを回避** →
+  **挙動ベース検知（web_framework_burst／本repo R57 injection spike・R56 traversal／LLM API egress）が必須**。
+- ＝ **名前ベース（pack）＋挙動ベース（本repo R検知）の二層**で互いの穴を埋め合う。
 
 ### 補完が大きい領域（②③で優先したい）
 - **KQL(Sentinel/Defender) / Splunk SPL / Suricata / Zeek / YARA**（本repoに薄い形式）

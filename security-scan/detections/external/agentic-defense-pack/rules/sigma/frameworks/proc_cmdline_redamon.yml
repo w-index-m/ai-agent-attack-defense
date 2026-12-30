@@ -1,0 +1,23 @@
+title: RedAmon framework marker in process command line
+id: 94cfa244-a9c7-56b6-b6ec-db37e6d539de
+status: experimental
+description: Process start whose image path or command line refers to the RedAmon AI agent attack framework directory, package or launcher.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.execution
+- attack.t1059
+logsource:
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains: &id001
+    - redamon
+  selection_image:
+    Image|contains: *id001
+  condition: selection or selection_image
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: high
