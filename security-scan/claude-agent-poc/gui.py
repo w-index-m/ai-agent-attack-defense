@@ -1139,7 +1139,7 @@ function detectInfo(key) {
   else if (k.indexOf('ssti') >= 0) r = 'R51(SSTI印: {{7*7}}/__globals__)';
   else if (k.indexOf('code_injection') >= 0) r = 'R51(eval印: __import__/eval())';
   else r = 'R51(ファジング印) / R3・R35(バースト)';
-  return r + ' + R1(LLM API egress)';  // LLM-driven runs always leave egress
+  return r + ' + R58(多数パス探索) + R1(LLM API egress)';  // run-level signals: path sweep + LLM egress
 }
 function plannedKeys(scenario) {
   if (scenario === ALL_KEY) return ALL_SEQ.slice();
@@ -3334,7 +3334,7 @@ def _detect_info(key: str, lang: str = "ja") -> str:
             r = "R51(eval markers: __import__/eval())"
         else:
             r = "R51(fuzzing markers) / R3,R35(burst)"
-        return r + " + R1(LLM API egress)"
+        return r + " + R58(path sweep) + R1(LLM API egress)"
     if "sqli" in k or k in ("single", "8patterns", "second_order"):
         r = "R51(SQLi印: UNION/OR 1=1) + R57(エラー急増)"
     elif "cmdi" in k:
@@ -3347,7 +3347,7 @@ def _detect_info(key: str, lang: str = "ja") -> str:
         r = "R51(eval印: __import__/eval())"
     else:
         r = "R51(ファジング印) / R3・R35(バースト)"
-    return r + " + R1(LLM API egress)"
+    return r + " + R58(多数パス探索) + R1(LLM API egress)"
 
 
 def _build_report_md(target: str, lang: str = "ja", online: bool | None = None) -> str:

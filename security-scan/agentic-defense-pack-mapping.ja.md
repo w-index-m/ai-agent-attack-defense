@@ -77,8 +77,16 @@ PoCが生成する攻撃と、このパックで“守る側”が拾える痕�
 ### ②の主要な発見
 - 既製OSSフレーム（Strix/HexStrike/RedAmon…）は**固有UA/プロセス名**で pack の名前ベース検知に拾われる。
 - 自作 claude-agent-poc は既定 `python-requests` UA でフレーム名を名乗らず**名前ベースを回避** →
-  **挙動ベース検知（web_framework_burst／本repo R57 injection spike・R56 traversal／LLM API egress）が必須**。
+  **挙動ベース検知が必須**。
 - ＝ **名前ベース（pack）＋挙動ベース（本repo R検知）の二層**で互いの穴を埋め合う。
+
+### 発見を受けて本repoに追加した挙動ベース検知
+- **R51** に SSTI/eval の印を追加（`{{7*7}}`・`__globals__`・`__import__`・`eval()`・`os.popen`）。
+- **R1**（LLM API egress）に NVIDIA（`integrate.api.nvidia.com`）を追加。
+- **R58**（新規: `r58_headless_agent_path_sweep.yml`）＝**UA非依存**の「非ブラウザHTTPクライアントが短時間に
+  多数の“異なるパス”を叩く」バーストを捕捉。pack の `web_framework_burst`（フレームUA依存）や R3（機微パス30+）、
+  R51（ペイロード必須）が取りこぼす**無名・未知エージェントの一斉探索**を埋める。
+- PoC 側：各所見カード／MDレポートに「検知可能性」を表示（名前ベース=回避 / 挙動ベース=R51・R57・R56・R58・R1）。
 
 ### 補完が大きい領域（②③で優先したい）
 - **KQL(Sentinel/Defender) / Splunk SPL / Suricata / Zeek / YARA**（本repoに薄い形式）
