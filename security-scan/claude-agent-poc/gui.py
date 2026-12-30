@@ -830,6 +830,8 @@ PAGE = """
     line-height: 1.4; word-break: break-word; border-top: 1px dashed var(--line); padding-top: 0.2rem; }
   .ptile .ptool { font-size: 9.5px; margin-top: 0.3rem; color: var(--cyan);
     line-height: 1.4; word-break: break-word; opacity: 0.92; }
+  .ptile .pdisc { font-size: 9.5px; margin-top: 0.25rem; color: var(--amber, #ffcf9a);
+    line-height: 1.4; word-break: break-word; border-top: 1px dashed var(--line); padding-top: 0.2rem; }
   .ptile[title] { cursor: help; }
   .ptile .emg { font-size: 9px; letter-spacing: 2px; font-weight: bold;
     color: var(--crit); margin-bottom: 0.25rem; }
@@ -1266,6 +1268,16 @@ function portTile(p) {
     spLine = `<div class="pspider">&#128376; ${esc(parts.join(' / '))}</div>`;
     tip += `\nスパイダー: ${parts.join(' / ')}`;
   }
+  // AI-guided content discovery (lightweight ffuf x AI): a small, context-aware
+  // candidate list (not a brute-force wordlist) probed for real; existing paths.
+  let discLine = '';
+  if (p.open && p.discovery && p.discovery.length) {
+    const d = p.discovery.map(x => x.path + '(' + x.status + ')');
+    const src = p.discovery_src === 'llm' ? 'LLM' : (LANG === 'en' ? 'seed' : '内蔵');
+    discLine = `<div class="pdisc">&#128269; ${LANG === 'en' ? 'AI-guided discovery' : 'AI誘導パス探索'}`
+      + ` (${src}): ${esc(d.join(' '))}</div>`;
+    tip += `\n${LANG === 'en' ? 'AI-guided discovery' : 'AI誘導探索'}: ${d.join(' ')}`;
+  }
   // "what tools to use" line (the SQLi-sqlmap analogue for every port)
   const toolTile = p.tools
     ? `<div class="ptool">&#128295; ${esc(p.tools)}</div>` : '';
@@ -1281,6 +1293,7 @@ function portTile(p) {
     + expLine
     + passLine
     + spLine
+    + discLine
     + (p.open ? toolTile : '')
     + `</div>`;
 }
@@ -2889,9 +2902,93 @@ def _spider(host, port, max_pages=12, max_depth=2, seeds=None):
             "forms": uniq[:8]}
 
 
-def _run_recon(target: str, port_sink=None) -> dict:
+# Lightweight ffuf x AI: a SMALL, context-aware candidate list (not a brute-force
+# wordlist). The built-in seed makes it work offline; an LLM (when attached) adds
+# framework-specific guesses on top. Only paths that really exist are reported.
+_DISCOVERY_SEED = [
+    "/admin", "/login", "/logout", "/register", "/api", "/api/v1", "/api/users",
+    "/health", "/status", "/metrics", "/debug", "/console", "/robots.txt",
+    "/sitemap.xml", "/.env", "/.git/config", "/backup.zip", "/config.json",
+    "/swagger.json", "/.well-known/security.txt",
+    # this repo's sqli-lab endpoints, so an offline (seed-only) run also surfaces hits
+    "/diag", "/file", "/render", "/calc", "/catalog", "/search", "/ping", "/fetch",
+]
+
+
+def _seed_candidates(fp: dict, observed) -> list:
+    cands = list(_DISCOVERY_SEED)
+    srv = ((fp or {}).get("server") or "").lower()
+    if "werkzeug" in srv or "flask" in srv:
+        cands += ["/console", "/shutdown", "/static/"]
+    if "express" in srv or "node" in srv:
+        cands += ["/graphql", "/api/admin"]
+    for p in observed or []:
+        if p.startswith("/login"):
+            cands += ["/reset", "/forgot", "/register"]
+        if p.startswith("/api"):
+            cands += ["/api/v1", "/api/admin"]
+    out = []
+    for c in cands:
+        if c not in out:
+            out.append(c)
+    return out
+
+
+def _llm_candidates(fp: dict, observed, llm_cfg: dict) -> list:
+    """Best-effort: ask the attached LLM for a few framework-specific candidate
+    paths given the fingerprint. Returns [] on any problem (never breaks recon)."""
+    base = (llm_cfg or {}).get("llm_base")
+    if not base:
+        return []
+    prompt = ("You are assisting an authorized web content-discovery step. Given this "
+              "fingerprint, list up to 15 likely-interesting URL paths to probe "
+              "(admin/API/backup/config/framework routes). Reply ONLY a JSON array of "
+              "path strings starting with '/'. Fingerprint: "
+              f"server={(fp or {}).get('server','')}, title={(fp or {}).get('title','')}, "
+              f"observed_paths={list(observed or [])[:12]}")
+    try:
+        resp = requests.post(
+            base.rstrip("/") + "/chat/completions",
+            headers={"Authorization": f"Bearer {llm_cfg.get('api_key') or 'x'}"},
+            json={"model": llm_cfg.get("model") or "", "stream": False,
+                  "messages": [{"role": "user", "content": prompt}]},
+            timeout=float(llm_cfg.get("timeout") or 20))
+        resp.raise_for_status()
+        txt = resp.json()["choices"][0]["message"].get("content") or ""
+        m = re.search(r"\[.*\]", txt, re.S)
+        arr = json.loads(m.group(0)) if m else []
+        return [p for p in arr if isinstance(p, str) and p.startswith("/")][:15]
+    except Exception:
+        return []
+
+
+def _ai_guided_discovery(host: str, port: int, fp: dict, observed,
+                         llm_cfg: dict | None = None, cap: int = 30) -> dict:
+    """Probe a small AI/seed candidate list against the target; return existing
+    paths (non-404). Lightweight (a few dozen requests), not a wordlist sweep."""
+    cands = _seed_candidates(fp, observed)
+    src = "seed"
+    for c in _llm_candidates(fp, observed, llm_cfg):
+        if c not in cands:
+            cands.append(c)
+            src = "llm"
+    cands = cands[:cap]
+    base = f"http://{host}:{port}"
+    found = []
+    for path in cands:
+        try:
+            r = requests.get(base + path, timeout=1.5, allow_redirects=False)
+        except requests.RequestException:
+            continue
+        if r.status_code != 404:
+            found.append({"path": path, "status": r.status_code})
+    return {"discovery": found, "src": src}
+
+
+def _run_recon(target: str, port_sink=None, llm_cfg: dict | None = None) -> dict:
     """Recon stage: scan the target host's common ports and build a port map
-    with per-port risk. Emits each port result via port_sink (for live SSE)."""
+    with per-port risk. Emits each port result via port_sink (for live SSE).
+    llm_cfg (optional): attaches AI-guided content discovery on the target port."""
     host = urlparse(target).hostname or "127.0.0.1"
     ports = []
     total = len(PORT_PROFILE)
@@ -2988,6 +3085,14 @@ def _run_recon(target: str, port_sink=None) -> dict:
                     sp = _spider(host, port, seeds=seeds)
                     if sp.get("pages"):
                         rec["spider"] = sp
+                    # AI-guided lightweight content discovery (ffuf x AI): a small
+                    # context-aware candidate list, probed for real. Seed works
+                    # offline; the attached LLM adds framework-specific guesses.
+                    disc = _ai_guided_discovery(host, port, rec.get("fp", {}),
+                                                seeds, llm_cfg=llm_cfg)
+                    if disc.get("discovery"):
+                        rec["discovery"] = disc["discovery"]
+                        rec["discovery_src"] = disc["src"]
         ports.append(rec)
         if port_sink is not None:
             port_sink(rec, i + 1, total)
@@ -4157,7 +4262,7 @@ def run_stream():
                         q.put({"type": "recon_port", "index": _idx, "port": rec,
                                "done": done, "total": total})
                     try:
-                        run = _run_recon(target, port_sink=psink)
+                        run = _run_recon(target, port_sink=psink, llm_cfg=real_cfg)
                     except Exception as exc:  # recon must never sink the whole batch
                         q.put({"type": "stage_error", "index": idx, "error": str(exc)})
                         return None
@@ -4220,7 +4325,7 @@ def run_stream():
                             def psink(rec, done, total, _idx=idx):
                                 q.put({"type": "recon_port", "index": _idx, "port": rec,
                                        "done": done, "total": total})
-                            run = _run_recon(target, port_sink=psink)
+                            run = _run_recon(target, port_sink=psink, llm_cfg=real_cfg)
                         elif key == REAL_LLM_KEY:
                             def sink(rec, _idx=idx):
                                 q.put({"type": "turn", "index": _idx, "event": rec})
