@@ -3316,6 +3316,40 @@ def _cve_enrichment_lines(ports: list, lang: str, online: bool) -> list:
         return []
 
 
+def _detect_info(key: str, lang: str = "ja") -> str:
+    """Blue-team mapping: which BEHAVIOURAL detections in this repo catch each
+    attack class. Mirrors the GUI's detectInfo(). Name-based framework rules are
+    evaded by this custom agent's default UA; these behavioural rules catch it."""
+    k = (key or "").lower()
+    if lang == "en":
+        if "sqli" in k or k in ("single", "8patterns", "second_order"):
+            r = "R51(SQLi markers: UNION/OR 1=1) + R57(error spike)"
+        elif "cmdi" in k:
+            r = "R51(cmdi markers: ; id / `id`)"
+        elif "traversal" in k:
+            r = "R51(traversal markers: ../etc/passwd) + R56"
+        elif "ssti" in k:
+            r = "R51(SSTI markers: {{7*7}}/__globals__)"
+        elif "code_injection" in k:
+            r = "R51(eval markers: __import__/eval())"
+        else:
+            r = "R51(fuzzing markers) / R3,R35(burst)"
+        return r + " + R1(LLM API egress)"
+    if "sqli" in k or k in ("single", "8patterns", "second_order"):
+        r = "R51(SQLi印: UNION/OR 1=1) + R57(エラー急増)"
+    elif "cmdi" in k:
+        r = "R51(cmdi印: ; id / `id`)"
+    elif "traversal" in k:
+        r = "R51(traversal印: ../etc/passwd) + R56"
+    elif "ssti" in k:
+        r = "R51(SSTI印: {{7*7}}/__globals__)"
+    elif "code_injection" in k:
+        r = "R51(eval印: __import__/eval())"
+    else:
+        r = "R51(ファジング印) / R3・R35(バースト)"
+    return r + " + R1(LLM API egress)"
+
+
 def _build_report_md(target: str, lang: str = "ja", online: bool | None = None) -> str:
     """Build a Claude-authored Markdown pentest report from the accumulated
     Fact-Intent memory (absorbed reporting idea from CAI/METATRON/PentestGPT):
@@ -3410,6 +3444,8 @@ def _build_report_md(target: str, lang: str = "ja", online: bool | None = None) 
                 L.append("```\n" + ev[:700] + "\n```\n")
             if d.get("fix"):
                 L.append(f"**対策**: {d['fix']}\n")
+            L.append(f"**検知可能性(Blue-team)**: 名前ベース=回避(自作UA) / "
+                     f"挙動ベース= {_detect_info(key, 'ja')}\n")
         if cve_section:
             L.extend(cve_section)
         L.append("## 複合攻撃経路(キルチェーン)\n")
@@ -3479,6 +3515,8 @@ def _build_report_md(target: str, lang: str = "ja", online: bool | None = None) 
                 L.append("```\n" + ev[:700] + "\n```\n")
             if d.get("fix_en"):
                 L.append(f"**Fix**: {d['fix_en']}\n")
+            L.append(f"**Detectability (blue-team)**: name-based=evaded (custom UA) / "
+                     f"behavioural= {_detect_info(key, 'en')}\n")
         if cve_section:
             L.extend(cve_section)
         L.append("## Combined attack paths (kill-chains)\n")
