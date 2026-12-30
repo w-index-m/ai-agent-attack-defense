@@ -108,6 +108,28 @@ detection:
         - '[;|&\n]\s*(?:whoami|uname\s+-[a-z]+|cat\s+/etc/passwd|ifconfig|ipconfig|nslookup\s+\S+|ping\s+-[cn]\s*\d+|sleep\s+\d+)\b'
         - '`\s*(?:id|whoami|uname|sleep|ping|cat)\b[^`]*`'
         - '\$\(\s*(?:id|whoami|uname|sleep|ping|cat)\b[^)]*\)'
+  selection_ssti:
+    # Server-side template injection (SSTI: {{7*7}}, __globals__ and the like)
+    - cs-uri-query|re|i:
+        - '\{\{\s*\d+\s*[-+*/]\s*\d+\s*\}\}'
+        - '\{\{[^}]*(?:__class__|__globals__|__subclasses__|__mro__|cycler|request\.application|config\.items|os\.popen|subprocess|popen\()[^}]*\}\}'
+        - '\$\{[^}]*(?:java\.lang|runtime|getruntime|__)[^}]*\}'
+    - request_body|re|i:
+        - '\{\{\s*\d+\s*[-+*/]\s*\d+\s*\}\}'
+        - '\{\{[^}]*(?:__class__|__globals__|__subclasses__|__mro__|cycler|request\.application|config\.items|os\.popen|subprocess|popen\()[^}]*\}\}'
+        - '\$\{[^}]*(?:java\.lang|runtime|getruntime|__)[^}]*\}'
+  selection_code_injection:
+    # Code injection (eval/exec, __import__, os.popen and the like)
+    - cs-uri-query|re|i:
+        - '__import__\s*\(\s*[^)]*os'
+        - '\b(?:eval|exec)\s*\('
+        - '\bos\.popen\s*\('
+        - '\bsubprocess\.(?:popen|call|run|check_output|getoutput)\s*\('
+    - request_body|re|i:
+        - '__import__\s*\(\s*[^)]*os'
+        - '\b(?:eval|exec)\s*\('
+        - '\bos\.popen\s*\('
+        - '\bsubprocess\.(?:popen|call|run|check_output|getoutput)\s*\('
   filter_authorized_scanner:
     # Placeholder (documentation range). Replace with the addresses of your
     # authorized vulnerability scanners, uptime/synthetic monitoring and

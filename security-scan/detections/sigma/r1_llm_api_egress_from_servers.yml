@@ -32,6 +32,7 @@ detection:
       - 'openrouter.ai'
       - 'api.deepseek.com'
       - 'api.groq.com'
+      - 'integrate.api.nvidia.com'
       - 'generativelanguage.googleapis.com'
   selection_zone:
     src_network_zone:

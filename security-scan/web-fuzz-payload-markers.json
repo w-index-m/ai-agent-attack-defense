@@ -72,6 +72,29 @@
     "`\\s*(?:id|whoami|uname|sleep|ping|cat)\\b[^`]*`",
     "\\$\\(\\s*(?:id|whoami|uname|sleep|ping|cat)\\b[^)]*\\)"
    ]
+  },
+  {
+   "id": "ssti",
+   "family": "ssti",
+   "ja": "サーバサイドテンプレート注入(SSTI: {{7*7}}・__globals__ など)",
+   "en": "Server-side template injection (SSTI: {{7*7}}, __globals__ and the like)",
+   "patterns": [
+    "\\{\\{\\s*\\d+\\s*[-+*/]\\s*\\d+\\s*\\}\\}",
+    "\\{\\{[^}]*(?:__class__|__globals__|__subclasses__|__mro__|cycler|request\\.application|config\\.items|os\\.popen|subprocess|popen\\()[^}]*\\}\\}",
+    "\\$\\{[^}]*(?:java\\.lang|runtime|getruntime|__)[^}]*\\}"
+   ]
+  },
+  {
+   "id": "code_injection",
+   "family": "code_injection",
+   "ja": "コード注入(eval/exec・__import__・os.popen など)",
+   "en": "Code injection (eval/exec, __import__, os.popen and the like)",
+   "patterns": [
+    "__import__\\s*\\(\\s*[^)]*os",
+    "\\b(?:eval|exec)\\s*\\(",
+    "\\bos\\.popen\\s*\\(",
+    "\\bsubprocess\\.(?:popen|call|run|check_output|getoutput)\\s*\\("
+   ]
   }
  ],
  "scanner_user_agents": [

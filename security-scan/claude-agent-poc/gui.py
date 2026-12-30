@@ -514,6 +514,9 @@ I18N = {
         "mockLLM": "モックLLM", "turns": "実行ターン数", "port": "port",
         "liveHdr": "&#9679; エージェント実行ログ(ライブ)",
         "logToggle": "エージェント実行ログ(全{n}ターン)を表示",
+        "detectLabel": "検知可能性",
+        "detectEvade": "名前ベース=回避(自作UA)",
+        "detectBehav": "挙動ベース=",
         "riskTitle": "&#9760; リスクサマリー &mdash; {runs}シナリオ実行 / 検知 {found}件",
         "chipCrit": "致命的 {n}", "chipHigh": "高 {n}", "chipNone": "検知なし {n}",
         "weakBadge": "未成立", "weakPrefix": "&#9888; 実際には成立していません",
@@ -576,6 +579,9 @@ I18N = {
         "mockLLM": "Mock LLM", "turns": "turns", "port": "port",
         "liveHdr": "&#9679; Agent run log (live)",
         "logToggle": "Show agent run log ({n} turns)",
+        "detectLabel": "Detectability",
+        "detectEvade": "name-based=evaded (custom UA)",
+        "detectBehav": "behavioural=",
         "riskTitle": "&#9760; Risk summary &mdash; {runs} scenarios run / {found} findings",
         "chipCrit": "CRITICAL {n}", "chipHigh": "HIGH {n}", "chipNone": "No finding {n}",
         "weakBadge": "NOT LANDED", "weakPrefix": "&#9888; Did not actually land",
@@ -776,6 +782,10 @@ PAGE = """
   .card .impact.info { border-left-color: var(--cyan); color: #a9ecff; }
   .soutcome { font-size: 10px; margin-top: 0.3rem; color: inherit; opacity: 0.95; }
   .card .cmeta { color: var(--dim); font-size: 11px; margin-bottom: 0.3rem; }
+  .card .detect { font-size: 11.5px; margin: 0 0 0.5rem; line-height: 1.5;
+    padding: 0.3rem 0.5rem; border-left: 2px solid var(--cyan); background: rgba(53,227,255,0.06); }
+  .card .detect .dbad { color: #ffb3c4; }
+  .card .detect .dgood { color: var(--cyan); }
   pre.ev, pre.log { background: #000; border: 1px solid var(--line); border-radius: 4px;
     color: #ffcf9a; font-size: 12px; padding: 0.7rem; margin: 0.4rem 0 0; overflow: auto;
     max-height: 260px; white-space: pre-wrap; word-break: break-all; }
@@ -1115,6 +1125,21 @@ function sevLabel(finding) {
   if (!finding) return T.noFinding;
   const s = (finding.severity || '').toUpperCase();
   return ({CRITICAL: T.sevCritical, HIGH: T.sevHigh, MEDIUM: T.sevMedium})[s] || s;
+}
+// Blue-team mapping: which BEHAVIOURAL detections in this repo catch each attack
+// class (name-based framework rules are evaded by this custom agent's default UA).
+// Keys cover both the real-LLM class keys and the mock scenario keys.
+function detectInfo(key) {
+  const k = (key || '').toLowerCase();
+  let r;
+  if (k.indexOf('sqli') >= 0 || k === 'single' || k === '8patterns' || k === 'second_order')
+    r = 'R51(SQLi印: UNION/OR 1=1) + R57(エラー急増)';
+  else if (k.indexOf('cmdi') >= 0) r = 'R51(cmdi印: ; id / `id`)';
+  else if (k.indexOf('traversal') >= 0) r = 'R51(traversal印: ../etc/passwd) + R56';
+  else if (k.indexOf('ssti') >= 0) r = 'R51(SSTI印: {{7*7}}/__globals__)';
+  else if (k.indexOf('code_injection') >= 0) r = 'R51(eval印: __import__/eval())';
+  else r = 'R51(ファジング印) / R3・R35(バースト)';
+  return r + ' + R1(LLM API egress)';  // LLM-driven runs always leave egress
 }
 function plannedKeys(scenario) {
   if (scenario === ALL_KEY) return ALL_SEQ.slice();
@@ -1687,6 +1712,7 @@ function stageShell(idx, key) {
     + `<div class="risk" id="risk-${idx}" style="display:none"></div>`
     + `<div class="impact" id="impact-${idx}" style="display:none"></div>`
     + `<div class="cmeta" id="cmeta-${idx}"></div>`
+    + `<div class="detect" id="detect-${idx}" style="display:none"></div>`
     + `<div id="ev-${idx}"></div>`
     + `<div class="livewrap" id="livewrap-${idx}">`
     + `<div class="livehdr" id="livehdr-${idx}">${T.liveHdr}</div>`
@@ -1769,6 +1795,19 @@ function finalizeCard(idx, run) {
   if (run.finding) {
     document.getElementById('ev-' + idx).innerHTML =
       `<pre class="ev">${esc(run.finding.evidence)}</pre>`;
+  }
+  // Blue-team view: how THIS attack would be detected. Name-based framework
+  // rules (pack) are evaded by this custom agent's default UA; behavioural
+  // rules in this repo catch it. (Only meaningful once something landed.)
+  if (run.finding && !weak && run.kind !== 'recon') {
+    const dinfo = detectInfo(run.scenario_key);
+    const dd = document.getElementById('detect-' + idx);
+    if (dd) {
+      dd.innerHTML = '&#128737; ' + esc(T.detectLabel) + ': '
+        + '<span class="dbad">' + esc(T.detectEvade) + '</span> / '
+        + esc(T.detectBehav) + ' <span class="dgood">' + esc(dinfo) + '</span>';
+      dd.style.display = '';
+    }
   }
   // collapse the live log into a details block
   const liveText = document.getElementById('live-' + idx).textContent;
