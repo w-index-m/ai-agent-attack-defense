@@ -1,0 +1,49 @@
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "artex-agent/1.0", "expect": ["web_ua_artex"], "framework": "ARTEX", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/artex-agent/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_artex"], "framework": "ARTEX", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "cairn/0.9", "expect": ["web_ua_cairn"], "framework": "Cairn", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/cairn/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_cairn"], "framework": "Cairn", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "pentagi", "expect": ["web_ua_pentagi"], "framework": "PentAGI", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/pentagi/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_pentagi"], "framework": "PentAGI", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "hexstrike-ai", "expect": ["web_ua_hexstrike"], "framework": "HexStrike", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/hexstrike-ai/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_hexstrike"], "framework": "HexStrike", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "cyberstrikeai", "expect": ["web_ua_cyberstrikeai"], "framework": "CyberStrikeAI", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/cyberstrikeai/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_cyberstrikeai"], "framework": "CyberStrikeAI", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "strix-agent", "expect": ["web_ua_strix"], "framework": "Strix", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/strix-agent/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_strix"], "framework": "Strix", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "hermes-agent", "expect": ["web_ua_hermes_agent"], "framework": "Hermes Agent", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/hermes-agent/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_hermes_agent"], "framework": "Hermes Agent", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "agent-zero", "expect": ["web_ua_agent_zero"], "framework": "Agent Zero", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/agent-zero/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_agent_zero"], "framework": "Agent Zero", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "redamon", "expect": ["web_ua_redamon"], "framework": "RedAmon", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/redamon/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_redamon"], "framework": "RedAmon", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "xalgorix", "expect": ["web_ua_xalgorix"], "framework": "Xalgorix", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/xalgorix/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_xalgorix"], "framework": "Xalgorix", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "pentest-swarm", "expect": ["web_ua_pentest_swarm_ai"], "framework": "Pentest Swarm AI", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/pentest-swarm/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_pentest_swarm_ai"], "framework": "Pentest Swarm AI", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/", "cs-user-agent": "clpz", "expect": ["web_ua_clpz"], "framework": "CLPZ", "label": "attacker", "time": "2026-11-03T09:01:00Z"}
+{"CommandLine": "python3 /opt/clpz/run.py", "Image": "/usr/bin/python3", "expect": ["proc_cmdline_clpz"], "framework": "CLPZ", "label": "attacker", "time": "2026-11-03T09:02:00Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p0", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:00Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p1", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:01Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p2", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:02Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p3", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:03Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p4", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:04Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p5", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:05Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p6", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:06Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p7", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:07Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p8", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:08Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p9", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:09Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p10", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:10Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p11", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:11Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p12", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:12Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p13", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:13Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p14", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:14Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p15", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:15Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p16", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:16Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p17", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:17Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p18", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:18Z"}
+{"c-ip": "203.0.113.10", "cs-method": "GET", "cs-uri": "/p19", "cs-user-agent": "hexstrike-ai/1.2", "expect": ["web_ua_hexstrike"], "label": "attacker", "time": "2026-11-03T09:03:19Z"}
+{"c-ip": "203.0.113.9", "cs-method": "GET", "cs-uri": "/.claude/settings.json", "cs-user-agent": "Mozilla/5.0", "expect": ["web_ai_assistant_file_probe"], "label": "attacker", "time": "2026-11-03T09:05:00Z"}
+{"Image": "/usr/bin/curl", "TargetFilename": "/home/dev/.cursor/mcp.json", "expect": ["file_ai_assistant_settings_tampering"], "label": "attacker", "time": "2026-11-03T09:06:00Z"}
+{"Image": "/usr/share/cursor/cursor", "TargetFilename": "/home/dev/.cursor/mcp.json", "expect": [], "label": "staff", "time": "2026-11-03T09:07:00Z"}
+{"c-ip": "192.0.2.70", "cs-method": "GET", "cs-uri": "/index.html", "cs-user-agent": "Mozilla/5.0 (Windows NT 10.0)", "expect": [], "label": "staff", "time": "2026-11-03T09:08:00Z"}
+{"CommandLine": "python3 /srv/app/manage.py", "Image": "/usr/bin/python3", "expect": [], "label": "staff", "time": "2026-11-03T09:09:00Z"}

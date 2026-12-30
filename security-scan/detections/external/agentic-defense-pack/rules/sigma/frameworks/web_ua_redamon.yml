@@ -1,0 +1,22 @@
+title: RedAmon framework marker in HTTP User-Agent
+id: e1b2ce95-0889-51e6-8318-6667c9755c57
+status: experimental
+description: Web request whose User-Agent contains a name used by the RedAmon AI agent attack framework. Tune for legitimate tools that share
+  the name.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|contains:
+    - redamon
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium

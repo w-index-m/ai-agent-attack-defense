@@ -1,0 +1,23 @@
+title: HexStrike framework marker in HTTP User-Agent
+id: ceb323a6-3e17-5880-a106-30123f9bd276
+status: experimental
+description: Web request whose User-Agent contains a name used by the HexStrike AI agent attack framework. Tune for legitimate tools that share
+  the name.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|contains:
+    - hexstrike
+    - hexstrike-ai
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium

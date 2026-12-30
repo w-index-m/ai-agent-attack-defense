@@ -1,0 +1,24 @@
+title: Strix framework marker in process command line
+id: 21f1e3b0-1330-5b0d-99e3-9ffd42db096b
+status: experimental
+description: Process start whose image path or command line refers to the Strix AI agent attack framework directory, package or launcher.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.execution
+- attack.t1059
+logsource:
+  category: process_creation
+detection:
+  selection:
+    CommandLine|contains: &id001
+    - strix-agent
+    - usestrix
+  selection_image:
+    Image|contains: *id001
+  condition: selection or selection_image
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: high

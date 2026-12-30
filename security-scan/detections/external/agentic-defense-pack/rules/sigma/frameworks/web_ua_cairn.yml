@@ -1,0 +1,23 @@
+title: Cairn framework marker in HTTP User-Agent
+id: 621119d7-9ad8-585c-8be7-949d00428775
+status: experimental
+description: Web request whose User-Agent contains a name used by the Cairn AI agent attack framework. Tune for legitimate tools that share the
+  name.
+references:
+- https://huggingface.co/DailyDarkWeb/agentic-defense-pack
+author: Daily Dark Web
+date: '2026-12-27'
+tags:
+- attack.reconnaissance
+- attack.t1595
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-user-agent|contains:
+    - cairn
+    - cairn-agent
+  condition: selection
+falsepositives:
+- Authorized administration, automation or CI/CD activity
+level: medium
