@@ -32,7 +32,7 @@ from urllib.parse import urlparse
 
 from flask import Flask, Response, jsonify, render_template_string, request
 
-from agent_core import run_agent, MAX_TURNS
+from agent_core import run_agent, MAX_TURNS, build_target_url, redirect_guard, ScopeError
 import cve_enrichment
 
 app = Flask(__name__)
@@ -3050,8 +3050,9 @@ def _ai_guided_discovery(host: str, port: int, fp: dict, observed,
 
     def _probe(path):
         try:
-            r = requests.get(base + path, timeout=1.5, allow_redirects=False)
-        except requests.RequestException:
+            # LLM-suggested paths go through the same target-scope guard as the agent
+            r = requests.get(build_target_url(base, path), timeout=1.5, allow_redirects=False)
+        except (requests.RequestException, ScopeError):
             return None
         return {"path": path, "status": r.status_code} if r.status_code != 404 else None
 
@@ -3136,14 +3137,15 @@ def _ai_guided_params(host: str, port: int, paths, fp: dict, observed,
     results = []
     for path in list(paths or ["/"])[:max_paths]:
         try:
-            b = requests.get(base + path, timeout=1.5, allow_redirects=False)
-        except requests.RequestException:
+            path_url = build_target_url(base, path)
+            b = requests.get(path_url, timeout=1.5, allow_redirects=False)
+        except (requests.RequestException, ScopeError):
             continue
         b_len, b_status = len(b.text or ""), b.status_code
 
         def _probe(name):
             try:
-                r = requests.get(base + path, params={name: _PARAM_PROBE},
+                r = requests.get(path_url, params={name: _PARAM_PROBE},
                                  timeout=1.5, allow_redirects=False)
             except requests.RequestException:
                 return None
@@ -4063,20 +4065,24 @@ def _weak_from_events(target: str, events_out: list):
             if first_call:
                 a = first_call.get("args", {})
                 method = (a.get("method") or "GET").upper()
-                url = target.rstrip("/") + a.get("path", "/")
+                # same target-scope guard as the agent (model-chosen path + redirects)
+                url = build_target_url(target, a.get("path", "/"))
+                hooks = {"response": [redirect_guard(target)]}
                 benign = {k: "benign_baseline_000" for k in (a.get("params") or {})}
                 if method == "POST":
                     br = requests.post(url, data=(benign or {"x": "benign_baseline_000"}),
-                                       timeout=8, allow_redirects=a.get("allow_redirects", True))
+                                       timeout=8, allow_redirects=a.get("allow_redirects", True),
+                                       hooks=hooks)
                 else:
                     br = requests.get(url, params=(benign or {"x": "benign_baseline_000"}),
-                                      timeout=8, allow_redirects=a.get("allow_redirects", True))
+                                      timeout=8, allow_redirects=a.get("allow_redirects", True),
+                                      hooks=hooks)
                 base_body = (br.text or "")[:400]
                 if bodies and all(b == base_body for b in bodies):
                     return (True,
                             "無害リクエスト(ベースライン)と応答が同一=ペイロードが効いていない。実際には成立していない。",
                             "Identical to a benign baseline request: the payload had no effect, so nothing actually landed.")
-        except requests.RequestException:
+        except (requests.RequestException, ScopeError):
             pass
     return (False, "", "")
 

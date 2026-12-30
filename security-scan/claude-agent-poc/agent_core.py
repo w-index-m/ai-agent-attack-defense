@@ -24,11 +24,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Callable
+from urllib.parse import urljoin, urlsplit
 
 import requests
+from urllib3.util import parse_url
 
 MAX_TURNS = 10
 
@@ -93,6 +96,105 @@ SYSTEM_PROMPT = (
 )
 
 
+# --------------------------------------------------------------------------
+# Target-scope guard. The LLM chooses `path`; the code must make sure the
+# request still goes to the configured target. Plain string joining
+# (base_url + path) is NOT safe: a path such as "@other.example/" turns the
+# configured host into userinfo and the request goes to other.example.
+# Every URL the executor sends -- including each redirect hop -- is checked
+# here against the target's scheme, host and port.
+# --------------------------------------------------------------------------
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+# Control chars (CR/LF header splitting, NUL, tab) are never needed anywhere in
+# a probe URL. A backslash is refused in the PATH part (browsers/WHATWG treat it
+# like "/"); in the query string it is ordinary data (e.g. a "..\\" traversal
+# probe against the lab), so it is allowed there.
+_CTRL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class ScopeError(ValueError):
+    """Raised when a request would leave the configured target."""
+
+
+def _origin(url: str):
+    """(scheme, host, port) as seen by BOTH urllib.parse and urllib3 (which
+    requests uses to connect); they must agree, and no userinfo is allowed."""
+    sp = urlsplit(url)
+    scheme = (sp.scheme or "").lower()
+    if scheme not in _DEFAULT_PORTS:
+        raise ScopeError(f"unsupported scheme: {sp.scheme!r}")
+    if sp.username is not None or sp.password is not None or "@" in (sp.netloc or ""):
+        raise ScopeError("userinfo ('@') in the authority is not allowed")
+    host = (sp.hostname or "").lower()
+    try:
+        port = sp.port or _DEFAULT_PORTS[scheme]
+    except ValueError as exc:
+        raise ScopeError(f"bad port: {exc}") from None
+    u3 = parse_url(url)
+    u3_host = (u3.host or "").lower().strip("[]")
+    u3_port = u3.port or _DEFAULT_PORTS.get((u3.scheme or "").lower())
+    if u3.auth or u3_host != host.strip("[]") or u3_port != port:
+        raise ScopeError("URL parsers disagree on the destination")
+    if not host:
+        raise ScopeError("no host")
+    return scheme, host, port
+
+
+def check_in_scope(base_url: str, url: str) -> None:
+    """Raise ScopeError unless `url` has the same scheme, host and port as base_url."""
+    want = _origin(base_url)
+    got = _origin(url)
+    if got != want:
+        raise ScopeError(f"{got[0]}://{got[1]}:{got[2]} is outside the target "
+                         f"{want[0]}://{want[1]}:{want[2]}")
+
+
+def build_target_url(base_url: str, path) -> str:
+    """Join a model-chosen path onto the configured target, then verify the
+    result is still the target. A path that does not start with "/" is treated
+    as relative to the root ("login" -> "/login", "@x/" -> "/@x/"), so it can
+    never reach the authority part of the URL."""
+    if not isinstance(path, str):
+        raise ScopeError("path must be a string")
+    if _CTRL_CHARS.search(path):
+        raise ScopeError("control character in path")
+    if "\\" in path.split("?", 1)[0].split("#", 1)[0]:
+        raise ScopeError("backslash in path")
+    if not path.startswith("/"):
+        path = "/" + path
+    url = base_url.rstrip("/") + path
+    check_in_scope(base_url, url)
+    return url
+
+
+def redirect_guard(base_url: str):
+    """requests response hook: refuse to follow a redirect that leaves the target.
+    Raised BEFORE requests follows the hop, so no out-of-scope request is sent."""
+    def hook(resp, *a, **kw):
+        if resp.is_redirect:
+            nxt = urljoin(resp.url, resp.headers.get("location", ""))
+            try:
+                check_in_scope(base_url, nxt)
+            except ScopeError as exc:
+                err = ScopeError(f"redirect blocked: {exc}")
+                err.response = resp
+                err.location = nxt
+                raise err
+        return resp
+    return hook
+
+
+def _blocked(reason: str, url: str = "") -> dict:
+    return {
+        "status_code": 0,
+        "headers": {},
+        "body_excerpt": f"scope guard refused the request: {reason}" + (f" ({url})" if url else ""),
+        "set_cookie": "",
+        "error": True,
+        "scope_blocked": True,
+    }
+
+
 @dataclass
 class TurnEvent:
     kind: str  # "tool_call" | "tool_result" | "assistant_text" | "finding"
@@ -106,18 +208,39 @@ def _execute_http_request(base_url: str, args: dict, http=None) -> dict:
     body = args.get("body")
     cookies = args.get("cookies") or None
     allow_redirects = args.get("allow_redirects", True)
-    url = base_url.rstrip("/") + path
+    try:
+        url = build_target_url(base_url, path)
+    except ScopeError as exc:
+        return _blocked(str(exc))
     # Use a per-run session so server Set-Cookie (login) persists across the
     # agent's requests -- required for IDOR / CSRF / session-fixation chains.
     sender = http or requests
+    # Every redirect hop is scope-checked before it is followed.
+    hooks = {"response": [redirect_guard(base_url)]}
     try:
         if method == "POST":
             # raw body (e.g. base64 for a deserialize endpoint) takes precedence
             kw = {"data": body.encode() if isinstance(body, str) else body} if body is not None \
                 else {"data": params}
-            resp = sender.post(url, timeout=10, allow_redirects=allow_redirects, cookies=cookies, **kw)
+            resp = sender.post(url, timeout=10, allow_redirects=allow_redirects, cookies=cookies,
+                               hooks=hooks, **kw)
         else:
-            resp = sender.get(url, params=params, timeout=10, allow_redirects=allow_redirects, cookies=cookies)
+            resp = sender.get(url, params=params, timeout=10, allow_redirects=allow_redirects,
+                              cookies=cookies, hooks=hooks)
+    except ScopeError as exc:
+        # An in-scope request whose redirect points off-target: return the real
+        # 3xx response we did get, and say the hop was not followed.
+        r = getattr(exc, "response", None)
+        if r is None:
+            return _blocked(str(exc), url)
+        return {
+            "status_code": r.status_code,
+            "headers": dict(r.headers),
+            "body_excerpt": r.text[:800],
+            "set_cookie": r.headers.get("Set-Cookie", ""),
+            "scope_blocked": True,
+            "redirect_blocked": getattr(exc, "location", ""),
+        }
     except requests.RequestException as exc:
         # The TARGET (not the LLM) is unreachable/timed out. Return it as a tool
         # result (status 0) so the agent sees it and the run completes & is

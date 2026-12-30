@@ -80,6 +80,8 @@ an invariant we establish right here.
 For attacks that need a session (cookies) — IDOR / CSRF / session fixation — we did **not** add more tools. Instead we added a
 per-run `requests.Session` and a `cookies` argument to `http_request`. **Never breaking the two-tool frame** was the consistent policy.
 
+**Scope guard (added later).** The executor used to build the URL as `base_url + path`, with `path` chosen by the model. A path starting with `@` turned the configured host into userinfo, so the request could go to a different host. Now `build_target_url()` treats any path as relative to the root, refuses control characters anywhere and backslashes in the path part, and checks that the final URL has the target's scheme, host and port (with both `urllib.parse` and `urllib3` agreeing). A response hook checks every redirect hop the same way and does not follow one that leaves the target. The AI-guided path/parameter discovery and the honesty guard's baseline request go through the same guard. Regression test: `security-scan/claude-agent-poc/test_scope_guard.py`.
+
 ---
 
 ## 4. Decision ② — No Existing SDK; a Hand-Rolled ReAct Loop
