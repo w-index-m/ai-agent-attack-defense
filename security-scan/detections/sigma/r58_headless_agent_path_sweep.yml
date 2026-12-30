@@ -1,0 +1,92 @@
+title: Request from a non-browser (headless) HTTP client (event rule for the R58 sweep correlation below)
+id: 6b2d1e7a-0c54-4e8b-9a21-r58headless001
+name: r58_headless_client_request
+status: experimental
+description: >
+  R58 catches an UNKNOWN/custom agent's recon-and-attack sweep that the
+  name-based framework rules (and the external agentic-defense-pack
+  web_ua_* / web_framework_burst rules) miss: a from-scratch agent like this
+  repo's claude-agent-poc uses a default HTTP client User-Agent
+  (python-requests/curl/go-http/okhttp/...) and never advertises a framework
+  name, so UA/name matching alone does not fire. This first document only
+  labels a single request coming from a non-browser (headless) HTTP client;
+  the correlation below adds the behaviour (many DISTINCT paths from one
+  source in a short window). Pairs with R51 (payload markers) and R1
+  (continuous LLM-API egress) for a two-layer, name-agnostic view.
+references:
+  - ../../agentic-defense-pack-mapping.ja.md
+  - ../external/agentic-defense-pack/PROVENANCE.md
+author: ai-agent-attack-defense
+date: 2026-12-30
+logsource:
+  category: webserver
+detection:
+  selection_headless_ua:
+    cs-user-agent|re|i:
+      - '\bpython-requests\b'
+      - '\bhttpx\b'
+      - '\baiohttp\b'
+      - '\bpython-urllib\b|\burllib\b'
+      - '\bcurl/\b|^curl\b'
+      - '\bwget\b'
+      - '\bgo-http-client\b'
+      - '\bokhttp\b'
+      - '\bjava/\d'
+      - '\blibwww-perl\b'
+      - '\bnode-fetch\b|\baxios\b'
+      - '\bscrapy\b'
+  selection_empty_ua:
+    cs-user-agent:
+      - ''
+      - '-'
+  filter_authorized_tester:
+    # Placeholder (documentation range). Replace with your own QA / pentest /
+    # uptime-monitoring source addresses. Do NOT allowlist by User-Agent: it is
+    # trivial to copy. Many monitoring probes are headless too -- allowlist them
+    # here by source IP so they do not feed the correlation.
+    src_ip|cidr:
+      - '192.0.2.250/32'
+  condition: (selection_headless_ua or selection_empty_ua) and not filter_authorized_tester
+fields:
+  - src_ip
+  - cs-method
+  - cs-uri-stem
+  - cs-user-agent
+falsepositives:
+  - API clients, SDKs, CI jobs, health checks and crawlers are headless too; allowlist them by src_ip. Informational on its own -- only the correlation alerts.
+level: informational
+tags:
+  - attack.reconnaissance
+  - attack.t1595
+---
+title: Headless client hitting many distinct paths in a short window (R58 agent sweep)
+id: 2f9c4d60-7b18-4a33-8e55-r58sweepcorr01
+name: r58_headless_agent_path_sweep
+status: experimental
+description: >
+  The R58 alert: one source, using a non-browser (headless) HTTP client,
+  requests 12 or more DISTINCT paths within 1 minute -- the shape of an
+  autonomous agent enumerating endpoints (/, /login, /diag, /file, /render,
+  /calc, /.env, /.git, spidered paths, ...) regardless of whether it ever
+  sends a known payload or advertises a framework name. Raise the count to
+  your site's baseline. Strongest when combined (same source, same window)
+  with R51 (payload markers), R35 (port-scan burst) or R1 (LLM-API egress):
+  recon sweep + payloads + continuous LLM inference is the agentic signature.
+author: ai-agent-attack-defense
+date: 2026-12-30
+correlation:
+  type: value_count
+  rules:
+    - r58_headless_client_request
+  group-by:
+    - src_ip
+  timespan: 1m
+  condition:
+    gte: 12
+    field: cs-uri-stem
+falsepositives:
+  - A headless client with a legitimate high-cardinality workload (API batch jobs, link checkers, site crawlers) -- allowlist its source in the event rule.
+level: medium
+tags:
+  - attack.reconnaissance
+  - attack.t1595.003
