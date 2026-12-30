@@ -1273,7 +1273,9 @@ function portTile(p) {
   let discLine = '';
   if (p.open && p.discovery && p.discovery.length) {
     const d = p.discovery.map(x => x.path + '(' + x.status + ')');
-    const src = p.discovery_src === 'llm' ? 'LLM' : (LANG === 'en' ? 'seed' : '内蔵');
+    const src = p.discovery_src === 'llm' ? 'LLM'
+      : p.discovery_src === 'mock' ? (LANG === 'en' ? 'mock-LLM' : 'モックLLM')
+      : (LANG === 'en' ? 'seed' : '内蔵');
     discLine = `<div class="pdisc">&#128269; ${LANG === 'en' ? 'AI-guided discovery' : 'AI誘導パス探索'}`
       + ` (${src}): ${esc(d.join(' '))}</div>`;
     tip += `\n${LANG === 'en' ? 'AI-guided discovery' : 'AI誘導探索'}: ${d.join(' ')}`;
@@ -2906,13 +2908,62 @@ def _spider(host, port, max_pages=12, max_depth=2, seeds=None):
 # wordlist). The built-in seed makes it work offline; an LLM (when attached) adds
 # framework-specific guesses on top. Only paths that really exist are reported.
 _DISCOVERY_SEED = [
-    "/admin", "/login", "/logout", "/register", "/api", "/api/v1", "/api/users",
-    "/health", "/status", "/metrics", "/debug", "/console", "/robots.txt",
-    "/sitemap.xml", "/.env", "/.git/config", "/backup.zip", "/config.json",
-    "/swagger.json", "/.well-known/security.txt",
-    # this repo's sqli-lab endpoints, so an offline (seed-only) run also surfaces hits
-    "/diag", "/file", "/render", "/calc", "/catalog", "/search", "/ping", "/fetch",
+    # ~100 curated common paths (a tiny SecLists-style list, NOT a brute-force
+    # wordlist of thousands). Auth / API / admin / config-secrets / backup / info
+    # / files-dirs / framework, plus this repo's sqli-lab endpoints so an offline
+    # run also surfaces real hits.
+    # --- root / common ---
+    "/", "/index.php", "/index.html", "/home", "/dashboard", "/portal", "/main",
+    # --- auth ---
+    "/login", "/logout", "/register", "/signup", "/signin", "/auth", "/oauth/token",
+    "/sso", "/reset", "/forgot", "/password/reset", "/account", "/profile", "/user",
+    "/users",
+    # --- admin / management ---
+    "/admin", "/admin/login", "/admin/dashboard", "/administrator", "/manager",
+    "/management", "/console", "/phpmyadmin", "/adminer", "/wp-admin", "/wp-login.php",
+    "/cpanel",
+    # --- api ---
+    "/api", "/api/v1", "/api/v2", "/api/users", "/api/user", "/api/admin",
+    "/api/login", "/api/health", "/api/status", "/api/docs", "/graphql", "/rest",
+    "/swagger.json", "/swagger-ui", "/openapi.json", "/v1", "/v2",
+    # --- config / secrets ---
+    "/.env", "/.env.local", "/.env.bak", "/config", "/config.json", "/config.yaml",
+    "/config.php", "/settings.py", "/appsettings.json", "/web.config", "/.git/config",
+    "/.gitignore", "/.svn/entries", "/.htaccess", "/credentials", "/secrets.json",
+    # --- backup / dump ---
+    "/backup", "/backup.zip", "/backup.sql", "/db.sqlite3", "/database.sql",
+    "/dump.sql", "/data.json", "/export",
+    # --- info / health / debug ---
+    "/health", "/healthz", "/status", "/metrics", "/ping", "/version", "/info",
+    "/debug", "/actuator", "/actuator/health", "/actuator/env", "/server-status",
+    "/server-info",
+    # --- files / dirs ---
+    "/robots.txt", "/sitemap.xml", "/.well-known/security.txt", "/static",
+    "/static/js", "/static/css", "/assets", "/uploads", "/files", "/logs", "/test",
+    "/tests", "/dev", "/old", "/tmp",
+    # --- framework debug / tooling ---
+    "/__debug__", "/_profiler", "/telescope", "/horizon",
+    # --- this repo's sqli-lab endpoints ---
+    "/diag", "/file", "/render", "/calc", "/catalog", "/search", "/fetch",
 ]
+
+
+def _mock_discovery_candidates(fp: dict, observed) -> list:
+    """Offline stand-in for an LLM's proposal: a deterministic, context-aware
+    set of ~15 framework-specific candidate paths, so the built-in mock run can
+    demonstrate the 'LLM proposes paths' behaviour (shown as 'mock-LLM')."""
+    srv = ((fp or {}).get("server") or "").lower()
+    cands = ["/admin/login", "/admin/dashboard", "/api/v1/users", "/api/v1/login",
+             "/api/health", "/oauth/token", "/config.yaml", "/.env.local",
+             "/db.sqlite3", "/backup.sql"]
+    if "werkzeug" in srv or "flask" in srv:
+        cands += ["/console", "/__debug__", "/static/js/app.js", "/settings.py"]
+    if "express" in srv or "node" in srv:
+        cands += ["/graphql", "/api/admin", "/package.json"]
+    for p in observed or []:
+        if p.startswith("/login"):
+            cands += ["/login/admin", "/password/reset"]
+    return cands[:15]
 
 
 def _seed_candidates(fp: dict, observed) -> list:
@@ -2963,26 +3014,41 @@ def _llm_candidates(fp: dict, observed, llm_cfg: dict) -> list:
 
 
 def _ai_guided_discovery(host: str, port: int, fp: dict, observed,
-                         llm_cfg: dict | None = None, cap: int = 30) -> dict:
-    """Probe a small AI/seed candidate list against the target; return existing
-    paths (non-404). Lightweight (a few dozen requests), not a wordlist sweep."""
+                         llm_cfg: dict | None = None, cap: int = 120) -> dict:
+    """Probe a curated ~100-path candidate list against the target and return
+    existing paths (non-404). Still NOT a brute-force wordlist (hundreds of
+    thousands); the seed is ~100 common paths and the LLM/mock adds a handful of
+    framework-specific guesses. Probed concurrently so it stays fast."""
     cands = _seed_candidates(fp, observed)
     src = "seed"
-    for c in _llm_candidates(fp, observed, llm_cfg):
+    extra = []
+    if llm_cfg and llm_cfg.get("mock"):
+        extra, src = _mock_discovery_candidates(fp, observed), "mock"
+    elif llm_cfg and llm_cfg.get("llm_base"):
+        extra, src = _llm_candidates(fp, observed, llm_cfg), "llm"
+    for c in extra:
         if c not in cands:
             cands.append(c)
-            src = "llm"
+    if not extra and src != "seed":
+        src = "seed"  # the LLM/mock added nothing usable -> seed only
     cands = cands[:cap]
     base = f"http://{host}:{port}"
-    found = []
-    for path in cands:
+
+    def _probe(path):
         try:
             r = requests.get(base + path, timeout=1.5, allow_redirects=False)
         except requests.RequestException:
-            continue
-        if r.status_code != 404:
-            found.append({"path": path, "status": r.status_code})
-    return {"discovery": found, "src": src}
+            return None
+        return {"path": path, "status": r.status_code} if r.status_code != 404 else None
+
+    import concurrent.futures as _cf
+    found = []
+    with _cf.ThreadPoolExecutor(max_workers=12) as ex:
+        for res in ex.map(_probe, cands):
+            if res is not None:
+                found.append(res)
+    found.sort(key=lambda x: x["path"])
+    return {"discovery": found, "src": src, "probed": len(cands)}
 
 
 def _run_recon(target: str, port_sink=None, llm_cfg: dict | None = None) -> dict:
@@ -4079,7 +4145,7 @@ def run():
     with LOCK:
         for key in keys:
             try:
-                runs.append(_run_recon(target) if key == RECON_KEY
+                runs.append(_run_recon(target, llm_cfg={"mock": True}) if key == RECON_KEY
                             else _run_one(target, key))
             except RuntimeError as exc:
                 return jsonify({"error": str(exc)}), 500
