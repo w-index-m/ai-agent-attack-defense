@@ -150,6 +150,14 @@ jobs:
           pip install --quiet flask requests markupsafe
           python3 security-scan/sqli-lab/run_regression.py --out results/sqli_lab.json || true
 
+      # --- Claude-Driven PoC の範囲ガード(対象外ホストへ向かわないか)の回帰テスト ---
+      # モデルが選ぶ path や、リダイレクト先で対象外ホストへ出ないことを確かめる。
+      # 127.0.0.1 の小さなテストサーバーだけを使い、外部へは通信しない。
+      - name: PoC 範囲ガードの回帰テスト
+        run: |
+          pip install --quiet requests
+          python3 -I security-scan/claude-agent-poc/test_scope_guard.py
+
       # --- R1-R31系・CVEバージョン照合系の検知スクリプト自身の回帰テスト ------------
       # このリポジトリの脆弱性診断ではなく、sqli-labのリグレッションと同じ考え方:
       # security-scan/detection-fixtures/ の合成ログに対して各スクリプトを実行し、
