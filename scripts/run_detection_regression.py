@@ -58,6 +58,7 @@ def run(args: list[str]) -> tuple[int, str]:
 EXIT_CODE_CASES: list[tuple[str, list[str]]] = [
     ("proxy_egress_check", ["--format", "jsonl"]),
     ("web_recon_burst_check", ["--format", "jsonl"]),
+    ("web_headless_sweep_check", ["--format", "jsonl"]),
     ("dns_water_torture_check", ["--subdomain-threshold", "5", "--nxdomain-ratio", "0.5"]),
     ("container_privilege_check", []),
     ("file_event_check", []),
