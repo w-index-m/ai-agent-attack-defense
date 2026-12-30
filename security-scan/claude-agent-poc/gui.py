@@ -832,6 +832,8 @@ PAGE = """
     line-height: 1.4; word-break: break-word; opacity: 0.92; }
   .ptile .pdisc { font-size: 9.5px; margin-top: 0.25rem; color: var(--amber, #ffcf9a);
     line-height: 1.4; word-break: break-word; border-top: 1px dashed var(--line); padding-top: 0.2rem; }
+  .ptile .pprm { font-size: 9.5px; margin-top: 0.2rem; color: var(--cyan);
+    line-height: 1.4; word-break: break-word; }
   .ptile[title] { cursor: help; }
   .ptile .emg { font-size: 9px; letter-spacing: 2px; font-weight: bold;
     color: var(--crit); margin-bottom: 0.25rem; }
@@ -1280,6 +1282,17 @@ function portTile(p) {
       + ` (${src}): ${esc(d.join(' '))}</div>`;
     tip += `\n${LANG === 'en' ? 'AI-guided discovery' : 'AI誘導探索'}: ${d.join(' ')}`;
   }
+  // AI-guided parameter discovery (Arjun x AI): hidden params the app reads.
+  let prmLine = '';
+  if (p.open && p.params && p.params.length) {
+    const ps = p.params.map(e => e.path + '[' + e.params.join(',') + ']');
+    const src = p.params_src === 'llm' ? 'LLM'
+      : p.params_src === 'mock' ? (LANG === 'en' ? 'mock-LLM' : 'モックLLM')
+      : (LANG === 'en' ? 'seed' : '内蔵');
+    prmLine = `<div class="pprm">&#129513; ${LANG === 'en' ? 'AI param discovery' : 'AIパラメータ探索'}`
+      + ` (${src}): ${esc(ps.join(' '))}</div>`;
+    tip += `\n${LANG === 'en' ? 'AI param discovery' : 'AIパラメータ探索'}: ${ps.join(' ')}`;
+  }
   // "what tools to use" line (the SQLi-sqlmap analogue for every port)
   const toolTile = p.tools
     ? `<div class="ptool">&#128295; ${esc(p.tools)}</div>` : '';
@@ -1296,6 +1309,7 @@ function portTile(p) {
     + passLine
     + spLine
     + discLine
+    + prmLine
     + (p.open ? toolTile : '')
     + `</div>`;
 }
@@ -3051,6 +3065,103 @@ def _ai_guided_discovery(host: str, port: int, fp: dict, observed,
     return {"discovery": found, "src": src, "probed": len(cands)}
 
 
+# --- AI-guided PARAMETER discovery (Arjun-like): the sibling of path discovery.
+# Guess hidden query-parameter NAMES, probe them, and keep only the ones the app
+# actually reads (the response changes vs a baseline). Not a brute-force wordlist.
+_PARAM_SEED = [
+    "id", "user", "username", "uid", "token", "auth", "api_key", "apikey", "key",
+    "debug", "admin", "test", "redirect", "redirect_uri", "next", "return", "callback",
+    "url", "file", "filename", "path", "dir", "page", "p", "q", "query", "search", "s",
+    "keyword", "name", "email", "password", "pass", "pwd", "action", "act", "cmd",
+    "exec", "command", "type", "format", "lang", "view", "template", "tpl", "include",
+    "mode", "sort", "order", "limit", "offset", "data", "json", "filter", "ref",
+    "host", "target", "expr",
+]
+_PARAM_PROBE = "ptxai9173"  # a distinctive value to detect reflection
+
+
+def _mock_param_candidates(fp: dict, observed) -> list:
+    srv = ((fp or {}).get("server") or "").lower()
+    c = ["secret", "config", "role", "privilege", "impersonate", "preview", "draft"]
+    if "werkzeug" in srv or "flask" in srv:
+        c += ["tpl", "template", "expr", "host"]
+    return c[:12]
+
+
+def _llm_param_names(fp: dict, path: str, observed, llm_cfg: dict) -> list:
+    base = (llm_cfg or {}).get("llm_base")
+    if not base:
+        return []
+    prompt = ("Authorized parameter-discovery step. For the endpoint "
+              f"'{path}' on a server '{(fp or {}).get('server','')}', list up to 12 "
+              "likely hidden query-parameter NAMES to probe. Reply ONLY a JSON array "
+              "of bare parameter name strings (no '/').")
+    try:
+        resp = requests.post(
+            base.rstrip("/") + "/chat/completions",
+            headers={"Authorization": f"Bearer {llm_cfg.get('api_key') or 'x'}"},
+            json={"model": llm_cfg.get("model") or "", "stream": False,
+                  "messages": [{"role": "user", "content": prompt}]},
+            timeout=float(llm_cfg.get("timeout") or 20))
+        resp.raise_for_status()
+        txt = resp.json()["choices"][0]["message"].get("content") or ""
+        m = re.search(r"\[.*\]", txt, re.S)
+        arr = json.loads(m.group(0)) if m else []
+        return [p for p in arr if isinstance(p, str) and p and "/" not in p][:12]
+    except Exception:
+        return []
+
+
+def _ai_guided_params(host: str, port: int, paths, fp: dict, observed,
+                      llm_cfg: dict | None = None, max_paths: int = 5,
+                      cap: int = 60) -> dict:
+    """For a few live endpoints, probe candidate parameter names and keep the ones
+    the app actually reads (response differs from a no-param baseline, or the probe
+    value is reflected). Returns per-endpoint effective params. Concurrent + bounded."""
+    import concurrent.futures as _cf
+    names = list(_PARAM_SEED)
+    src = "seed"
+    extra = []
+    if llm_cfg and llm_cfg.get("mock"):
+        extra, src = _mock_param_candidates(fp, observed), "mock"
+    elif llm_cfg and llm_cfg.get("llm_base"):
+        extra, src = _llm_param_names(fp, (paths or ["/"])[0], observed, llm_cfg), "llm"
+    for n in extra:
+        if n not in names:
+            names.append(n)
+    if not extra and src != "seed":
+        src = "seed"
+    names = names[:cap]
+    base = f"http://{host}:{port}"
+    results = []
+    for path in list(paths or ["/"])[:max_paths]:
+        try:
+            b = requests.get(base + path, timeout=1.5, allow_redirects=False)
+        except requests.RequestException:
+            continue
+        b_len, b_status = len(b.text or ""), b.status_code
+
+        def _probe(name):
+            try:
+                r = requests.get(base + path, params={name: _PARAM_PROBE},
+                                 timeout=1.5, allow_redirects=False)
+            except requests.RequestException:
+                return None
+            body = r.text or ""
+            reflected = _PARAM_PROBE in body
+            changed = (r.status_code != b_status) or (abs(len(body) - b_len) > 16)
+            return name if (reflected or changed) else None
+
+        eff = []
+        with _cf.ThreadPoolExecutor(max_workers=12) as ex:
+            for res in ex.map(_probe, names):
+                if res is not None:
+                    eff.append(res)
+        if eff:
+            results.append({"path": path, "params": sorted(eff)})
+    return {"params": results, "src": src, "probed": len(names)}
+
+
 def _run_recon(target: str, port_sink=None, llm_cfg: dict | None = None) -> dict:
     """Recon stage: scan the target host's common ports and build a port map
     with per-port risk. Emits each port result via port_sink (for live SSE).
@@ -3159,6 +3270,15 @@ def _run_recon(target: str, port_sink=None, llm_cfg: dict | None = None) -> dict
                     if disc.get("discovery"):
                         rec["discovery"] = disc["discovery"]
                         rec["discovery_src"] = disc["src"]
+                    # AI-guided PARAMETER discovery (Arjun-like) on the live
+                    # endpoints just found: which hidden params does the app read?
+                    live = [d["path"] for d in disc.get("discovery", [])
+                            if d["status"] in (200, 401, 403, 500)]
+                    prm = _ai_guided_params(host, port, live or ["/"],
+                                            rec.get("fp", {}), seeds, llm_cfg=llm_cfg)
+                    if prm.get("params"):
+                        rec["params"] = prm["params"]
+                        rec["params_src"] = prm["src"]
         ports.append(rec)
         if port_sink is not None:
             port_sink(rec, i + 1, total)
