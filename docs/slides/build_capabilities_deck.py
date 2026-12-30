@@ -166,6 +166,15 @@ TXT = {
             "進行サマリ: 実行中/成立/未成立/エラーをライブ集計。APIキーはブラウザ保持で再入力不要。",
             "誠実性: 成立/未成立は実レスポンスで判定。接続不可・全エラー・無効果は未成立。",
         ],
+        "sai_h": "AIが効く攻撃・診断タスク（拡張候補）",
+        "sai": [
+            "①パラメータ探索(Arjun的)◎: 隠しパラメータ名を文脈推測(id/user/token/debug)。パス探索の兄弟。",
+            "②ペイロード変異/WAF回避◎: 403応答を見てencode/難読化の変種を生成(sqlmap tamperのAI化、許可環境のみ)。",
+            "③エラー/バナー解釈◎(実装済): 版数/トレースから技術スタックと次の一手を推定。",
+            "④キルチェーン提案○: 所見から複合経路を仮説提示→実レスポンスで裏取りできたものだけ昇格(ハルシネ注意)。",
+            "⑤認証情報の文脈推測△: 組織名→“形”を推測。許可環境限定・実在個人は狙わない・既定オフ寄り。",
+            "原則: 決定的が骨/AIが肉、誠実性で裏取り、オフラインは内蔵/モック、挙動はR58/R51/R1で自己検知。",
+        ],
         "s8_h": "線引き（倫理境界）と実行方法",
         "s8": [
             "攻撃は成立の証明まで(whoami/id を1回)。権限昇格・シェル常駐・バックドアはしない。",
@@ -273,6 +282,15 @@ TXT = {
             "Live progress: running/landed/not-landed/error tally. API key kept in the browser (no re-entry).",
             "Honesty: landed/not-landed decided by real responses; unreachable/all-error/no-effect = not landed.",
         ],
+        "sai_h": "Where AI augments attack/diagnosis (candidates)",
+        "sai": [
+            "1 Parameter discovery (Arjun-like) [best]: guess hidden param names from context (id/user/token/debug).",
+            "2 Payload mutation / WAF bypass [best]: on a 403, generate encode/obfuscation variants (AI sqlmap-tamper; authorized only).",
+            "3 Error/banner interpretation [best, done]: infer tech stack and next move from versions/stack traces.",
+            "4 Kill-chain proposal [ok]: hypothesize composite paths, promote only steps backed by real responses (watch hallucination).",
+            "5 Credential inference [caution]: org name -> likely shapes. Authorized env only, no real individuals, off by default.",
+            "Principle: deterministic is the skeleton, AI the flesh; verify with real responses; offline via seed/mock; behaviour self-detected by R58/R51/R1.",
+        ],
         "s8_h": "Boundaries (ethics) & how to run",
         "s8": [
             "Attacks stop at proof (one whoami/id). No privesc, shell persistence or backdoors.",
@@ -321,6 +339,9 @@ def build(lang):
 
     s = content(prs, T["sops_h"], foot, p, face); p += 1
     bullets(s, T["sops"], 0.7, 1.45, ds.W_IN - 1.4, face)
+
+    s = content(prs, T["sai_h"], foot, p, face); p += 1
+    bullets(s, T["sai"], 0.7, 1.45, ds.W_IN - 1.4, face)
 
     s = content(prs, T["s8_h"], foot, p, face); p += 1
     bullets(s, T["s8"], 0.7, 1.45, ds.W_IN - 1.4, face)
