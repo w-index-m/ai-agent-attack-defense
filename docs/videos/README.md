@@ -1,5 +1,8 @@
 # docs/videos
 
+YouTube に上げるときのタイトル・概要欄・チャプター・タグは [youtube/](youtube/README.md) に、動画1本につき1ファイル(日付つき)であります。
+YouTube titles, descriptions, chapters and tags for each video are in [youtube/](youtube/README.md), one dated file per video.
+
 ## ai-sandbox-live-fire-testing(.mp4 / -en.mp4)
 
 「生成AIは、自分のサンドボックス内で実際にセキュリティ検証を『発火』できる」の解説動画(日本語・英語、各7枚)。
