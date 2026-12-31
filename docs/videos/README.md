@@ -6,6 +6,19 @@ Published videos live in [youtube/](youtube/README.md), one dated folder per vid
 このフォルダの直下に残っているのは、作り方のスクリプト(`build_*.py`)、ナレーション素材(`src/`)、YouTube に載せない2本(`r1-r7-explainer.mp4` 音なし版、`r1-r7-detection-summary-cyber.mp4`)です。
 Left at this level: build scripts (`build_*.py`), narration sources (`src/`), and the two videos not published on YouTube.
 
+## ai-sandbox-howto(.mp4 / -en.mp4)
+
+置き場所 / location: `youtube/2026-12-31-ai-sandbox-howto/`(日本語)、`youtube/2026-12-31-ai-sandbox-howto-en/`(英語)。読み上げ文(`narration/`)もそれぞれのフォルダにある。
+Each folder also holds its narration (`narration/`).
+
+「AI のサンドボックスの使い方(実践編)」。前の ai-sandbox-live-fire-testing の続きで、できること・できないこと、頼み方、5つのステップ、発火すると何が起きるか、安全な範囲と止め方、守ること、よくある壁を9枚で説明する。
+A practical how-to that follows ai-sandbox-live-fire-testing (9 slides).
+
+- 作り方 / build: `python3 docs/videos/build_ai_sandbox_howto_video.py --lang en`(英語の音声を作り直すときは `--tts-en`)。見た目は前の動画と同じ(描画の部品を `build_ai_sandbox_live_fire_video.py` から読み込む)。
+- 日本語版 / Japanese: VOICEVOX をクラウドの作業環境に入れられないため、自分の PC で `python docs/videos/youtube/2026-12-31-ai-sandbox-howto/make_ja_voicevox.py` を実行する(VOICEVOX を起動しておく)。冥鳴ひまりの音声を作り、続けて mp4 まで作る。
+- 声 / voices: 日本語 VOICEVOX:冥鳴ひまり、英語 eSpeak NG(en-us、-s150 -p45)。どちらも収益化できる。
+- 「発火すると何が起きるか」の数字は、`security-scan/oss-pentest-agent-*-investigation.ja.md` の検証記録から(AntiFox・VulnClaw のエラー件数、許可リストでのブロック、各ツールの安全装置)。Cairn の約1,200サイトの件は二次情報(`security-scan/cairn-lab/cairn-authorized-lab-runbook.md`)。
+
 ## ai-sandbox-live-fire-testing(.mp4 / -en.mp4)
 
 置き場所 / location: `youtube/2026-12-23-ai-sandbox-live-fire-testing/`、`youtube/2026-12-24-ai-sandbox-live-fire-testing-en/`(スクリプトはここに書き出す / the script writes there)。

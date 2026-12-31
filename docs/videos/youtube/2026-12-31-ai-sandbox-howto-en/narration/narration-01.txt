@@ -1,0 +1,1 @@
+This video shows how to use an A I's own sandbox for security testing. In the previous video, we saw that an A I agent can really run security tests inside its sandbox. This time we go one step further: what it can do, how to ask for it, the steps to follow, what happens when a test fires, and where to stop.

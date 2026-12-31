@@ -1,0 +1,1 @@
+The work itself follows five steps. First, stand up a test app inside the sandbox. Second, clone the tool and check its layout and what it needs. Third, start a mock L L M, so the tool runs without an A P I key. Fourth, run it, and always check the logs to see whether it really worked. Fifth, keep a record of the results in the repository or a pull request.

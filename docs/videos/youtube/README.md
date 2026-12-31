@@ -44,6 +44,8 @@ Chapters come from the description lines starting at `0:00` (YouTube needs at le
 | [2026-12-24-ai-sandbox-live-fire-testing-en](2026-12-24-ai-sandbox-live-fire-testing-en/) | 1:56 | EN | Piper lessac | しない |
 | [2026-12-28-claude-agent-poc-explainer](2026-12-28-claude-agent-poc-explainer/) | 1:52 | JA | Piper ja_JP-kokoro | 保留(声の条件を確認) |
 | [2026-12-28-claude-agent-poc-explainer-en](2026-12-28-claude-agent-poc-explainer-en/) | 1:25 | EN | Piper lessac | しない |
+| [2026-12-31-ai-sandbox-howto](2026-12-31-ai-sandbox-howto/) | 音声を作ってから | JA | VOICEVOX:冥鳴ひまり | 可(mp4 は自分の PC で作る) |
+| [2026-12-31-ai-sandbox-howto-en](2026-12-31-ai-sandbox-howto-en/) | 5:30 | EN | eSpeak NG | 可 |
 
 サンドボックスの2本(日英)は、12/27 に作り直しています。フォルダ名の日付は最初に入った日のままです。
 Both sandbox videos were rebuilt on 12/27; the folder names keep the date they first landed.
@@ -59,6 +61,7 @@ Both sandbox videos were rebuilt on 12/27; the folder names keep the date they f
 
 - **Piper `en_US-lessac-medium` は商用利用できない声です。** 学習に使われたデータの利用条件が非商用に限られているため、この声の動画(英語版すべて)は収益化しないでください。収益化するなら、商用可の声でナレーションを作り直してから。/ **The Piper `en_US-lessac-medium` voice is non-commercial** (its training data is licensed for non-commercial use only). Do not monetize videos that use it unless they are re-voiced with a commercially usable voice.
 - **VOICEVOX(四国めたん・冥鳴ひまり)** は、概要欄に「VOICEVOX:キャラクター名」と書けば商用でも使えます。各 README の概要欄にクレジットを入れてあります。/ **VOICEVOX** voices are usable commercially with the credit "VOICEVOX:<character>" in the description; each README already includes it.
+- **eSpeak NG**(サンドボックスの使い方の英語版)は、読み上げた音声に利用制限がありません(ソフト自体は GPL-3)。合成音声らしい声です。/ **eSpeak NG** output (English sandbox how-to) has no usage restriction (the software itself is GPL-3); it sounds clearly synthetic.
 - **Piper `ja_JP-kokoro-medium`**(PoC の日本語版)は、利用条件をまだ確かめていません。収益化は確認してから。/ The license of the Piper `ja_JP-kokoro-medium` voice has not been checked yet; confirm it before monetizing.
 - **BGM**:R1〜R7 と SQLi の動画の BGM は、どこから来た音源かがリポジトリに記録されていません。収益化する前に確かめてください。/ The BGM in the R1–R7 and SQLi videos has no recorded source; check it before monetizing.
 
