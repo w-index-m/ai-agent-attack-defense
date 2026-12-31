@@ -91,3 +91,17 @@ AI エージェント攻撃ツール(Strix / Cairn / Hermes、および周辺の
 ## 検証の状況
 
 GitHub Actions のワークフロー(scan と consistency)は `main` で緑です。実機で試したこと・合成ログだけで確かめたこと・サンドボックスからは試せなかったこと(Strix・CAI の PoC の経緯を含む)の詳しい記録は [`docs/verification-status.ja.md`](docs/verification-status.ja.md) に移しました。スキャナの結果はツールの版に左右されるため、指摘は手がかりであって証明ではありません。
+
+## 関連ガイド(Gumroad)
+
+このリポジトリをもとに書いた有料のガイド(PDF、英語)です。リポジトリ自体は無料のままで、ガイドは解説と練習用の素材を足したものです。
+
+| ガイド | 内容 | 価格 |
+|---|---|---|
+| [AI-Agent Attack Defense Playbook](https://windexm.gumroad.com/l/bdvisu) | 防ぐ・見つける・対応する・確かめる | $12 |
+| [AI Live-Fire](https://windexm.gumroad.com/l/kztyu) | 生成 AI が自分で本物のセキュリティ試験を動かすとき | $9 |
+| [Reading Logs with an LLM](https://windexm.gumroad.com/l/igixpf) | syslog から攻撃の兆しを見つける(PDF + 練習用ログ 4 本) | $9 |
+| [Reading Packets with an LLM](https://windexm.gumroad.com/l/grpqci) | まず数えてから聞く(PDF + 練習用キャプチャ 6 本) | $12 |
+| [AI-Security & Agent-Defense Glossary](https://windexm.gumroad.com/l/lomgna) | やさしい言葉の用語集 | 価格は自由($5 から) |
+
+ガイドの一覧: https://windexm.gumroad.com

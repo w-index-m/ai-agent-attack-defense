@@ -88,3 +88,17 @@ Legend: **本リポ** = implemented in this repository · **外部案** = extern
 ## Verification status
 
 The GitHub Actions workflow (scan and consistency jobs) runs green on `main`. The detailed record of what was tested for real, what only on synthetic logs, and what could not be tested from the sandbox (including the Strix and CAI PoC history) is in [`docs/verification-status.en.md`](docs/verification-status.en.md). Scanner output depends on tool versions; findings are leads, not proof.
+
+## Related guides (Gumroad)
+
+Paid guides (PDF) written from this repository. The repository itself stays free; these add explanation and practice material.
+
+| Guide | What it covers | Price |
+|---|---|---|
+| [AI-Agent Attack Defense Playbook](https://windexm.gumroad.com/l/bdvisu) | Prevent · Detect · Respond · Verify | $12 |
+| [AI Live-Fire](https://windexm.gumroad.com/l/kztyu) | When generative AI runs real security tests itself | $9 |
+| [Reading Logs with an LLM](https://windexm.gumroad.com/l/igixpf) | Find signs of an attack in syslog (PDF + 4 practice logs) | $9 |
+| [Reading Packets with an LLM](https://windexm.gumroad.com/l/grpqci) | Count first, then ask (PDF + 6 practice captures) | $12 |
+| [AI-Security & Agent-Defense Glossary](https://windexm.gumroad.com/l/lomgna) | Plain-language terms | Pay what you want, from $5 |
+
+All guides: https://windexm.gumroad.com
