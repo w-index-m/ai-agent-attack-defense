@@ -2,7 +2,7 @@
 
 | 項目 / Item | 内容 / Value |
 |---|---|
-| 動画 / Video | [`ai-sandbox-live-fire-testing-en.mp4`](../ai-sandbox-live-fire-testing-en.mp4) |
+| 動画 / Video | [`ai-sandbox-live-fire-testing-en.mp4`](ai-sandbox-live-fire-testing-en.mp4) |
 | リポジトリに入った日 / Added | 2026-12-24 |
 | 長さ / Length | 1:56 |
 | 言語 / Language | English |

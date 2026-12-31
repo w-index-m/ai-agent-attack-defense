@@ -2,7 +2,7 @@
 
 | 項目 / Item | 内容 / Value |
 |---|---|
-| 動画 / Video | [`r1-r7-detection-summary-cyber-en.mp4`](../r1-r7-detection-summary-cyber-en.mp4) |
+| 動画 / Video | [`r1-r7-detection-summary-cyber-en.mp4`](r1-r7-detection-summary-cyber-en.mp4) |
 | リポジトリに入った日 / Added | 2026-12-22 |
 | 長さ / Length | 0:51 |
 | 言語 / Language | English |

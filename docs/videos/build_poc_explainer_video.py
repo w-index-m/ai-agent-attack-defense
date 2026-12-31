@@ -77,7 +77,9 @@ def build(lang):
     with open(f"{w}/list.txt", "w") as f:
         for c in clips:
             f.write(f"file '{c}'\n")
-    out = f"{OUT}/claude-agent-poc-explainer{'' if lang == 'ja' else '-en'}.mp4"
+    # 動画は youtube/ の日付つきフォルダに、説明 md と一緒に置く / output goes to the dated folder next to its md
+    name = f"claude-agent-poc-explainer{'' if lang == 'ja' else '-en'}"
+    out = f"{OUT}/youtube/2026-12-28-{name}/{name}.mp4"
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", f"{w}/list.txt",
          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", out])
     d = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",

@@ -2,7 +2,7 @@
 
 | 項目 / Item | 内容 / Value |
 |---|---|
-| 動画 / Video | [`r1-r7-explainer-narrated.mp4`](../r1-r7-explainer-narrated.mp4) |
+| 動画 / Video | [`r1-r7-explainer-narrated.mp4`](r1-r7-explainer-narrated.mp4) |
 | リポジトリに入った日 / Added | 2026-12-14 |
 | 長さ / Length | 2:23 |
 | 言語 / Language | 日本語 |

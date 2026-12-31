@@ -29,7 +29,7 @@ English: [README.md](README.md)
 
 - 全ルールの「見るログ・確かさ・調べるスクリプト」の一覧: [`docs/detection-rules-overview.ja.md`](docs/detection-rules-overview.ja.md)
 - 同じ内容のスライド: [`docs/slides/detection-rules-overview.pptx`](docs/slides/detection-rules-overview.pptx)
-- 最初の7本(R1–R7)を詳しく: [R1–R7 の図](r1-r7-overview.png) ・ 解説動画 [ナレーション・BGMつき(143秒)](docs/videos/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](docs/videos/r1-r7-explainer.mp4)(ナレーション音声: VOICEVOX:冥鳴ひまり)
+- 最初の7本(R1–R7)を詳しく: [R1–R7 の図](r1-r7-overview.png) ・ 解説動画 [ナレーション・BGMつき(143秒)](docs/videos/youtube/2026-12-14-r1-r7-explainer-narrated/r1-r7-explainer-narrated.mp4) ・ [音なし(90秒)](docs/videos/r1-r7-explainer.mp4)(ナレーション音声: VOICEVOX:冥鳴ひまり)
 
 (「R」は検知ルール(**Rule**)番号の頭文字。対になる「G」(G1–G6、別の一覧)はガバナンスイベント(**Governance**)の頭文字。正式な定義は [`shared/taxonomy.json`](shared/taxonomy.json)。)
 

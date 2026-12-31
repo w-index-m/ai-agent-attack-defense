@@ -2,7 +2,7 @@
 
 | 項目 / Item | 内容 / Value |
 |---|---|
-| 動画 / Video | [`sqli-explainer-voicevox.mp4`](../sqli-explainer-voicevox.mp4) |
+| 動画 / Video | [`sqli-explainer-voicevox.mp4`](sqli-explainer-voicevox.mp4) |
 | リポジトリに入った日 / Added | 2026-12-15 |
 | 長さ / Length | 1:00 |
 | 言語 / Language | 日本語 |

@@ -38,7 +38,7 @@ In both, the LLM only decides what to try next; ordinary programs do the work. T
 
 - Every rule with the log it reads, how far it is verified, and the script that checks it: [`docs/detection-rules-overview.en.md`](docs/detection-rules-overview.en.md)
 - The same as slides: [`docs/slides/detection-rules-overview_EN.pptx`](docs/slides/detection-rules-overview_EN.pptx)
-- The original seven rules in more depth: [R1–R7 figure](r1-r7-overview.png) · explainer video (Japanese): [with narration, 143 s](docs/videos/r1-r7-explainer-narrated.mp4) · [silent, 90 s](docs/videos/r1-r7-explainer.mp4) (narration voice: VOICEVOX:冥鳴ひまり)
+- The original seven rules in more depth: [R1–R7 figure](r1-r7-overview.png) · explainer video (Japanese): [with narration, 143 s](docs/videos/youtube/2026-12-14-r1-r7-explainer-narrated/r1-r7-explainer-narrated.mp4) · [silent, 90 s](docs/videos/r1-r7-explainer.mp4) (narration voice: VOICEVOX:冥鳴ひまり)
 
 ("R" is short for **Rule**; "G" (G1–G6, a separate list) is short for **Governance** event. Formal definitions: [`shared/taxonomy.json`](shared/taxonomy.json).)
 

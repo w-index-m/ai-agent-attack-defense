@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ai-sandbox-live-fire-testing の解説動画(日英)を作り直すスクリプト。
 
-Rebuilds docs/videos/ai-sandbox-live-fire-testing.mp4 (JA) and
-ai-sandbox-live-fire-testing-en.mp4 (EN).
+Rebuilds docs/videos/youtube/2026-12-23-ai-sandbox-live-fire-testing/ai-sandbox-live-fire-testing.mp4 (JA) and
+docs/videos/youtube/2026-12-24-ai-sandbox-live-fire-testing-en/ai-sandbox-live-fire-testing-en.mp4 (EN).
 
 - スライドの見た目は r1-r7-explainer-narrated.mp4 にそろえる(濃紺の地、角丸のカード、Noto Sans CJK JP)。
   The slides follow the look of r1-r7-explainer-narrated.mp4 (dark navy, rounded cards, Noto Sans CJK JP).
@@ -547,8 +547,10 @@ def main():
             os.makedirs(d, exist_ok=True)
             print("\n".join(render(lang, d)))
             continue
+        # 動画は youtube/ の日付つきフォルダに、説明 md と一緒に置く / output goes to the dated folder next to its md
         name = "ai-sandbox-live-fire-testing.mp4" if lang == "ja" else "ai-sandbox-live-fire-testing-en.mp4"
-        build(lang, a.gap, a.fade, a.lead, a.intro, a.outro, os.path.join(HERE, name))
+        folder = "2026-12-23-ai-sandbox-live-fire-testing" if lang == "ja" else "2026-12-24-ai-sandbox-live-fire-testing-en"
+        build(lang, a.gap, a.fade, a.lead, a.intro, a.outro, os.path.join(HERE, "youtube", folder, name))
 
 
 if __name__ == "__main__":
