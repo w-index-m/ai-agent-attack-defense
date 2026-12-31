@@ -1,0 +1,1 @@
+To sum up. Check what it can do first. Ask with four things: goal, target, limits, and how it should finish. Check the logs and record honestly. And knowing what happens when a test fires, decide where to stop before you start. Follow these four, and an A I's sandbox becomes a strong partner for defenders, for testing and for learning.
