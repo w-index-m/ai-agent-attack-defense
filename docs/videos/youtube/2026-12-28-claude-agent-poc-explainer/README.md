@@ -2,7 +2,7 @@
 
 | 項目 / Item | 内容 / Value |
 |---|---|
-| 動画 / Video | [`claude-agent-poc-explainer.mp4`](../claude-agent-poc-explainer.mp4) |
+| 動画 / Video | [`claude-agent-poc-explainer.mp4`](claude-agent-poc-explainer.mp4) |
 | リポジトリに入った日 / Added | 2026-12-28 |
 | 長さ / Length | 1:52 |
 | 言語 / Language | 日本語 |

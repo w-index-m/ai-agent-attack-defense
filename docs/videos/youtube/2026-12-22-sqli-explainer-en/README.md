@@ -2,7 +2,7 @@
 
 | 項目 / Item | 内容 / Value |
 |---|---|
-| 動画 / Video | [`sqli-explainer-en.mp4`](../sqli-explainer-en.mp4) |
+| 動画 / Video | [`sqli-explainer-en.mp4`](sqli-explainer-en.mp4) |
 | リポジトリに入った日 / Added | 2026-12-22 |
 | 長さ / Length | 0:58 |
 | 言語 / Language | English |
@@ -31,7 +31,7 @@ Why SQL injection happens, the nine techniques sorted into three groups by where
 
 ▼ Links
 GitHub repo: https://github.com/w-index-m/ai-agent-attack-defense
-Slides (pptx): https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/videos/sqli-explainer-en.pptx
+Slides (pptx): https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/videos/youtube/2026-12-22-sqli-explainer-en/sqli-explainer-en.pptx
 Related guides (Gumroad): https://windexm.gumroad.com
 
 Narration: Piper TTS (en_US-lessac-medium)
@@ -73,7 +73,7 @@ SQL インジェクションが起きる理由、手口の3つのグループ、
 
 ▼ 関連リンク
 GitHub リポジトリ: https://github.com/w-index-m/ai-agent-attack-defense
-SQLi デッキ(英語 pptx): https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/videos/sqli-explainer-en.pptx
+SQLi デッキ(英語 pptx): https://github.com/w-index-m/ai-agent-attack-defense/blob/main/docs/videos/youtube/2026-12-22-sqli-explainer-en/sqli-explainer-en.pptx
 関連資料(Gumroad): https://windexm.gumroad.com
 
 ナレーション: Piper TTS(en_US-lessac-medium)

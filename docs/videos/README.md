@@ -1,9 +1,14 @@
 # docs/videos
 
-YouTube に上げるときのタイトル・概要欄・チャプター・タグは [youtube/](youtube/README.md) に、動画1本につき1ファイル(日付つき)であります。
-YouTube titles, descriptions, chapters and tags for each video are in [youtube/](youtube/README.md), one dated file per video.
+公開用の動画は [youtube/](youtube/README.md) に、1本につき1フォルダ(`YYYY-MM-DD-<動画名>/`)で置いています。フォルダには mp4 と、YouTube に貼るタイトル・概要欄・チャプター・タグを書いた `README.md` が一緒に入っています。
+Published videos live in [youtube/](youtube/README.md), one dated folder per video (`YYYY-MM-DD-<video>/`) holding the mp4 and a `README.md` with its YouTube title, description, chapters and tags.
+
+このフォルダの直下に残っているのは、作り方のスクリプト(`build_*.py`)、ナレーション素材(`src/`)、YouTube に載せない2本(`r1-r7-explainer.mp4` 音なし版、`r1-r7-detection-summary-cyber.mp4`)です。
+Left at this level: build scripts (`build_*.py`), narration sources (`src/`), and the two videos not published on YouTube.
 
 ## ai-sandbox-live-fire-testing(.mp4 / -en.mp4)
+
+置き場所 / location: `youtube/2026-12-23-ai-sandbox-live-fire-testing/`、`youtube/2026-12-24-ai-sandbox-live-fire-testing-en/`(スクリプトはここに書き出す / the script writes there)。
 
 「生成AIは、自分のサンドボックス内で実際にセキュリティ検証を『発火』できる」の解説動画(日本語・英語、各7枚)。
 Explainer video for "Generative AI can run real security tests inside its own sandbox" (Japanese and English, 7 slides each).
